@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { callAt, classify, loadoutOf, nestedRuns, reachProjects, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
+import { callAt, classify, loadoutOf, nestedRuns, proseGate, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
 
 const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
 
@@ -35,6 +35,95 @@ function run(lines) {
 	const flat = walked.windows.reduce((all, window) => all.concat(window.calls), []);
 	return { walked: walked, first: flat[0], results: walked.results };
 }
+
+
+// Row 1.1 of enforced-drafts-and-mechanical-tool-choice: two counts that say what the rules-as-text cost
+// today, so the enforcement work has a baseline that any session tree can re-run. The counting rule - the
+// length threshold, the source-file patterns, the language test and the needle that marks a draft record -
+// is read from named arguments, never from a story about this repository.
+
+function assistantText(text) {
+	return JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text: text }] } });
+}
+
+const RUSSIAN_LONG =
+	"Это сообщение написано по-русски и оно длинное: в нём больше двадцати слов, чтобы порог длины был померен, а не угадан, потому что правило должно читаться из аргументов, а не из догадки автора инструмента.";
+const ENGLISH_LONG =
+	"This answer is written in English and it is long enough to clear the declared length threshold, so the language test has to be the thing that keeps it out of the count rather than the word count doing it.";
+
+test("the counting rule is read from named arguments, with every part named (1.1)", () => {
+	const rule = proseRule([
+		"--min-words", "20",
+		"--source-glob", "*.go",
+		"--source-glob", "*.ts",
+		"--draft-needle", "prose-shape",
+		"--non-latin-share", "0.4",
+	]);
+	assert.equal(rule.minWords, 20, "the length threshold");
+	assert.deepEqual(rule.sourceGlobs, ["*.go", "*.ts"], "the source-file patterns");
+	assert.equal(rule.draftNeedle, "prose-shape", "what marks a draft record");
+	assert.equal(rule.nonLatinShare, 0.4, "the language test, stated as a share");
+});
+
+test("a missing value for a named part is an error, not a silent default (1.1)", () => {
+	assert.throws(() => proseRule(["--min-words"]), /min-words/, "a flag with no value has to be refused");
+});
+
+test("the prose gate counts long non-English answers that carry no draft record (1.1)", () => {
+	const rule = proseRule(["--min-words", "20", "--source-glob", "*.go", "--draft-needle", "prose-shape", "--non-latin-share", "0.4"]);
+	const firstCall = call("bash", { command: "go test ./..." });
+	const draftCall = call("bash", { command: "node tools/agent-measure/prose-shape.mjs /tmp/draft.txt" });
+	const lines = [
+		sessionHead,
+		user("сделай дело"),
+		firstCall.line,
+		assistantText(RUSSIAN_LONG), // long, not English, no draft record yet
+		draftCall.line,
+		assistantText(RUSSIAN_LONG), // the same shape, now with a draft record behind it
+		assistantText(ENGLISH_LONG), // long, but the language test keeps it out
+		user("ещё"),
+		assistantText("Короткий ответ по-русски."), // below the length threshold
+	];
+	const gate = proseGate(walk(lines), rule);
+	assert.equal(gate.longNonEnglish, 2, "two long non-English turns: " + JSON.stringify(gate));
+	assert.equal(gate.withoutDraftRecord, 1, "one of them carried no draft record: " + JSON.stringify(gate));
+});
+
+test("the source-search count reads the shell where it runs, not prose that names it (1.1)", () => {
+	const rule = proseRule(["--min-words", "20", "--source-glob", "*.go", "--source-glob", "*.ts", "--draft-needle", "prose-shape", "--non-latin-share", "0.4"]);
+	const direct = call("bash", { command: "cd /repo && grep -n 'Download' internal/telegram/client.go" });
+	const insideScript = call("codemode", { code: "const a = await tools.bash({ command: \"grep -rn 'Extract(' --include='*.ts' .\" }); return a.output;" });
+	const overALog = call("bash", { command: "grep -c 'attachment lost' /var/log/pibot.log" });
+	const lines = [
+		sessionHead,
+		user("найдите"),
+		direct.line,
+		insideScript.line,
+		overALog.line,
+		assistantText("Я искалgrep foo.go оболочкой, но это только рассказ о поиске, а не сам поиск."),
+	];
+	const gate = proseGate(walk(lines), rule);
+	assert.equal(gate.sourceFileSearches, 2, "the two runs that aimed at source files, not the log reading or the prose: " + JSON.stringify(gate));
+});
+
+test("the report prints both counts with the rule that made them (1.1)", () => {
+	const rule = proseRule(["--min-words", "20", "--source-glob", "*.go", "--draft-needle", "prose-shape", "--non-latin-share", "0.4"]);
+	const lines = [sessionHead, user("дело"), assistantText(RUSSIAN_LONG)];
+	const printed = report(walk(lines), 20, rule);
+	assert.match(printed, /prose gate: [0-9]+ long non-English answers without a draft record/, printed);
+	assert.match(printed, /source-file text searches: [0-9]+/, printed);
+	assert.match(printed, /rule: min-words=20 non-latin-share>=0\.4 source-glob=\*\.go draft-needle=prose-shape/, printed);
+});
+
+// The command line hands the rule as argument words, not as an object. Measured on the first live run over
+// this machine's own session transcript: the report crashed inside the source-search classifier, because the
+// array of rule words was taken for a finished rule and carried no source suffixes at all.
+test("the rule also arrives as the words the command line carries (1.1)", () => {
+	const lines = [sessionHead, user("дело"), assistantText(RUSSIAN_LONG)];
+	const printed = report(walk(lines), 20, ["--min-words", "20", "--source-glob", "*.go", "--draft-needle", "prose-shape", "--non-latin-share", "0.4"]);
+	assert.match(printed, /prose gate: 1 long non-English answers without a draft record/, printed);
+	assert.match(printed, /source-file text searches: 0 in the session/, printed);
+});
 
 // Fixtures for the class row 1.1 adds. They are copied out of this machine's own session transcript
 // (calls 3325, 3330, 3331, 3333 and 3345 of the newest jsonl under

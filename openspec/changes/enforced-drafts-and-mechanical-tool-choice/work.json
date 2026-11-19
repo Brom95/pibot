@@ -5,9 +5,22 @@
     "at": "2026-11-19",
     "set_at": "2026-11-19T18:09:16Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
-  "tasks": {}
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "a draft record is a call naming the needle (default prose-shape, the instrument this repository ships). It counts from the previously counted answer onwards: a draft written for one answer does not carry the next one, which is what keeps the count per answer rather than per session.",
+        "the language test is the share of letters written outside the Latin script, 0.5 by default, and the length test counts words. Both are named arguments; the report echoes the rule beside the numbers so a figure cannot be quoted wider than the pattern behind it.",
+        "the source-search count reads the search verb where a command segment begins and requires a name carrying one of the named suffixes. For a call into the script runner the string literals are read, not the script text: a mention inside prose is not a run. In this session that gives 125 runs under the default globs and 117 under *.go,*.ts - the difference of 8 is the runs aimed at .mjs/.js/.tsx/.py, so a source-search number quoted without its globs names nothing.",
+        "the measurement found a defect in the instrument itself: the report died when the rule came from the command line as argument words instead of as an object, because an array is also typeof object and reached the finished-rule branch with no source suffixes. The second new test pins that path now.",
+        "the older session of this project reads 26 long non-English answers with 5 lacking a draft record and 143 source searches, so the current numbers are not an artefact of one run."
+      ]
+    }
+  }
 }

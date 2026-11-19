@@ -216,7 +216,7 @@ export function loadoutOf(lines) {
 /** Walk the session once. Returns { windows, results, usageKeys, inFlight }. */
 export function walk(lines) {
 	const windows = [];
-	let current = { reader: "(session start)", calls: [], tokens: [0, 0, 0, 0] };
+	let current = { reader: "(session start)", calls: [], turns: [], tokens: [0, 0, 0, 0] };
 	const results = new Map();
 	const usageKeys = new Set();
 	const callOrder = [];
@@ -246,7 +246,7 @@ export function walk(lines) {
 			// The window ending here was opened by the PREVIOUS reader message; this message opens the next
 			// one, so it is the next window's label.
 			windows.push(current);
-			current = { reader: text.replace("[reader]", "").trim().slice(0, 90), calls: [], tokens: [0, 0, 0, 0] };
+			current = { reader: text.replace("[reader]", "").trim().slice(0, 90), calls: [], turns: [], tokens: [0, 0, 0, 0] };
 			return;
 		}
 		if (msg.role === "assistant") {
@@ -255,6 +255,12 @@ export function walk(lines) {
 					callOrder.push({ id: block.id, index: callOrder.length });
 					indexOfCall.set(block.id, callOrder.length - 1);
 					current.calls.push({ id: block.id, name: block.name, arguments: block.arguments, ts: entry.timestamp });
+					current.turns.push({ kind: "call", id: block.id });
+				} else if (block && block.type === "text" && block.text) {
+					// The prose the reader is answered with, kept in the order it was written: the prose gate of
+					// row 1.1 asks whether a draft record stands between the previous counted answer and this one,
+					// which is a question about order, not about totals.
+					current.turns.push({ kind: "text", text: block.text });
 				}
 			}
 			return;
@@ -540,6 +546,109 @@ export function planningPair(calls, results) {
 	return { doors: doors, shellReads: shellReads, planningFiles: planningFiles, cliVerbs: cliVerbs, otherDocs: otherDocs };
 }
 
+/** The prose gate and the shell's source searches: the two counts row 1.1 of enforced-drafts-and-mechanical-
+ * tool-choice asks for. They measure what a rule carried only as text costs a session, before anything is
+ * enforced, and every part of the counting rule - the length threshold, the source-file patterns, the language
+ * test, the needle that marks a draft record - arrives as a named argument, so the same numbers come back from
+ * another session tree. Nothing here is keyed to this repository's own file names.
+ */
+export const PROSE_RULE_DEFAULTS = {
+	minWords: 120,
+	sourceGlobs: ["*.go", "*.ts", "*.tsx", "*.mjs", "*.js", "*.py"],
+	nonLatinShare: 0.5,
+	draftNeedle: "prose-shape",
+};
+
+export function proseRule(args) {
+	const rule = {
+		minWords: PROSE_RULE_DEFAULTS.minWords,
+		sourceGlobs: [],
+		nonLatinShare: PROSE_RULE_DEFAULTS.nonLatinShare,
+		draftNeedle: PROSE_RULE_DEFAULTS.draftNeedle,
+	};
+	const list = Array.isArray(args) ? args : [];
+	for (let i = 0; i < list.length; i += 1) {
+		const flag = String(list[i]);
+		if (flag !== "--min-words" && flag !== "--source-glob" && flag !== "--non-latin-share" && flag !== "--draft-needle") {
+			throw new Error("session-scan: " + flag + " is not a part of the prose gate rule (--min-words, --source-glob, --non-latin-share, --draft-needle)");
+		}
+		const value = list[i + 1];
+		if (value === undefined || String(value).startsWith("--")) {
+			throw new Error("session-scan: " + flag + " names a part of the rule and needs a value beside it");
+		}
+		i += 1;
+		if (flag === "--source-glob") rule.sourceGlobs.push(String(value));
+		if (flag === "--min-words") rule.minWords = Number(value);
+		if (flag === "--non-latin-share") rule.nonLatinShare = Number(value);
+		if (flag === "--draft-needle") rule.draftNeedle = String(value);
+	}
+	if (!rule.sourceGlobs.length) rule.sourceGlobs = PROSE_RULE_DEFAULTS.sourceGlobs.slice();
+	// "*.go" names the kind, so the test below is the suffix with its dot: a token that ends in it is a file of
+	// that kind, whether the command wrote the path, a glob beside --include, or a quoted path.
+	rule.sourceSuffixes = rule.sourceGlobs.map((glob) => (glob.startsWith("*") ? glob.slice(1) : glob));
+	return rule;
+}
+
+/** The length of an answer is counted in words, because the threshold asks a reader's question about an answer
+ * rather than a byte question about a message. The language test is the share of letters written outside the
+ * Latin script: in the transcripts this instrument reads that is what tells the reader's own language apart
+ * from English, and it is stated as a number the caller can move. */
+function proseShapeOf(text, rule) {
+	const words = String(text).trim().split(/\s+/).filter(Boolean).length;
+	const letters = String(text).match(/\p{L}/gu) || [];
+	const latin = letters.filter((ch) => /\p{Script=Latin}/u.test(ch)).length;
+	const nonLatinShare = letters.length ? (letters.length - latin) / letters.length : 0;
+	return { words: words, nonLatinShare: nonLatinShare, long: words >= rule.minWords, nonEnglish: nonLatinShare >= rule.nonLatinShare };
+}
+
+/** A call naming the needle is the draft record the gate looks for, and it counts only from the previously
+ * counted answer onwards: a draft written for one answer does not carry the next one, which is what keeps the
+ * number per answer instead of per session. */
+export function proseGate(walked, rule) {
+	let longNonEnglish = 0;
+	let withoutDraftRecord = 0;
+	let sourceFileSearches = 0;
+	(walked.windows || []).forEach((window) => {
+		const turns = window.turns || [];
+		const callsById = new Map((window.calls || []).map((one) => [one.id, one]));
+		let lastDraftTurn = -1;
+		let lastCountedTurn = -1;
+		turns.forEach((turn, index) => {
+			if (turn.kind === "call") {
+				const call = callsById.get(turn.id);
+				if (!call) return;
+				const argument = call.name === "bash" ? (call.arguments && call.arguments.command) : (call.name === "codemode" ? call.arguments && call.arguments.code : undefined);
+				if (argument === undefined) return;
+				// A codemode run carries its shell inside a script, so the literals are read, not the script: the
+				// script itself is prose to the shell, and counting it would count a mention as a run.
+				const haystack = call.name === "codemode" ? stringLiteralsOf(String(argument)).join("\n") : String(argument);
+				if (haystack.includes(rule.draftNeedle)) lastDraftTurn = index;
+				if (shellSourceSearch(haystack, rule)) sourceFileSearches += 1;
+				return;
+			}
+			const shape = proseShapeOf(turn.text, rule);
+			if (!(shape.long && shape.nonEnglish)) return;
+			longNonEnglish += 1;
+			if (lastDraftTurn <= lastCountedTurn) withoutDraftRecord += 1;
+			lastCountedTurn = index;
+		});
+	});
+	return { longNonEnglish: longNonEnglish, withoutDraftRecord: withoutDraftRecord, sourceFileSearches: sourceFileSearches };
+}
+
+const SEARCH_VERB_AT_START = /^\s*(?:env\s+)?(?:[\w./-]*\/)?(?:grep|rg|ag|fgrep)\b/;
+
+/** A search verb where a command segment begins, aimed at a file of a named kind. The verb is matched at the
+ * start of a segment for the same reason the planning pair matches it there: an answer describing a search used
+ * to be counted as one (measured 2026-11-17), and a path named inside prose is not a run. A search over files
+ * the rule does not name is not this count, so reading a log or a work record with the same verb stays out of
+ * the number - which is also the case the enforcement row must not block. */
+function shellSourceSearch(command, rule) {
+	return segmentsOutsideQuotes(command).some((segment) => {
+		if (!SEARCH_VERB_AT_START.test(segment)) return false;
+		return segment.split(/\s+/).some((token) => rule.sourceSuffixes.some((suffix) => token.includes(suffix)));
+	});
+}
 function plural(count, word) {
 	return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
@@ -593,7 +702,7 @@ export function callWindowText(walked, numbers, span = 1) {
 }
 
 /** The report: a histogram of the last `depth` calls, the wasted ones, and the windows. */
-export function report(walked, depth) {
+export function report(walked, depth, rule) {
 	const flat = flatten(walked);
 	const tail = flat.slice(Math.max(0, flat.length - depth));
 	const lines = [];
@@ -639,6 +748,12 @@ export function report(walked, depth) {
 	lines.push(`  planning CLI verbs run in the shell: ${pairSession.cliVerbs} in the session, ${pairWindow.cliVerbs} in the window`);
 	lines.push(`  documents under the planning tree that no planning door answers: ${pairSession.otherDocs} in the session, ${pairWindow.otherDocs} in the window - a research note, a report kept with a change, a drafted artifact`);
 
+	const gateRule = Array.isArray(rule) ? proseRule(rule) : rule && typeof rule === "object" ? rule : proseRule([]);
+	const gateSession = proseGate(walked, gateRule);
+	lines.push("\n=== the prose gate and the shell's source searches: what a rule carried only as text costs ===");
+	lines.push(`  prose gate: ${gateSession.withoutDraftRecord} long non-English answers without a draft record (of ${gateSession.longNonEnglish} long non-English answers read in the session)`);
+	lines.push(`  source-file text searches: ${gateSession.sourceFileSearches} in the session`);
+	lines.push(`  rule: min-words=${gateRule.minWords} non-latin-share>=${gateRule.nonLatinShare} source-glob=${gateRule.sourceGlobs.join(",")} draft-needle=${gateRule.draftNeedle}`);
 	const nestedWindow = nestedRuns(tail);
 	const nestedSession = nestedRuns(flat);
 	lines.push("\n=== the harness sessions started inside this one: counted apart, so one number never means two machines ===");
@@ -730,10 +845,21 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 	};
 	const callValue = takeFlag("--call");
 	const spanValue = takeFlag("--span");
+	// The prose gate rule arrives as named arguments and is echoed beside the numbers it produced, so a figure
+	// taken from this report cannot be quoted wider than the rule that made it (row 1.1 of
+	// enforced-drafts-and-mechanical-tool-choice). --source-glob may be repeated.
+	const proseRuleArgs = [];
+	["--min-words", "--source-glob", "--non-latin-share", "--draft-needle"].forEach((flag) => {
+		let value = takeFlag(flag);
+		while (value !== null) {
+			proseRuleArgs.push(flag, value);
+			value = takeFlag(flag);
+		}
+	});
 	const path = positional[0];
 	const depth = Number(positional[1] || 100);
 	if (!path) {
-		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1]");
+		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1] [--min-words N] [--source-glob GLOB] [--non-latin-share SHARE] [--draft-needle TEXT]");
 		process.exit(2);
 	}
 	let raw;
@@ -758,5 +884,5 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 		shown.lines.forEach((line) => console.log(line));
 		process.exit(0);
 	}
-	console.log(report(walked, depth));
+	console.log(report(walked, depth, proseRuleArgs));
 }
