@@ -644,7 +644,7 @@ The system SHALL deliver the agent's private working text -- its reasoning and t
 - **THEN** the notifying final message carries the run's answer and none of the working text that came before it
 
 ### Requirement: A run draft is the reader's view of the run
-The interface SHALL show a chat's run in the one draft message that grows with it, carrying the run's working text open inside that draft, and SHALL deliver each accumulation window as its own silent message carrying the same working text with its expanders closed, so the run's thinking and tool actions stay in the chat's history. When no draft is live for the chat, the interface SHALL deliver the accumulated interim blocks as their own message so the work is not hidden.
+The interface SHALL show a chat's run in the one draft message that grows with it, carrying the run's working text open inside that draft, and SHALL deliver each accumulation window as its own silent message carrying the same working text with its expanders closed, so the run's thinking and tool actions stay in the chat's history. Every copy of that working text which leaves the draft as a message of the chat SHALL carry its expanders closed, whichever door closed the draft: the accumulation window, the per-block boundary, the reader's stop, or the run's closing. When no draft is live for the chat, the interface SHALL deliver the accumulated interim blocks as their own message so the work is not hidden.
 
 #### Scenario: The window copy arrives folded while the stream stays open
 - **WHEN** a chat has a run draft being updated and an accumulation window expires with thinking and tool blocks in it
@@ -780,3 +780,19 @@ showing SHALL arrive as a block of its own, with everything it carried intact.
 - **WHEN** the chat's delivery cadence is the windowed batch and one call makes calls
 - **THEN** the interim batch holds one entry for the calling call, and the blocks of the calls it made sit
   inside that entry
+
+### Requirement: A delivered copy of the working text arrives folded on every cadence
+The interface SHALL fold the thinking and tool expanders of a run's working text on every message it delivers of that text, whatever closed the draft that carried it, so the chat's history reads folded. The live draft of the run SHALL keep those expanders open.
+
+#### Scenario: A per-block boundary leaves a folded copy
+- **WHEN** a chat whose cadence is each block delivers what its live draft carried, holding a thinking block and a tool call
+- **THEN** the delivered message carries both expanders closed
+- **AND** the next draft of that chat shows the same working text open
+
+#### Scenario: A run the reader stopped leaves folded content
+- **WHEN** the reader stops a run and what its draft carried is delivered before the acknowledgement of the stop
+- **THEN** that delivered content carries its thinking and tool expanders closed
+
+#### Scenario: Prose and reports are left as they are
+- **WHEN** the working text being delivered carries a report footer and prose paragraphs beside the thinking and tool blocks
+- **THEN** the report footer keeps the folded shape it was minted with and the prose arrives as paragraphs, with no expander added to it and none taken from it
