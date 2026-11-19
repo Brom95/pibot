@@ -1,7 +1,7 @@
 // A one-off reading: which calls the new send-back class captures, by tool and by the word it matched, and
 // whether any of them merely quotes the marker instead of being a send-back.
 import { readFileSync } from "node:fs";
-import { sentBack, walk } from "/media/brom/storage/Projects/personal/pibot/tools/measure/session-scan.mjs";
+import { sentBack, walk } from "/media/brom/storage/Projects/personal/pibot/tools/agent-measure/session-scan.mjs";
 
 const walked = walk(readFileSync(process.argv[2], "utf8").split("\n").filter(Boolean));
 const flat = walked.windows.reduce((all, w) => all.concat(w.calls), []);
