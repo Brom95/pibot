@@ -1,0 +1,47 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Второй пункт читателя: блоки открыты в живом черновике, в историю уходят свёрнутыми.",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T00:10:44Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/folded_history_blocks_test.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The fold is CollapseWorkingBlocksIn applied to the blocks at deliverDraftBlocks; the two accumulation-window paths (emitBufferMessages, sendBufferIfActive) already call CollapseWorkingBlocks per block, so the fold must stay idempotent — it copies rather than mutates (internal/ui/telegram/render_blocks.go:144).",
+        "The draft's own slice must not be folded in place: the same block map stands in the live view, which is what the reader watches open.",
+        "Nested calls ride inside their maker's block (agent-message-streaming, a call another tool made), so the fold walks nested blocks; the test's fixture puts one call inside another and reads both back closed."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/ui/telegram/folded_history_blocks_test.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "Both paths reach the same door — the stop goes through the stop path's delivery, the closing through StreamFinaliseHandler — so this row is a second measurement of row 1.1's door rather than a second implementation.",
+        "The stop acknowledgement and the run's answer are prose and must keep no expander at all; the assertion reads the delivered block kinds, not only the flags."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/buffer_draft_test.go",
+        "internal/ui/telegram/folded_history_blocks_test.go"
+      ],
+      "notes": [
+        "Measured for the day to 2026-11-19: the journal carries 2419 boundary records («draft closed chat … outcome=taken blocks=N») and no window dumps for this chat, so the window path is the guarded minority path, not the one this change fixes.",
+        "A double fold over the same blocks must produce one result; the test that drives a window dump after the door folds reads the counts of open expanders rather than the block identity."
+      ]
+    }
+  }
+}
