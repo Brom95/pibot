@@ -2428,6 +2428,21 @@ function withdrawModelSideFindingCall(deps: Deps): boolean {
 	return true;
 }
 
+// Whether this session's harness keeps a declared name out of what the model is shown. pi's own rule, not a
+// name table kept here: in mode "only" its loadout hides the callable tools of direct exposure that stand in the
+// declared list (prepareCodemodeLoadout, dist/extensions/codemode/tool.js near line 284), so the declared list
+// answers "was this call offered to the model" only together with the exposure the host records for the name.
+function nameHiddenFromModel(deps: Deps, name: string): boolean {
+	if (deps.sessionMode() !== "only") return false;
+	const inv = deps.sessionToolInventory();
+	if (!inv || !Array.isArray(inv.registered)) return false;
+	for (const entry of inv.registered) {
+		if (String(entry.name) !== name) continue;
+		return String(entry.exposure) === "direct";
+	}
+	return false;
+}
+
 // Rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run. A run of a codemode-only session that writes its whole
 // tool call as text ends today with the reader told about it and the agent told afterwards. The turn boundary pi offers
 // is earlier: the finalized assistant message is already there, and the decision whether the run continues is still
@@ -2541,17 +2556,20 @@ export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = 
 		const asked = writtenCallName(text);
 		if (asked === "") return undefined;
 		const names = scriptNameLists(deps);
-		// A tool this session is declared is a call the model may make of its own; sending it into a script would be
-		// the wrong correction on purpose. The reading is pi's own list of declared tools, not this extension's
-		// filtered subset: codemode and the finding call are declared in this mode and are not ours - the fixture
-		// handed a written codemode call a correction while only the filtered subset was consulted.
-		if (activeNames().indexOf(asked) >= 0) return undefined;
+		// A name the model is shown as a call of its own is left to the ending the bridge writes: sending such a call
+		// into a script would be the wrong correction on purpose. The reading is pi's own list of declared tools, not
+		// this extension's filtered subset - codemode and the finding call are declared in this mode and are not ours,
+		// and the fixture once handed a written codemode call a correction because only the filtered subset was asked.
+		// A name the harness hides from the model is not that case: it stands on the declared list while the prompt
+		// carries it nowhere (nameHiddenFromModel), so nothing was offered and the written text is the whole ask
+		// (row 1.1 of a-written-call-to-a-hidden-tool-name-is-corrected-in-the-run, measured at 2026-11-19 02:43:55).
+		if (activeNames().indexOf(asked) >= 0 && !nameHiddenFromModel(deps, asked)) return undefined;
 		if (bound.names.indexOf(asked) >= 0) return undefined;
 		if (bound.asked >= 2) return undefined;
 		bound.names.push(asked);
 		bound.asked += 1;
 		const form = scriptFormFor(names, asked);
-		const head = "Your last message was a tool call written as text: " + asked + ". Nothing ran, and this session declares no call of that name. ";
+		const head = "Your last message was a tool call written as text: " + asked + ". Nothing ran, and no call of that name is offered to a model of this session. ";
 		const body = form !== ""
 			? head + "In this mode the call belongs inside a codemode script, as " + form + ". Make that call now, or write the answer the reader is waiting for."
 			: head +

@@ -21,13 +21,20 @@ const DOORS = [
 	"openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal",
 ];
 
-function hostFixture(mode) {
+// pi's own four, the names a codemode script reaches without this repository registering anything.
+const PI_SCRIPT_BUILTINS = ["read", "write", "edit", "bash"];
+
+function hostFixture(mode, declaredNames) {
 	const handlers = {};
 	const logs = [];
-	let declared = ["codemode", "tool_search"];
+	let declared = declaredNames || ["codemode", "tool_search"];
 	const registered = DOORS.map((name) => ({ name, exposure: "deferred", sourceInfo: { path: SRC } })).concat([
 		{ name: "codemode", exposure: "model-only", sourceInfo: { path: "builtin:codemode" } },
 		{ name: "tool_search", exposure: "direct", sourceInfo: { path: "builtin:tool-search" } },
+		// What the bridge's pi process declares beside the mode's own call: pi's four script tools. pi records them at
+		// direct exposure, and direct-and-declared is exactly what its loadout hides from the model in mode "only"
+		// (dist/extensions/codemode/tool.js, prepareCodemodeLoadout near line 284).
+		...PI_SCRIPT_BUILTINS.map((name) => ({ name, exposure: "direct", sourceInfo: { path: "builtin:" + name } })),
 	]);
 	const pi = {
 		registerTool: () => undefined,
@@ -126,6 +133,29 @@ test("a name the session is declared does not get corrected into a script", asyn
 async function startRun(f) {
 	for (const handler of f.handlers.agent_start || []) await handler({ turnIndex: 0 }, { cwd: f.outside });
 }
+
+test("a written call to a name the harness hides from the model is corrected with the script form", async () => {
+	// Row 1.1 of a-written-call-to-a-hidden-tool-name-is-corrected-in-the-run. The declared list of a codemode-only
+	// session carries pi's own four, while the prompt the model reads does not - pi hides the direct names it declares
+	// in that mode - so a name standing on that list is not proof the model was offered the call. The miss this closes
+	// was read live: the bridge wrote `run closed with no answer ... kind=call_not_executed tool=write` at
+	// 2026-11-19 02:43:55 and the reader got the bridge's sentence about it, while the same mechanism corrected a
+	// written tools_write in the next process at 06:04:02.
+	const f = hostFixture("only", ["codemode", "tool_search", "read", "write", "edit", "bash"]);
+	activate(f.pi, makeDeps({ log: (line) => f.logs.push(String(line)) }));
+	const proposed = await endTurns(f, [turnEvent(writtenCall("write"), 0)]);
+	const ask = proposed.find((p) => p.continue === true);
+	assert(ask, "a run that wrote a whole call to write as text was handed no correction because the name stands on the session's declared list; the boundary proposed: " + JSON.stringify(proposed));
+	const message = (ask.entries || []).find((e) => e && e.type === "custom_message");
+	assert(message, "the continuation was asked with no message for the model to read: " + JSON.stringify((ask.entries || []).map((e) => e && e.type)));
+	const body = String(message.content);
+	assert(body.includes("tools.write({"), "the correction does not name the script form that reaches the hidden name: " + body);
+	const line = f.logs.find((l) => String(l).includes("written-call-caught"));
+	assert(line, "the repair wrote no journal line, so how many such endings were repaired in a run cannot be read: " + JSON.stringify(f.logs));
+	for (const part of ["name=write", "form=tools.write({ ... })", "attempt=1"]) {
+		assert(String(line).includes(part), "the correction line does not carry " + part + ": " + line);
+	}
+});
 
 test("one run is corrected twice at most, and never twice for the same name", async () => {
 	// Row 1.3. pi's own docs name the hazard: a boundary that asks for continuation without a guard is asked again
