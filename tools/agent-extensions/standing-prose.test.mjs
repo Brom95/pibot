@@ -1,5 +1,5 @@
 // Row 1.3 of the-machine-rules-come-from-the-extension: the standing machine rules are prose, and the instrument
-// this repository already owns reads them. tools/measure/prose-shape.mjs is a hand tool for reports; the same
+// this repository already owns reads them. tools/agent-measure/prose-shape.mjs is a hand tool for reports; the same
 // measurement over the standing text is what keeps a text meant for every request of every project from growing
 // back into the long-clause shape its own second rule refuses. The file it replaced - the copy this repository
 // used to install at the agent directory, withdrawn in row 2.3 of the-machine-rules-come-from-the-extension - is
@@ -13,7 +13,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { shapeOf, TELL_LIST_DATE } from "../measure/prose-shape.mjs";
+import { shapeOf, TELL_LIST_DATE } from "../agent-measure/prose-shape.mjs";
 import { standingMachineRules } from "./workbench.ts";
 
 const SHARE_BOUND = 40;

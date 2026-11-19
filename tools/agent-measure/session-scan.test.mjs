@@ -70,7 +70,7 @@ test("a send-back does not grow the wasted count, and its own line counts window
 test("a call that only quotes the marker words is not a send-back (1.1)", () => {
 	// The words of the class are also words a session greps for: this session searched the instrument's own
 	// source for them. A class matched anywhere in the text would book that search as a retry.
-	const c = call("bash", { command: "grep -n 'RETRYABLE\|PARTIAL APPLY' tools/measure/session-scan.mjs" });
+	const c = call("bash", { command: "grep -n 'RETRYABLE\|PARTIAL APPLY' tools/agent-measure/session-scan.mjs" });
 	const out = run([user("where are the words"), c.line, resultOf(c.id, "bash", "286:\tconst SEND_BACK_WORDS = [\"RETRYABLE\", \"PARTIAL APPLY\"]; // sighted 2026-11-18\nCommand exited with code 1", true)]);
 	assert.doesNotMatch(String(classify(out.first, out.results.get(c.id))), /sent back by the harness/, classify(out.first, out.results.get(c.id)));
 });
@@ -416,7 +416,7 @@ test("a harness session started inside another is a nested run, not a shell read
 
 	// Sighted on this machine, not invented: a grep call whose quoted pattern searches for this very flag was
 	// counted as a harness session. A pattern naming a flag inside quotes is not a run of it.
-	const grepForTheFlag = call("bash", { command: "cd /repo && grep -nc 'pi -p|pi --print|nested' tools/measure/session-scan.mjs" });
+	const grepForTheFlag = call("bash", { command: "cd /repo && grep -nc 'pi -p|pi --print|nested' tools/agent-measure/session-scan.mjs" });
 	const d = run([user("check the tool"), grepForTheFlag.line, resultOf(grepForTheFlag.id, "bash", "3", false)]);
 	assert.equal(nestedRuns([d.first]).length, 0, "a quoted pattern naming the flag is not a run: " + d.first.arguments.command);
 

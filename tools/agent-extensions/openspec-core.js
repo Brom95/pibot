@@ -418,7 +418,7 @@ function noteFor(text, row) {
  *  repaired afterwards - two in commit ffde67f, one in commit 638ac26 - each carrying `${'$'}` where a measured
  *  path or number should have stood. The list is narrow on purpose: a rule over any dollar-brace would refuse
  *  shell substitutions, code samples and this guard's own documentation, so it grows only from a named sighting,
- *  the way VERBAL_NOUN_STOPS grows in tools/measure/prose-shape.mjs.
+ *  the way VERBAL_NOUN_STOPS grows in tools/agent-measure/prose-shape.mjs.
  */
 const SUBSTITUTION_MARKERS = [
 	{ shape: "${'$'}", sighted: "2026-11-18, mended by hand in commits ffde67f and 638ac26" },

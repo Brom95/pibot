@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A hand tool: read a piece of prose the way an editor reads it, and print what she would mark.
 //
-//   node tools/measure/prose-shape.mjs report.md [another.md ...]
+//   node tools/agent-measure/prose-shape.mjs report.md [another.md ...]
 //
 // It answers two questions about a text. One: how the sentences are shaped - how many there are, how long the
 // longest runs, how many go past 25 words. Two: which tell families appear, how often, and which line each
@@ -216,7 +216,7 @@ export function shapeReport(shapes, opts = {}) {
 if (import.meta.url === "file://" + process.argv[1]) {
 	const files = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 	if (!files.length) {
-		console.error("usage: node tools/measure/prose-shape.mjs report.md [another.md ...]");
+		console.error("usage: node tools/agent-measure/prose-shape.mjs report.md [another.md ...]");
 		process.exit(1);
 	}
 	const { readFileSync } = await import("node:fs");

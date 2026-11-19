@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A hand tool: read one pi session JSONL and print what the tools actually got.
 //
-//   node tools/measure/session-scan.mjs "$PI_SESSION_FILE" 100
-//   node tools/measure/session-scan.mjs --reach <session.jsonl|dir>... [--registry <path>]
+//   node tools/agent-measure/session-scan.mjs "$PI_SESSION_FILE" 100
+//   node tools/agent-measure/session-scan.mjs --reach <session.jsonl|dir>... [--registry <path>]
 //
 // The first form answers what one session did. The second answers the reach question across sessions: which
 // doors this repository registers, which the harness declared to the model, which the agent called. Both read
@@ -677,7 +677,7 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 			}
 		}
 		if (!targets.length) {
-			console.error("usage: node tools/measure/session-scan.mjs --reach <session.jsonl|dir>... [--registry <path>]");
+			console.error("usage: node tools/agent-measure/session-scan.mjs --reach <session.jsonl|dir>... [--registry <path>]");
 			process.exit(2);
 		}
 		let registry;
@@ -733,7 +733,7 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 	const path = positional[0];
 	const depth = Number(positional[1] || 100);
 	if (!path) {
-		console.error("usage: node tools/measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1]");
+		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1]");
 		process.exit(2);
 	}
 	let raw;
