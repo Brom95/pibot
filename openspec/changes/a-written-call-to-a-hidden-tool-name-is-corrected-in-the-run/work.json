@@ -1,0 +1,47 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Третий пункт читателя: особенности работы pi ловит расширение, а не мост; измеренный промах — вызов write текстом.",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T03:21:38Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/written-call-boundary.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The check is the exposure of the name, not a list of names: pi hides the callable tools of direct exposure that stand in the declared list when the mode is only (pi 1.5.2, dist/extensions/codemode/tool.js lines 284-286), and the extension already reads exposures for its surface counts (surfaceReading over pi.getAllTools).",
+        "The bound stays as it is: two asks per run, never a second one for a name already corrected, one journal line per ask (run-interruption, the correction is countable from the journal).",
+        "Measured live against the miss: at 2026-11-19 02:43:55 the bridge wrote `run closed with no answer ... kind=call_not_executed tool=write` with no written-call-caught line for two days, while the same mechanism caught `tools_write` at 06:04:02 in the next process."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/written-call-boundary.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "pi records tool_search with exposure model-only (dist/extensions/tool-search/tool.js:248); the fixture had it as direct, which is how a wrong rule stayed invisible.",
+        "The two decisions being preserved come from rows 1.1 and 1.2 of unexecuted-calls-are-carried-back-in-the-run, including the form never invented for an unmapped nested name (the failure commit 1ac0616 closed on the Go side)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/written-call-pi-runner.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The host object in that test answers getActiveTools with pi's real declared list and getAllTools with pi's exposures, because the correction asks the exposure of the written name and activation overwrites deps.sessionMode with a read of the host's getSettings.",
+        "The row exists because a fixture the extension writes itself can state the harness wrong, which is what this change's red revealed; pi's loader is what the bridge's pi process actually runs."
+      ]
+    }
+  }
+}
