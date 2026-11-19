@@ -23,6 +23,6 @@ for (const r of rows) console.log(`  ${r.name.padEnd(26)} ${r.exposure.padEnd(9)
 console.log(`\ndeclared to the model: ${declared.length} doors, ${sum(declared)} characters`);
 console.log(`deferred, shown only after tool_search loads them: ${rows.length - declared.length} doors, ${sum(rows) - sum(declared)} characters not on every request`);
 const sub = (list, key) => list.reduce((all, r) => all + r[key], 0);
-const parts = (list) => `descriptions ${sub(list, "description")}, parameter descriptions ${sub(list, "params")}, prompt guidelines ${sub(list, "guidelines")}, prompt snippets ${sub(list, "snippet")}`;
-console.log(`parts, so a trim is aimed at one part: every measured door - ${parts(rows)}; deferred only - ${parts(rows.filter((r) => r.exposure === "deferred"))}`);
+const partSums = (list) => `descriptions ${sub(list, "description")}, parameter descriptions ${sub(list, "params")}, prompt guidelines ${sub(list, "guidelines")}, prompt snippets ${sub(list, "snippet")}`;
+console.log(`parts, so a trim is aimed at one part: every measured door - ${partSums(rows)}; deferred only - ${partSums(rows.filter((r) => r.exposure === "deferred"))}`);
 console.log(`rough tokens: about ${Math.round(sum(declared) / 4)} at 4 characters per token, the divisor this project's notes use`);
