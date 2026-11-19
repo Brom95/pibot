@@ -107,7 +107,10 @@
         "internal/ui/telegram/file_send_test.go"
       ],
       "notes": [
-        "Compare st_size against the budget constant from row 1.1, so the check reads as a budget and not as a number of its own."
+        "Compare st_size against the budget constant from row 1.1, so the check reads as a budget and not as a number of its own.",
+        "The refusal quotes each number twice: in the units the listing already uses (fileSizeWords, 1024-based) and in exact bytes, as «50.0 MiB (52428801 B)» against «50.0 MiB (52428800 B)». Rounded alone would hide a one-byte overrun, and a reader comparing two identical rounded figures learns nothing.",
+        "The ceiling is read from the transport's own declaration (telegram.DocumentSendMaxBytes in internal/telegram/limits.go), not copied into the interface, which is what decision 15 of layered-module-architecture holds for every number Telegram imposes.",
+        "The sentence is the table's Code FileOverSendBudget, filled by fmt.Sprintf over Sentence(code), the shape the status lines already use. The refusal goes back as an edit of the pressed message, like the other file refusals, and the journal line carries chat, key, name, size and budget."
       ]
     },
     "3.3": {

@@ -300,14 +300,19 @@ const (
 	// FileNoProject is the answer to the file command from a chat that works in no project (row 2.3 of
 	// files-travel-between-the-chat-and-the-project). It is a sentence about the chat's own state, not a
 	// complaint about a directory: the bridge never had a directory to read.
-	FileNoProject     Code = "file-no-project"
-	SessionNew        Code = "session-new"
-	PagerPrev         Code = "pager-prev"
-	PagerManage       Code = "pager-manage"
-	PagerNext         Code = "pager-next"
-	SessionsDeleteAll Code = "sessions-delete-all"
-	ConfirmDelete     Code = "confirm-delete"
-	Cancel            Code = "cancel"
+	FileNoProject Code = "file-no-project"
+	// FileOverSendBudget answers a press on a file the transport cannot carry (row 3.2 of
+	// files-travel-between-the-chat-and-the-project). The two %s values are the file's size and the budget the
+	// transport declares, each stated in the units a listing quotes and in bytes, because the reader decides
+	// what to do next by the gap between them.
+	FileOverSendBudget Code = "file-above-the-send-budget"
+	SessionNew         Code = "session-new"
+	PagerPrev          Code = "pager-prev"
+	PagerManage        Code = "pager-manage"
+	PagerNext          Code = "pager-next"
+	SessionsDeleteAll  Code = "sessions-delete-all"
+	ConfirmDelete      Code = "confirm-delete"
+	Cancel             Code = "cancel"
 	// QuestionHeader heads the message a question is delivered in: the words of the question
 	// itself belong to whoever asked it, and what this daemon says around them is wording of its own.
 	QuestionHeader Code = "question-header"
@@ -460,6 +465,7 @@ var sentences = map[Code]string{
 	DirUp:                        "⬀ ../",
 	FileListing:                  "Files in this project:",
 	FileNoProject:                "Этот чат не работает ни в одном проекте, показывать файлы негде.",
+	FileOverSendBudget:           "Файл не отправлен: он весит %s, а транспорт поднимает файлы не больше %s.",
 	SessionNew:                   "➕ New session",
 	PagerPrev:                    "⬅ Prev",
 	PagerManage:                  "⚙ Manage",

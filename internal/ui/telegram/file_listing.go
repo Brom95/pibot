@@ -105,6 +105,13 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 	return b.drawMenuScreen(ctx, cb, chatID, text, rows)
 }
 
+// sizeInBytesWords states a size twice: in the units a file listing quotes, and in bytes. The bytes are there
+// because a reader comparing two rounded numbers cannot see how far apart they are, and the refusal of a file
+// over the send budget quotes both.
+func sizeInBytesWords(n int64) string {
+	return fmt.Sprintf("%s (%d B)", fileSizeWords(n), n)
+}
+
 // fileSizeWords names a size the way the reader reads it in a listing: bytes under one kibibyte, one decimal
 // above it. The units are 1024-based, which is the reading this machine's transport budgets take as well
 // (the note at internal/telegram/limits.go says why that reading is stated rather than measured), so a

@@ -7,6 +7,7 @@ package telegram
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -36,6 +37,16 @@ func (b *Bot) sendFileFromKey(ctx context.Context, cb *telegram.TelegramCallback
 		}
 		log.Printf("pibot: file key %q names %q, which the bridge cannot stat: no document sent chat=%d: %v", key, path, cb.Message.Chat.ID, err)
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedReadNamedFile, err.Error()), "", nil)
+	}
+
+	// The budget is the transport's, stated where the transport speaks for the Bot API. A file over it is refused
+	// before any byte is uploaded: the reader hears the two numbers that explain the refusal, the file's size and
+	// the ceiling, rather than learning the size from whatever the Bot API answers to an upload it will reject. A
+	// file exactly at the ceiling goes: the budget is the limit the transport carries, not a margin kept under it.
+	if size := info.Size(); size > int64(telegram.DocumentSendMaxBytes) {
+		log.Printf("pibot: file send refused chat=%d key=%q name=%q size=%d budget=%d: above the send budget the transport declares", cb.Message.Chat.ID, key, filepath.Base(path), size, telegram.DocumentSendMaxBytes)
+		answer := fmt.Sprintf(Sentence(FileOverSendBudget), sizeInBytesWords(size), sizeInBytesWords(int64(telegram.DocumentSendMaxBytes)))
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, answer, "", nil)
 	}
 
 	// The name the document carries is the name the file has on disk. A document named after anything else
