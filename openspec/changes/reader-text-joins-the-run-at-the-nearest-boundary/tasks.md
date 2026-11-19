@@ -1,7 +1,8 @@
 ## 1. Reader texts and the boundaries they wait for
 
-- [ ] 1.1 the bridge asks a ready pi to take every reader text queued at one boundary at that same boundary
+- [x] 1.1 the bridge asks a ready pi to take every reader text queued at one boundary at that same boundary
   Verify: a test in internal/agent/pi drives the readiness sequence against a fake pi and fails today with no set_steering_mode frame sent; it passes when the sequence sends mode all, and a pi that refuses the frame still finishes raising
+  Measured 2026-11-19: Red first, run against the tree at 7928774 with the test file present and no implementation: go test ./internal/agent/pi -count=1 -run TestARaiseAsksTheAgentToTakeEveryQueuedReaderTextAtOneBoundary| ...StillServesAConversationWhoseAgentRefusesTheModeAsk printed raise_steering_mode_test.go:55: no set_steering_mode frame was sent: the agent is left on its default of one queued reader text per boundary, and at line 76 no mode ask reached the agent that refused one. After internal/agent/pi/live.go raises a process, raiseReady sends SteeringModeCommand("all") - the frame {"type":"set_steering_mode","mode":"all"} - and both tests pass: the raise sends the ask once, with mode all, and a pi answering success:false is still raised and the refusal is written to the log. go test ./... -count=1 afterwards: 11 packages ok, 0 failures. Commit d6f251d.
 - [ ] 1.2 the run's record carries the wait between the hand-over of the reader's text and the boundary where the agent read it
   Verify: a test in internal/manager drives a fake agent that answers the steer with disposition queued and opens its next turn seconds later; it fails today because the record holds only the arrival name, and passes when the record also names the boundary and the seconds between the two
 - [ ] 1.3 the boundary wait is read from the journal again once the mode frame runs, and the reading script is kept where the next review can re-run it
