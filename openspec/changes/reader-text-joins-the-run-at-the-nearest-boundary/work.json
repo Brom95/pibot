@@ -6,6 +6,9 @@
     "set_at": "2026-11-19T06:08:13Z",
     "set_by": "agent",
     "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -64,12 +67,11 @@
         "The reading now lives at tools/measure/steer-boundary-wait.py (commit aad9917); run it as: python3 tools/measure/steer-boundary-wait.py --unit pibot.service --since '7 days ago'.",
         "Before half, read 2026-11-19 over 7 days of pibot.service: 311 759 journal lines read, 37 hand-overs matched, all 37 paired to a boundary, median 22.6 s, p90 91.9 s, max 383.7 s.",
         "The before half stands until the new code runs. The after half needs the binary built from HEAD running in pibot.service: pi answers a raised process once, at readiness, so an already-raised process keeps the mode it was given.",
-        "Once the wait record from row 1.2 is live, the same script reads it directly: --handover keeps the hand-over line and --boundary becomes the record line 'the reader's text was read at the opening of a turn', which already carries the seconds."
-      ],
-      "block": {
-        "reason": "The after half of the reading needs the binary built from this change running in pibot.service: pi answers the mode ask once per process, at readiness, so a process already raised keeps the mode it was given. install.sh builds the binary and restarts the bridge, and refuses to run from under the bridge it would restart - the restart is the reader's word - so the reading waits on his run of install.sh.",
-        "whose": "the reader"
-      }
+        "Once the wait record from row 1.2 is live, the same script reads it directly: --handover keeps the hand-over line and --boundary becomes the record line 'the reader's text was read at the opening of a turn', which already carries the seconds.",
+        "The mode ask is answered live: at 09:11:06 the journal of pibot.service carries 'pibot: the agent takes every reader text queued at one boundary at that boundary' for the process raised at the restart.",
+        "The after half is not readable yet: the same reading over 2026-11-19 09:11:00 to 09:20:00 reads 116 journal lines, 0 hand-overs matched, and prints 'no hand-over was paired to a boundary in this window' - the window is under two minutes and the reader has sent no text into a running chat in it.",
+        "Close it when hand-overs exist, with both halves taken by the same command and pinned windows quoted side by side."
+      ]
     }
   }
 }
