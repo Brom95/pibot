@@ -6,6 +6,9 @@
     "set_at": "2026-11-19T09:07:00Z",
     "set_by": "agent",
     "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
   "tasks": {
@@ -27,7 +30,11 @@
       ],
       "notes": [
         "Open question the row settles by probing, not by assumption: does deps.sessionToolInventory() list tools of other extensions, or only this one's? Measured 2026-11-19: agent_surface counts reports 11 registered by this extension and 0 declared, while ALL_TOOLS read inside one script run named 27 tools, including effective_config, project_report, module_report, symbol_search, read_symbol, read_enclosing, vcc_recall and web_search, and the ask tool of the user-ask extension under the name ask_user_question.",
-        "The message must not claim a tool a script cannot call: calling tools.arrival_read in that same run was refused with \"tools.arrival_read does not exist. Did you mean tools.read?\", and that name is registered nowhere on this machine, though the census over 48 session files names it in runs elsewhere."
+        "The message must not claim a tool a script cannot call: calling tools.arrival_read in that same run was refused with \"tools.arrival_read does not exist. Did you mean tools.read?\", and that name is registered nowhere on this machine, though the census over 48 session files names it in runs elsewhere.",
+        "The notice is handed once per process, and pi answers the foreign names as of that moment: a fresh process reported five names, while a mid-session script of this session read 27 names in ALL_TOOLS - among them symbol_search, project_report, module_report, read_symbol, read_enclosing, effective_config and vcc_recall - which that process's notice never carried.",
+        "A tool registered later in a process (pi_lens_activate_tools does exactly that) therefore never reaches the catalog: row 1.3 or a later change has to answer what happens then.",
+        "Probing a fresh pi process is cheap with thinking off: pi --print --thinking off in an empty temp dir answered in 9.7 seconds, against a run aborted past 100 seconds without the flag (levels at docs/cli.md: off, minimal, low, medium, high, xhigh, max).",
+        "The extension's own log line lands in that run's stderr, which is where the live counts were read."
       ]
     },
     "1.3": {
