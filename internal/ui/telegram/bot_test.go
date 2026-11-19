@@ -103,7 +103,7 @@ func (f *failingSendTransport) SendMessageWithMarkup(ctx context.Context, chatID
 
 // SendRichMessage fails like the plain sends: menus are delivered as rich
 // messages, so a transport that cannot deliver anything must fail those too.
-func (f *failingSendTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+func (f *failingSendTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error) {
 	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
 	if f.sendErr != nil {
 		return nil, f.sendErr
@@ -113,7 +113,7 @@ func (f *failingSendTransport) SendRichMessage(ctx context.Context, chatID int64
 
 // SendMessage fails like the rich sends: a transport that cannot deliver
 // anything must fail the plain fallback sends too.
-func (f *failingSendTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+func (f *failingSendTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error) {
 	f.sentTexts = append(f.sentTexts, text)
 	if f.sendErr != nil {
 		return nil, f.sendErr
@@ -1619,6 +1619,10 @@ type richCapture struct {
 	// markup records the reply markup that went with the rich send, so menu
 	// keyboards delivered through a rich message are still observable.
 	markup map[string]any
+	// replyTo records the Telegram message id the send was offered as a reply to, 0 when it named no
+	// reply at all. It is a sibling of rich_message in Telegram's own body, which is why it is recorded
+	// beside it and not read out of it (answers-reply-to-the-readers-message row 1.1).
+	replyTo int64
 }
 
 func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error {
@@ -1656,12 +1660,12 @@ func snippetOf(s string) string {
 	return s
 }
 
-func (f *fakeTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+func (f *fakeTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sentTexts = append(f.sentTexts, text)
 	f.calls = append(f.calls, "send "+snippetOf(text))
-	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification})
+	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification, replyTo: replyTo})
 	return map[string]any{"message_id": 1}, nil
 }
 
@@ -1675,10 +1679,10 @@ func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64,
 	return map[string]any{"message_id": 1}, nil
 }
 
-func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
+	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup, replyTo: replyTo})
 	// A rich message is a message the reader reads, so its words join sentTexts and its controls join
 	// lastMarkup: a test that asks what the chat holds after a screen went out must get the same answer
 	// whichever shape the screen went out in. Since change every-menu-redrawn-in-its-message the menu
@@ -3609,6 +3613,8 @@ type plainCapture struct {
 	parseMode    string
 	disableNotif bool
 	markup       map[string]any
+	// replyTo records the message id a plain send was offered as a reply to, 0 when it named none.
+	replyTo int64
 }
 
 func richFlatten(rm map[string]any) string {

@@ -25,7 +25,7 @@ func TestADeliveryIdentityIsNotTheTransportOwnNumber(t *testing.T) {
 		runs: manager.NewRunLedgerStore(t.TempDir() + "/delivery-identity-ledger.json"),
 	}
 
-	if err := b.SendNotifying(context.Background(), 4242, "the answer the reader gets"); err != nil {
+	if err := b.SendNotifying(context.Background(), 4242, "the answer the reader gets", 0); err != nil {
 		t.Fatalf("SendNotifying returned %v, want a delivered message", err)
 	}
 
@@ -49,7 +49,7 @@ func TestTheBridgeAloneReadsWhatItsDeliveryIdentityStandsFor(t *testing.T) {
 		runs: manager.NewRunLedgerStore(t.TempDir() + "/delivery-identity-ledger.json"),
 	}
 
-	if err := b.SendNotifying(context.Background(), 4242, "the answer the reader gets"); err != nil {
+	if err := b.SendNotifying(context.Background(), 4242, "the answer the reader gets", 0); err != nil {
 		t.Fatalf("SendNotifying returned %v, want a delivered message", err)
 	}
 
@@ -74,7 +74,7 @@ func TestTheHandleTheBridgeMintedIsWhatReachesTheAgentOnResume(t *testing.T) {
 	b, _ := newReconcileBot(t, inner)
 	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 
-	if err := b.SendNotifying(context.Background(), 4242, "the answer the reader got"); err != nil {
+	if err := b.SendNotifying(context.Background(), 4242, "the answer the reader got", 0); err != nil {
 		t.Fatalf("SendNotifying returned %v, want a delivered message", err)
 	}
 	handle := b.runs.LastDelivery(chatRef(4242))

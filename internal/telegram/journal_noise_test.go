@@ -59,7 +59,7 @@ func TestAFailedTelegramCallStillWritesTheAnswerItGot(t *testing.T) {
 	defer server.Close()
 
 	c := NewWithBase("token", server.URL)
-	_, err := c.SendMessage(context.Background(), 1, "<b>x", "HTML", false)
+	_, err := c.SendMessage(context.Background(), 1, "<b>x", "HTML", false, 0)
 	if err == nil {
 		t.Fatal("a not-ok answer came back without an error")
 	}

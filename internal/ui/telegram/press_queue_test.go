@@ -117,13 +117,13 @@ func (s *pressQueueTransport) EditMessageTextWithMarkup(ctx context.Context, cha
 func (s *pressQueueTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error {
 	return nil
 }
-func (s *pressQueueTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+func (s *pressQueueTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
 func (s *pressQueueTransport) SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
-func (s *pressQueueTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+func (s *pressQueueTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
 func (s *pressQueueTransport) SendRichMessageDraft(ctx context.Context, chatID int64, DraftID int64, richMessage map[string]any, canStop bool) (any, error) {

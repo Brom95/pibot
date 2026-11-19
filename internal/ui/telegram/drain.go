@@ -198,7 +198,7 @@ func (b *Bot) AbandonDelivery(ctx context.Context, conv contract.ConversationID,
 		}
 	}
 	notice := fmt.Sprintf("⚠️ The run was interrupted by a daemon restart before its answer finished (drain wait of %v exceeded). Send your message again to continue.", waited)
-	if err := b.SendNotifying(ctx, chatID, notice); err != nil {
+	if err := b.SendNotifying(ctx, chatID, notice, 0); err != nil {
 		log.Printf("bot: drain notice chat %d: %v", chatID, err)
 		if flushErr == nil {
 			flushErr = err

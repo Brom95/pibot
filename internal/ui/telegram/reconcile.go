@@ -91,7 +91,7 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 		if left < 0 {
 			left = 0
 		}
-		if err := b.SendNotifying(ctx, chatID, CutRunWords(CutRunResumed, left, "")); err != nil {
+		if err := b.SendNotifying(ctx, chatID, CutRunWords(CutRunResumed, left, ""), 0); err != nil {
 			log.Printf("bot: cut-run continued line chat %d: %v", chatID, err)
 		}
 	}
@@ -149,7 +149,7 @@ func (b *Bot) AnnounceResumeGiveUp(ctx context.Context, conv contract.Conversati
 	// that owed the continuation; asking him to send his message again is asking him to do the bridge's work.
 	notice := CutRunWords(CutRunUnknownCause, 0, resumeGiveUpWords(cause))
 	sendErr := error(nil)
-	if err := b.SendNotifying(ctx, chatID, notice); err != nil {
+	if err := b.SendNotifying(ctx, chatID, notice, 0); err != nil {
 		log.Printf("pibot: chat %d give-up notice: %v", chatID, err)
 		sendErr = err
 	}

@@ -152,7 +152,7 @@ func TestThinkingContentIsOfferedAsDetails(t *testing.T) {
 		{"type": "divider"},
 		{"type": "footer", "text": "the session the reader named"},
 	}
-	if _, err := b.sendRichContent(ctx, 84, blocks, true, false); err != nil {
+	if _, err := b.sendRichContent(ctx, 84, blocks, true, false, 0); err != nil {
 		t.Fatalf("the offer the bridge made was refused: %v", err)
 	}
 
@@ -195,7 +195,7 @@ func TestAPayloadWithNothingDraftOnlyIsOfferedAsItWas(t *testing.T) {
 		{"type": "divider"},
 		{"type": "footer", "text": "the session the reader named"},
 	}
-	if _, err := b.sendRichContent(ctx, 85, blocks, true, false); err != nil {
+	if _, err := b.sendRichContent(ctx, 85, blocks, true, false, 0); err != nil {
 		t.Fatalf("the offer was refused: %v", err)
 	}
 	if got := strings.Count(logged.String(), "draft-only block taken out"); got != 0 {

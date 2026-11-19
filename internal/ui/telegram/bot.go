@@ -132,6 +132,14 @@ type Bot struct {
 	// run's single notifying message. Guarded by draftMu.
 	stoppedChats map[int64]bool
 
+	// readerMessages holds, for each chat, the Telegram id of the newest reader message this bridge
+	// forwarded toward the agent. That id is what the answer of the chat arrives as a reply to, because the
+	// reader's rule of 2026-11-19 names «то, что успело дойти до тебя» — the newest of his messages that
+	// reached this bridge. Guarded by readerMu rather than draftMu, so no delivery path has to order a draft
+	// lock against the answer it is about to send.
+	readerMessages map[int64]int64
+	readerMu       sync.Mutex
+
 	// lostDeliveries counts, for the run in flight in a chat, the messages its transport refused twice.
 	// The account belongs to the run and not to the draft that noticed the loss: drafts are replaced at
 	// every boundary, while the two messages that owe the reader the loss line - the answer at finalise,
@@ -645,7 +653,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, work: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, work: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -1016,7 +1024,7 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 			content = append(content, CollapseWorkingBlocks(blk))
 		}
 		blocks := statusLineFor(ctx, b, id).Compose(content)
-		if _, err := b.sendRichContent(ctx, id, blocks, false, true); err != nil {
+		if _, err := b.sendRichContent(ctx, id, blocks, false, true, 0); err != nil {
 			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
 			continue
 		}
@@ -1061,10 +1069,32 @@ func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText str
 	MarkProseMessage(blocks)
 	if len(blocks) > 0 {
 		blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
-		if _, err := b.sendRichContent(ctx, chatID, blocks, notify, true); err != nil {
+		// This is one of the doors that answer the reader, so it replies to the message of his it answers
+		// (answers-reply-to-the-readers-message row 1.1). The doors that carry working text name no reply.
+		if _, err := b.sendRichContent(ctx, chatID, blocks, notify, true, b.replyToReaderMessage(chatID)); err != nil {
 			log.Printf("bot: sendAnswer chat %d: %v", chatID, err)
 		}
 	}
+}
+
+// noteReaderMessage records the Telegram id of a reader message this bridge forwarded toward the agent, so the
+// answer this chat later sends knows which message of his it answers.
+func (b *Bot) noteReaderMessage(chatID, messageID int64) {
+	b.readerMu.Lock()
+	defer b.readerMu.Unlock()
+	if b.readerMessages == nil {
+		b.readerMessages = map[int64]int64{}
+	}
+	b.readerMessages[chatID] = messageID
+}
+
+// replyToReaderMessage answers what reply_to a message that answers this reader should carry: the id of his newest
+// message that reached this bridge, or 0 when he sent none here. A stale id costs a transport refusal, and the
+// second offer of that refusal gives the reply up rather than the answer (row 2.1).
+func (b *Bot) replyToReaderMessage(chatID int64) int64 {
+	b.readerMu.Lock()
+	defer b.readerMu.Unlock()
+	return b.readerMessages[chatID]
 }
 
 // sendBufferIfActive sends a buffer message with accumulated interim blocks if
@@ -1101,7 +1131,7 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	}
 	blocks := statusLineFor(ctx, b, chatID).Compose(content)
 	// Buffer content is interim: it arrives silently, never as a notification.
-	if _, err := b.sendRichContent(ctx, chatID, blocks, false, true); err != nil {
+	if _, err := b.sendRichContent(ctx, chatID, blocks, false, true, 0); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
 	}
 }
@@ -1182,7 +1212,7 @@ func (b *Bot) closeStreamForQuestion(ctx context.Context, chatID int64) {
 	b.drafts[chatID] = &Draft{DraftID: b.newDraftID(), LastUpdated: time.Now()}
 	b.draftMu.Unlock()
 	if len(blocks) > 0 {
-		if _, err := b.sendRichContent(ctx, chatID, blocks, false, false); err != nil {
+		if _, err := b.sendRichContent(ctx, chatID, blocks, false, false, 0); err != nil {
 			log.Printf("bot: closing the stream of chat %d before a question: %v", chatID, err)
 		}
 	}
@@ -1218,7 +1248,7 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	}
 	// Statusline header run, then the batch stream blocks, then the footer.
 	blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
-	if _, err := b.sendRichContent(ctx, chatID, blocks, false, false); err != nil {
+	if _, err := b.sendRichContent(ctx, chatID, blocks, false, false, 0); err != nil {
 		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
 	} else {
 		if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
@@ -2021,7 +2051,7 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb 
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedReadDirectory, err.Error()), "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedReadDirectory, err.Error()), "", true, 0); err != nil {
 			return err
 		}
 		return nil
@@ -2943,7 +2973,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	entries, err := b.catalogRead.Sessions(ctx, projectDir)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedLoadSessions, err.Error()), "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedLoadSessions, err.Error()), "", true, 0); err != nil {
 			return err
 		}
 		return nil
@@ -3076,7 +3106,7 @@ func (b *Bot) sessionCapabilityAbsent(ctx context.Context, chatID int64) bool {
 	}
 	reason := "the agent session catalog is not wired into this bridge"
 	log.Printf("pibot: chat %d: ask refused: %s", chatID, reason)
-	_, err := b.tg.SendMessage(ctx, chatID, Failure(FailedSessionCapabilityAbsent, reason), "", true)
+	_, err := b.tg.SendMessage(ctx, chatID, Failure(FailedSessionCapabilityAbsent, reason), "", true, 0)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
 	}
@@ -3412,7 +3442,7 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 		// notification (row 2.3 of name-what-a-refused-delivery-lost).
 		notice = strings.TrimRight(notice, "\n") + "\n" + loss
 	}
-	return b.SendNotifying(ctx, chatID, notice)
+	return b.SendNotifying(ctx, chatID, notice, 0)
 }
 
 // statusLineFor builds the chat's statusline as its two regions. Both are empty
@@ -3898,6 +3928,10 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	b.runs.OpenRun(chatRef(msg.Chat.ID), b.catalog.LastSession(msg.Chat.ID))
 
 	manager.Trace(ctx, msg.Chat.ID, "dispatch", text)
+	// The id of the message is recorded before the prompt leaves, and stands until a newer message of his
+	// replaces it: whether the text joined the run in flight or the centre's park, it reached this bridge,
+	// and that is the rule he named (design decision 3).
+	b.noteReaderMessage(msg.Chat.ID, msg.ID)
 	if err := b.prompts.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
 		b.runs.CloseRun(chatRef(msg.Chat.ID))
 		// The record closed without a run ever starting, so this is the settle point this
@@ -4435,7 +4469,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		// openspec/changes/carry-agent-questions-to-the-interface, scenario "A question arrives while its
 		// run is closing"). The centre already refuses to ask the agent for the words it never wrote in
 		// this shape, and the interface refuses to say it out loud.
-		if err := b.SendNotifying(ctx, chatID, withLoss(closingNoticeFor(outcome, callAsTextTool))); err != nil {
+		if err := b.SendNotifying(ctx, chatID, withLoss(closingNoticeFor(outcome, callAsTextTool)), b.replyToReaderMessage(chatID)); err != nil {
 			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
 		}
 	}
@@ -4449,7 +4483,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		// coming, and that has to be said plainly. A run the drain ended also gets told what cut
 		// it, because the Master is watching the reinstall that caused it.
 		notice := b.interruptionNoticeFor(chatID, stopReason)
-		if err := b.SendNotifying(ctx, chatID, withLoss(notice)); err != nil {
+		if err := b.SendNotifying(ctx, chatID, withLoss(notice), b.replyToReaderMessage(chatID)); err != nil {
 			log.Printf("bot: interruption notice chat %d: %v", chatID, err)
 		}
 	}
@@ -4745,7 +4779,7 @@ func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string)
 	if stopped {
 		err = b.Send(ctx, chatID, "Agent error: "+text)
 	} else {
-		err = b.SendNotifying(ctx, chatID, "Agent error: "+text)
+		err = b.SendNotifying(ctx, chatID, "Agent error: "+text, 0)
 	}
 	if err != nil {
 		log.Printf("bot: agent error delivery chat %d: %v", chatID, err)
@@ -4823,7 +4857,7 @@ func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map
 		return false
 	}
 	message := statusLineFor(ctx, b, chatID).Refresh(blocks)
-	offered, err := b.sendRichContent(ctx, chatID, message, false, false)
+	offered, err := b.sendRichContent(ctx, chatID, message, false, false, 0)
 	if err != nil {
 		b.noteLostDelivery(chatID, offered, err)
 		return false
@@ -4841,7 +4875,7 @@ func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map
 //
 // It answers with the payload the transport was shown last, so that a loss speaks of content and not of a
 // decoration the reader has in every other message of the run (D5).
-func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool) ([]map[string]any, error) {
+func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool, replyTo int64) ([]map[string]any, error) {
 	if len(blocks) == 0 {
 		return blocks, nil
 	}
@@ -4864,7 +4898,7 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 	// will not fit it is closed and delivered as the split message instead.
 	parts := richPayloadParts(blocks)
 	if len(parts) == 1 {
-		return b.offerRich(ctx, chatID, blocks, notify, mint)
+		return b.offerRich(ctx, chatID, blocks, notify, mint, replyTo)
 	}
 	log.Printf("bot: rich payload split to fit Telegram's budgets chat %d: blocks=%d chars=%d parts=%d",
 		chatID, countRichPayloadBlocks(blocks), countRichPayloadChars(blocks), len(parts))
@@ -4878,7 +4912,7 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 		}
 		// The delivery record is minted on the part that opens the answer: that is the message a later redraw of
 		// this delivery reaches for.
-		offered, err := b.offerRich(ctx, chatID, part, notify, mint && i == 0)
+		offered, err := b.offerRich(ctx, chatID, part, notify, mint && i == 0, replyTo)
 		shown = offered
 		if err != nil {
 			return shown, err
@@ -4891,8 +4925,8 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 // second time with the bridge's own decoration taken off. It answers with the payload the transport was shown
 // last, so that a loss speaks of content and not of a decoration the reader has in every other message of the run
 // (D5 of a-refused-message-gives-up-its-decoration).
-func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool) ([]map[string]any, error) {
-	err := b.sendRichOnce(ctx, chatID, blocks, notify, mint)
+func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool, replyTo int64) ([]map[string]any, error) {
+	err := b.sendRichOnce(ctx, chatID, blocks, notify, mint, replyTo)
 	if err == nil {
 		return blocks, nil
 	}
@@ -4900,7 +4934,7 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 	if takenOff := kindsTakenOff(blocks, bare); len(takenOff) > 0 {
 		log.Printf("bot: rich delivery refused chat %d, offering the same content without its statusline decoration: kinds_offered=%s taken_off=%s error=%v",
 			chatID, strings.Join(blockKinds(blocks), ","), strings.Join(takenOff, ","), err)
-		if err := b.sendRichOnce(ctx, chatID, bare, notify, mint); err != nil {
+		if err := b.sendRichOnce(ctx, chatID, bare, notify, mint, replyTo); err != nil {
 			return bare, err
 		}
 		log.Printf("bot: undecorated message taken chat %d: the decoration the transport would not take was %s", chatID, strings.Join(takenOff, ","))
@@ -4910,12 +4944,12 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 	// failure that was only temporary still gets its second chance, and the sentence a run tells about a loss
 	// speaks of two offers and must be able to mean it (D4).
 	log.Printf("bot: rich delivery refused chat %d, offering it once more: %v", chatID, err)
-	return blocks, b.sendRichOnce(ctx, chatID, blocks, notify, mint)
+	return blocks, b.sendRichOnce(ctx, chatID, blocks, notify, mint, replyTo)
 }
 
 // sendRichOnce is the one transport call a rich message makes, recorded with the outcome it came back as.
-func (b *Bot) sendRichOnce(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool) error {
-	resp, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, !notify, nil)
+func (b *Bot) sendRichOnce(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool, replyTo int64) error {
+	resp, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, !notify, nil, replyTo)
 	logRichDelivery(chatID, "sendRichMessage", notify, err)
 	if err == nil && mint {
 		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
@@ -5175,7 +5209,7 @@ func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 
 // SendRich sends a rich formatted message via the sendRichMessage API.
 func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) error {
-	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
+	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil, 0)
 	logRichDelivery(chatID, "sendRichMessage", !disableNotification, err)
 	if err == nil {
 		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
@@ -5231,7 +5265,7 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 		}
 	}
 
-	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, true, replyMarkup)
+	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, true, replyMarkup, 0)
 	logRichDelivery(chatID, "sendRichMessage", false, err)
 	return err
 }
@@ -5268,12 +5302,15 @@ func logDelivery(chatID int64, method string, notify bool) {
 // SendNotifying delivers a plain reply with notifications enabled. It is reserved
 // for the message that ends a run - the stop acknowledgement and the agent error
 // that caught a live run - because every other bot message arrives silently.
-func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) error {
+// SendNotifying delivers a notifying plain message. replyTo names the reader's message this line answers, and
+// 0 names none: the closing line of a run that left no answer words is what answers him, so it carries a reply,
+// while a notice about a restart, a drain or an agent error answers no message of his (row 1.1).
+func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string, replyTo int64) error {
 	tgText := ToTelegram(text)
 	chunks := Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", true)
-		resp, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false)
+		resp, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false, replyTo)
 		if err != nil {
 			return err
 		}
@@ -5290,7 +5327,7 @@ func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {
 	chunks := Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true, 0); err != nil {
 			return err
 		}
 	}

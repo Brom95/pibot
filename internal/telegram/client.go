@@ -49,9 +49,12 @@ func NewWithBase(token string, apiBase string) *Client {
 type Transport interface {
 	DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error
 	GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]TelegramUpdate, error)
-	SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error)
+	SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error)
 	SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error)
-	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error)
+	// SendRichMessage sends a rich message; replyTo names the Telegram message this one answers, and 0 names
+	// none. The reply is a sibling of rich_message in Telegram's body, not a key inside it, so it travels as its
+	// own argument (answers-reply-to-the-readers-message).
+	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error)
 	SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error)
 	EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
@@ -314,8 +317,11 @@ func (c *Client) SendChatAction(ctx context.Context, chatID int64, action string
 	return err
 }
 
-func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error) {
 	body := map[string]any{"chat_id": chatID, "text": text}
+	if replyTo != 0 {
+		body["reply_parameters"] = map[string]any{"message_id": replyTo}
+	}
 	if parseMode != "" {
 		body["parse_mode"] = parseMode
 	}
@@ -327,8 +333,13 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, par
 
 // SendRichMessage sends a rich formatted message via the sendRichMessage.Method.
 // The richMessage argument is the bare InputRichMessage content (blocks).
-func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error) {
 	body := map[string]any{"chat_id": chatID, "rich_message": richMessage}
+	if replyTo != 0 {
+		// Telegram reads the reply as its own parameter, alongside rich_message
+		// (reference/telegram/core_telegram_org_bots_api_methods_sendrichmessage.md).
+		body["reply_parameters"] = map[string]any{"message_id": replyTo}
+	}
 	if disableNotification {
 		body["disable_notification"] = true
 	}

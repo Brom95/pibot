@@ -41,7 +41,7 @@ func TestAMessageThatWillNotFitIsSplitAndNotRefused(t *testing.T) {
 
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
-	if _, err := b.sendRichContent(context.Background(), 42, blocks, false, false); err != nil {
+	if _, err := b.sendRichContent(context.Background(), 42, blocks, false, false, 0); err != nil {
 		t.Fatalf("the split delivery reported an error: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestASplitKeepsTheStatuslineBoundaryInsideOneSend(t *testing.T) {
 
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
-	if _, err := b.sendRichContent(context.Background(), 42, composed, false, false); err != nil {
+	if _, err := b.sendRichContent(context.Background(), 42, composed, false, false, 0); err != nil {
 		t.Fatalf("the split delivery reported an error: %v", err)
 	}
 	sent := sentRichBlocks(t, ft)

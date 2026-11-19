@@ -184,7 +184,7 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 				log.Printf("pibot: the dead controls of question token=%q could not be taken off the message in chat=%d: %v", token, chatID, err)
 			}
 		}
-		if _, err := b.tg.SendMessage(ctx, chatID, reason, "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, reason, "", true, 0); err != nil {
 			log.Printf("pibot: could not tell chat=%d why the tap answered nothing: %v", chatID, err)
 		}
 	}
@@ -475,7 +475,7 @@ func (b *Bot) renderUncarriedQuestion(ctx context.Context, chatID int64, prompt 
 	if prompt != "" {
 		text += "\n" + prompt
 	}
-	if _, err := b.tg.SendMessage(ctx, chatID, text, "", true); err != nil {
+	if _, err := b.tg.SendMessage(ctx, chatID, text, "", true, 0); err != nil {
 		log.Printf("pibot: could not tell chat=%d that a question cannot be answered from the chat: %v", chatID, err)
 	}
 }
@@ -512,7 +512,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		for i, one := range open {
 			lines += fmt.Sprintf("\n%d) %s", i+1, one.Prompt)
 		}
-		if _, err := b.tg.SendMessage(ctx, chatID, lines, "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, lines, "", true, 0); err != nil {
 			log.Printf("pibot: could not tell chat=%d that its message was not taken as an answer: %v", chatID, err)
 		}
 		return false
@@ -522,7 +522,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		for i, one := range open {
 			lines += fmt.Sprintf("\n%d) %s", i+1, one.Prompt)
 		}
-		if _, err := b.tg.SendMessage(ctx, chatID, lines, "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, lines, "", true, 0); err != nil {
 			log.Printf("pibot: could not tell chat=%d that its message was not taken as an answer: %v", chatID, err)
 		}
 		return false
@@ -546,7 +546,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	// question which offered options supersede the press the reader could have made instead (row 6.1 of
 	// carry-agent-questions-to-the-interface).
 	if said := answerNoticeFor(opened.Kind); said != "" {
-		if _, err := b.tg.SendMessage(ctx, chatID, said+" "+opened.Prompt, "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, said+" "+opened.Prompt, "", true, 0); err != nil {
 			log.Printf("pibot: could not tell chat=%d that its message answered a question: %v", chatID, err)
 		}
 	}
