@@ -80,6 +80,15 @@ func PromptCommand(message string, images []ImageContent) map[string]any {
 // instead)." A reader's slash command therefore never travels this way - the caller decides that, and
 // TestTheSteerCommandCarriesNoExtensionCommandAndNoPromptTemplate holds this builder to carrying nothing
 // but the reader's own text.
+// SteeringModeCommand is pi's set_steering_mode frame, which says how many of the messages waiting in
+// its steering queue enter at one boundary. pi's own default is one-at-a-time (docs/settings.md of the
+// installed release), so a reader who speaks twice while one step is still going would have his second
+// text wait for a boundary after the first; docs/rpc-commands.md describes the boundary as the point
+// where the current turn's tool calls have finished and the next model request has not been made.
+func SteeringModeCommand(mode string) map[string]any {
+	return map[string]any{"type": "set_steering_mode", "mode": mode}
+}
+
 func SteerCommand(message string, images []ImageContent) map[string]any {
 	return map[string]any{
 		"type":    "steer",

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -159,7 +160,30 @@ func (l *Launcher) raiseReady(ctx context.Context, start func(context.Context, s
 			return nil, errNoUsableRead{first: dir}
 		}
 	}
+	takeEveryReaderTextAtOneBoundary(ctx, cli)
 	return cli, nil
+}
+
+// takeEveryReaderTextAtOneBoundary asks a freshly raised pi to put every reader text waiting in its
+// steering queue into the same boundary. pi's default puts one through per boundary, and the boundary
+// itself is not quick: measured over 7 days of this machine's journal, the wait from the bridge's
+// hand-over of a reader text to the assistant block that follows it is 22.6 s at the median and
+// 91.9 s at p90, so a second text of the reader's that had to wait for a second boundary waited that
+// much again (row 1.3 of reader-text-joins-the-run-at-the-nearest-boundary). The ask is not a condition
+// of serving: an agent that refuses it keeps its default, and the conversation is held on it all the
+// same - which is why the refusal is written out rather than swallowed.
+func takeEveryReaderTextAtOneBoundary(ctx context.Context, cli *Client) {
+	resp, err := cli.SetSteeringMode(probeContext(ctx), "all")
+	switch {
+	case err != nil:
+		log.Printf("pibot: the ask to take every queued reader text at one boundary never reached the agent: %v", err)
+	case resp == nil:
+		log.Printf("pibot: the ask to take every queued reader text at one boundary answered nothing, so the agent keeps one text per boundary")
+	case !resp.Success:
+		log.Printf("pibot: the agent refused to take every queued reader text at one boundary and keeps one text per boundary: %s", resp.Error)
+	default:
+		log.Printf("pibot: the agent takes every reader text queued at one boundary at that boundary")
+	}
 }
 
 // answersAStateRead asks the raised process which session it is on, which is the cheapest read that

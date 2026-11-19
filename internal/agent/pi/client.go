@@ -865,7 +865,7 @@ func (c *Client) GetAvailableThinkingLevels(ctx context.Context) (*RpcResponse, 
 }
 
 func (c *Client) SetSteeringMode(ctx context.Context, mode string) (*RpcResponse, error) {
-	return c.Send(ctx, map[string]any{"type": "set_steering_mode", "mode": mode})
+	return c.Send(ctx, SteeringModeCommand(mode))
 }
 
 func (c *Client) SetFollowUpMode(ctx context.Context, mode string) (*RpcResponse, error) {
