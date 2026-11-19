@@ -134,7 +134,10 @@
       ],
       "notes": [
         "Take only the last element of the sender's name, and keep the fileID in the temporary directory name so two messages carrying the same name do not overwrite each other.",
-        "The name is not trusted as written: a sender can write ../x. Row 4.3 is where the name becomes one file name."
+        "The name is not trusted as written: a sender can write ../x. Row 4.3 is where the name becomes one file name.",
+        "the temporary path is now TempDir/attachments/<fileID>/<name the sender wrote>. The fileID moved from the file name to the directory above it, which is what keeps two messages whose sender wrote the same name apart; before, the fileID in the name did that job, and it still does for a document sent with no name at all.",
+        "Only the last element of the sender's name is taken with filepath.Base, and the values Base yields for an empty or bare-path name (. and /) fall back to the old fileID spelling. Row 4.3 asks the larger question of when such a name is one usable file name at all.",
+        "The attachment path handed to the agent got one directory deeper. Nothing outside this package reads that path: the generalized agent side takes it as an opaque string, and the only other test naming an attachments directory (internal/agent/pi/saved_attachments_test.go) builds its own /tmp/attachments paths."
       ]
     },
     "4.2": {
@@ -188,7 +191,9 @@
         "openspec/changes/files-travel-between-the-chat-and-the-project/tasks.md"
       ],
       "notes": [
-        "The archive is not this row's: it goes only on the reader's named word."
+        "The archive is not this row's: it goes only on the reader's named word.",
+        "the secret scan run measured for this change: ~/.pi-lens/bin/gitleaks detect --no-git --source . over 15.66 MB reports 1 finding, fingerprint openspec/changes/archive/2026-11-19-answers-reply-to-the-readers-message/tasks.md:generic-api-key:17, match «token the bridge writes, taken_off=reply. » - an evidence sentence of an archived change, where the rule read the word token next to a journal field assignment. No credential value on that line. install.sh:212 carries the rehearsal placeholder 0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT, which the same rule does not report.",
+        "that one finding is triaged in .secrets.baseline (the detect-state cache the scan reads), so the next run answers nothing new without re-reading the same prose; re-running with --baseline-path .secrets.baseline answered 0 leaks. A baseline entry carries no reason: the reason for this one is this note and the false-positive disposition on the diagnostic."
       ]
     }
   }

@@ -4033,11 +4033,20 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]age
 		attachments = append(attachments, path)
 	}
 	if msg.Document != nil && msg.Document.FileID != "" {
-		ext := "bin"
-		if msg.Document.MimeType != "" {
-			ext = strings.ReplaceAll(msg.Document.MimeType, "/", "_")
+		// The temporary file carries the name the sender wrote, so the agent and the reader meet the
+		// document under the name they already know (row 4.1). Only its last element is taken: a sender can
+		// write "../x" into a file_name, and this name lands inside the bridge's own tree. The fileID names
+		// the directory above it, so two messages whose sender wrote the same name keep two files. What makes
+		// a name into one usable file name is row 4.3's question.
+		name := filepath.Base(msg.Document.FileName)
+		if name == "." || name == "/" || name == "" {
+			ext := "bin"
+			if msg.Document.MimeType != "" {
+				ext = strings.ReplaceAll(msg.Document.MimeType, "/", "_")
+			}
+			name = msg.Document.FileID + "." + ext
 		}
-		path := filepath.Join(b.cfg.TempDir, "attachments", msg.Document.FileID+"."+ext)
+		path := filepath.Join(b.cfg.TempDir, "attachments", msg.Document.FileID, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return nil, nil
 		}
