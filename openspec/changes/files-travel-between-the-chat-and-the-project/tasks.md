@@ -68,8 +68,9 @@
 
 ## 6. Integration check before the archive
 
-- [ ] 6.1 Check the change as a whole: strict validation of its artifacts and the repository's own suite.
+- [x] 6.1 Check the change as a whole: strict validation of its artifacts and the repository's own suite.
   Verify: Verify: openspec validate --strict on this change answers valid, and go test ./... prints its package counts; the evidence quotes both numbers taken from those runs.
+  Measured 2026-11-19: Strict validation of this change's artifacts: openspec_query validate over the named item ran the CLI as openspec validate files-travel-between-the-chat-and-the-project --type change --strict --json and answered valid true with issues [] and durationMs 28, summary totals items 1 passed 1 failed 0. The repository suite: go build ./... clean, go vet ./internal/... printed nothing, go test ./... answered 11 package lines beginning ok and 0 lines beginning FAIL or --- FAIL - internal/ui/telegram 7.714s, internal/manager 19.747s, internal/agent/pi 8.837s, internal/telegram 2.590s, the rest under 2s or cached. The secret scan re-run for this row: gitleaks detect --no-git --source . scanned 15.74 MB in 385 ms and reported 1 leak, the single archived line already triaged as a false positive; nothing this change wrote added a finding. What was measured but not fixed: the bridge reaching a refused over-limit read costs 14.2 s in tests where the transport alone reaches the same refusal in 0.05 s, and 7.0 s with a 1 KiB body, so the sleep is in the bridge path and not in the body size - named in this row's notes, chased by no row of this change. The archive is not this row's: it goes only on the reader's named word.
 
 ## Workflow follow-up
 
