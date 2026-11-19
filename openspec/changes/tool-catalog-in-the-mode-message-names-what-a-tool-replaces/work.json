@@ -46,7 +46,11 @@
       "notes": [
         "The tags follow the commands the shell carries today: grep and sed over the source lead to symbol_search and ast_grep_search; journalctl and systemctl lead to service_journal; git together with the OpenSpec command line leads to openspec_work and openspec_query; reading a whole file whole leads to read_symbol and module_report.",
         "Cost, written as the trade: eight category lines are about 700 characters per request, against the 8 994 characters of standing rules every request already carries. Listing 27 names separately would be near 1 600 characters."
-      ]
+      ],
+      "block": {
+        "reason": "The tag wording is the reader's vocabulary, not the code's shape: the row asks each catalog line to name the shell work a tool takes over, and he rules whether the line names the command (grep and sed over the source) or the kind of work (searching by structure). The code today writes the command form.",
+        "whose": "the reader's word"
+      }
     },
     "1.4": {
       "files": [
