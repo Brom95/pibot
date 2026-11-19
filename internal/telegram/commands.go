@@ -3,6 +3,7 @@ package telegram
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -142,10 +143,8 @@ func AdvertScopes() []CommandScope {
 
 // scopeRefusal names why a scope cannot be carried, or "" when the transport knows it.
 func scopeRefusal(scope CommandScope) string {
-	for _, s := range AdvertScopes() {
-		if s == scope {
-			return ""
-		}
+	if slices.Contains(AdvertScopes(), scope) {
+		return ""
 	}
 	return fmt.Sprintf("command scope %q is not one the transport declares: it writes %v", scope, AdvertScopes())
 }
