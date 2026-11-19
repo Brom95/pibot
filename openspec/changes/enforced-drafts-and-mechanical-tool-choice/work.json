@@ -51,6 +51,27 @@
         "the clause «the answer is not delivered» is not met by this row alone: measured at the boundary, the refused text leaves the model's context, but the bridge reads the answer for the reader on a different path (stream.go while the run speaks, sessions.go when it reads the record), and neither path is known to honour a context_edit. That is row 2.3, opened with the two options written into it.",
         "the repository's own live check on checklist rows also caught a writing error of mine: I had copied the label into the criterion text, so seven rows read «Verify: Verify:». The rows now carry the label once."
       ]
+    },
+    "5.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/language-rule.test.mjs"
+      ],
+      "notes": [
+        "the reader's word of 2026-11-19, after row 2.2 landed: remove from the extension the rule that the answer goes in the reader's language. One line in the user-level context file is the whole statement of the rule; a second copy in the standing text costs characters on every request of every project and gives a second place to keep in step.",
+        "row 2.2 stays closed as written and measured today; this row reworks what it built, and the note there says so."
+      ]
+    },
+    "5.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/language-rule.test.mjs",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "the reader's word of 2026-11-19: «then work with drafts is not needed either, remove that». The gate row 2.1 was already taken back out; what remains that spoke of drafts is this rule text. prose-shape.mjs stays in tools/agent-measure as an instrument anyone may run; what goes is the rule that says a run must pass its text through one.",
+        "the skill writing-for-the-reader still tells the run to draft in a scratch file and measure it; that text is not part of this row and waits on his word."
+      ]
     }
   }
 }
