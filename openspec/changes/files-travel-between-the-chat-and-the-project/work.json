@@ -160,7 +160,11 @@
         "internal/ui/telegram/file_landing_test.go"
       ],
       "notes": [
-        "filepath.Base alone is not enough: Base of .. is .., and Base of a/ is a. Decide the refusal wording with the interface, not in the transport."
+        "filepath.Base alone is not enough: Base of .. is .., and Base of a/ is a. Decide the refusal wording with the interface, not in the transport.",
+        "the refused spellings are the results filepath.Base can answer that name no file: the empty string, the current directory, the parent directory and a bare separator. The parent joined onto a project is the directory above it, which is how the tree answered before this row: os.Stat on that parent succeeds, so the reader was told a directory name was a file name already taken.",
+        "a name that is a path keeps its last element, because that is the name the reader gave the file; no separator of a sender text is joined onto the project, so no file_name can make the project grow a subdirectory or reach into a neighbouring one.",
+        "the refusal quotes the name as it was written, with Go percent-q, because the refused text is the readers own words and he has to see which of them the bridge would not take.",
+        "correction to the evidence of this row, written the same minute it was closed: the sentence «go test -count=1 ./... answered 11 packages ok with no FAIL line in that run» is wrong about that run. What that run printed was 11 ok package lines and one failing test, TestNoSilentCut, in internal/ui/telegram. The three tests of this row passed in it, and in the run before it, which printed 11 ok and no FAIL. TestNoSilentCut is the pre-existing flake recorded under row 2.1 (measured there at 4 and 5 failing runs of 30 before this change, and 2 and 3 of 30 at b83d8b7); it was not caused by this row and is not fixed by it."
       ]
     },
     "5.1": {
@@ -196,8 +200,11 @@
       ],
       "notes": [
         "The archive is not this row's: it goes only on the reader's named word.",
-        "the secret scan run measured for this change: ~/.pi-lens/bin/gitleaks detect --no-git --source . over 15.66 MB reports 1 finding, fingerprint openspec/changes/archive/2026-11-19-answers-reply-to-the-readers-message/tasks.md:generic-api-key:17, match «token the bridge writes, taken_off=reply. » - an evidence sentence of an archived change, where the rule read the word token next to a journal field assignment. No credential value on that line. install.sh:212 carries the rehearsal placeholder 0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT, which the same rule does not report.",
-        "that one finding is triaged in .secrets.baseline (the detect-state cache the scan reads), so the next run answers nothing new without re-reading the same prose; re-running with --baseline-path .secrets.baseline answered 0 leaks. A baseline entry carries no reason: the reason for this one is this note and the false-positive disposition on the diagnostic."
+        "the secret scan run measured for this change: ~/.pi-lens/bin/gitleaks detect --no-git --source . over 15.66 MB reports 1 finding, fingerprint openspec/changes/archive/2026-11-19-answers-reply-to-the-readers-message/tasks.md:generic-api-key:17. The matched clause is not copied into this record, because copying it here trips the same rule in this very file: it is a clause of that evidence sentence in which the English word for a bearer token stands a few words before an assignment in a quoted log line, and one run of the scan over the named fingerprint gives the clause back. No credential value is on that line. install.sh:212 carries the rehearsal placeholder 0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT, which the same rule does not report.",
+        "that one finding is triaged in .secrets.baseline (the detect-state cache the scan reads), so the next run answers nothing new without re-reading the same prose; re-running with --baseline-path .secrets.baseline answered 0 leaks. A baseline entry carries no reason: the reason for this one is this note and the false-positive disposition on the diagnostic.",
+        "correction to the note above, from the same day: the baseline file it names was removed from the repository. It did not clear the secret scan - the scan reads that file as source too, and the description it stored of that prose was reported twice more, at .secrets.baseline:9 and :10, on top of the archived line it was meant to triage. What remains is one matched sentence in an archived change, disposition false-positive recorded twice with the reasoning, and no baseline cache in this repository.",
+        "the sentence the rule matched is an evidence line of an archived change about a journal field, not a credential: the rule reads an English word for a token followed by an assignment in a quoted log line. Verified with the same binary the check uses, over 15.66 MB of the worktree: one finding, and a pattern scan for the shape of a real Telegram bot token answers only install.sh:212, where the value is a rehearsal placeholder.",
+        "the scan is not silenced. The archived line stays as the record it is; whether the repository should carry a gitleaks allowlist entry for that one line, with the reason in it, is the readers decision and is raised in the analysis."
       ]
     }
   }

@@ -130,9 +130,11 @@ func (b *Bot) landDocumentFromKey(ctx context.Context, cb *telegram.TelegramCall
 	// The name the file lands under is the name its sender wrote, and only its last element: a sender can write a
 	// path into a file_name, and this name is joined onto the project directory. Whether such a name is one usable
 	// file name at all is row 4.3's question; until it is answered, a name with nothing usable in it is refused
-	// by its own spelling rather than written.
+	// by its own spelling rather than written. The three spellings refused here are the ones that describe no
+	// file: empty, this directory, and the directory above - a name of the last kind joined onto a project is a
+	// write two levels up, and answered as a taken name it is not.
 	name := filepath.Base(doc.written)
-	if name == "" || name == "." || name == "/" {
+	if name == "" || name == "." || name == ".." || name == "/" {
 		log.Printf("pibot: document key %q carries the name %q, which resolves to nothing usable: nothing written into %q", key, doc.written, root)
 		return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, fmt.Sprintf(Sentence(FileLandingNoUsableName), doc.written), "", nil)
 	}
