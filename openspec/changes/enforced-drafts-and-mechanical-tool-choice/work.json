@@ -29,13 +29,14 @@
         "the language test is the share of letters written outside the Latin script, 0.5 by default, and the length test counts words. Both are named arguments; the report echoes the rule beside the numbers so a figure cannot be quoted wider than the pattern behind it.",
         "the source-search count reads the search verb where a command segment begins and requires a name carrying one of the named suffixes. For a call into the script runner the string literals are read, not the script text: a mention inside prose is not a run. In this session that gives 125 runs under the default globs and 117 under *.go,*.ts - the difference of 8 is the runs aimed at .mjs/.js/.tsx/.py, so a source-search number quoted without its globs names nothing.",
         "the measurement found a defect in the instrument itself: the report died when the rule came from the command line as argument words instead of as an object, because an array is also typeof object and reached the finished-rule branch with no source suffixes. The second new test pins that path now.",
-        "the older session of this project reads 26 long non-English answers with 5 lacking a draft record and 143 source searches, so the current numbers are not an artefact of one run."
+        "the older session of this project reads 26 long non-English answers with 5 lacking a draft record and 143 source searches, so the current numbers are not an artefact of one run.",
+        "read on 2026-11-19 after the gate was taken back out: the first count (long non-English answers, with the rule printed beside it) is what the language rule in row 2.2 can be checked against. The second half of that count pairs a run of the instrument with a marker no tool writes any more, so its number reads my own hand notes rather than any instrument's behaviour. Row 5.2 retargets it."
       ]
     },
     "5.2": {
       "files": [
-        "internal/agent/pi/stream.go",
-        "internal/agent/pi/sessions.go"
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs"
       ],
       "notes": [
         "Row 2.1 built the gate at pi's turn boundary. That boundary can take the refused text out of the context the next turn reads, with pi's own context_edit, and it can ask for one further turn. Whether the reader already received that text is a bridge question: internal/agent/pi/stream.go answers the reader while the run speaks, and internal/agent/pi/sessions.go reads the session record afterwards, and neither path is known yet to honour a context_edit entry.",
