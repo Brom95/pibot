@@ -13,7 +13,9 @@ Run it against a unit's journal:
 
 The unit, the window and both patterns are arguments, because the same reading answers any unit on any
 machine: --handover and --boundary take regular expressions matched against the journal line. The reading
-prints count, median, p90 and max in seconds; --samples prints the pairs behind them. Row 1.3 of
+prints count, median, p90 and max in seconds; --samples prints the pairs behind them. A record
+that names the wait in its own text is read the other way: --wait-record takes its pattern and the
+reading reports the seconds it states, pairing nothing. Row 1.3 of
 reader-text-joins-the-run-at-the-nearest-boundary.
 
 The first line doubles as the tool's own description.
@@ -65,22 +67,62 @@ def percentiles(values):
     return at(0.5), at(0.9), ordered[-1]
 
 
+NAMED_WAIT = re.compile(r'\s(\d+(?:\.\d+)?)s\b')
+
+
+def report_named_waits(rows, args):
+    """Report the waits a journal record already names in its own text. The centre writes such
+    a record once it knows both ends of the wait, so pairing two records here would only re-measure
+    what the record states.
+    """
+    record = re.compile(args.wait_record)
+    print(f"unit: {args.unit}  window asked: {args.since!r} until {args.until!r}")
+    if args.bounds and rows:
+        first = datetime.fromtimestamp(rows[0][0] / 1_000_000).strftime('%Y-%m-%d %H:%M:%S')
+        last = datetime.fromtimestamp(rows[-1][0] / 1_000_000).strftime('%Y-%m-%d %H:%M:%S')
+        print(f"window read: {first} .. {last}")
+    print(f"record naming the wait: {args.wait_record}")
+    named = []
+    for _, line in rows:
+        if not record.search(line):
+            continue
+        found = NAMED_WAIT.search(line)
+        if found is not None:
+            named.append((float(found.group(1)), line.strip()[:90]))
+    print(f"lines read: {len(rows)}  records naming a wait: {len(named)}")
+    if not named:
+        print('no matched record names a wait in this window')
+        return 1
+    values = [seconds for seconds, _ in named]
+    median, p90, maximum = percentiles(values)
+    print(f"seconds named by the records themselves: median {median:.1f}  p90 {p90:.1f}  max {maximum:.1f}")
+    if args.samples:
+        for seconds, line in named:
+            print(f"  {seconds:8.1f}s  {line}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=DESCRIPTION_LINES[0] if DESCRIPTION_LINES else '')
     parser.add_argument('--unit', default='pibot.service', help='journal unit to read')
     parser.add_argument('--since', default='7 days ago', help='journalctl window start: \'7 days ago\', or an absolute time like \'2026-11-12 07:00:00\'')
     parser.add_argument('--until', default='', help='journalctl window end; an absolute time pins the window, so a before-and-after pair can be compared')
     parser.add_argument('--bounds', action='store_true', help='print the first and last journal line read, so the window is named in the numbers')
-    parser.add_argument('--handover', default=r"the reader's text joined the run in flight",
-                       help='regular expression for the hand-over record')
+    parser.add_argument('--handover', default=r"pibot: chat \d+: the reader's text joined the run in flight",
+                       help='regular expression for the hand-over record; the centre prefix is part of it, so a thinking block that quotes the sentence is not counted as a hand-over')
     parser.add_argument('--boundary', default=r'emit run_block .*kind=(thinking|answer)',
                        help='regular expression for the first record of the turn that read the text')
     parser.add_argument('--samples', action='store_true', help='print the pairs behind the numbers')
+    wait_record_default = r"pibot: chat=\d+ the reader's text was read at the opening of a turn"
+    parser.add_argument('--wait-record', nargs='?', const=wait_record_default, default='', metavar='PATTERN',
+                       help=f'read the seconds a record names in its own text instead of pairing two records; bare reads the centre record about a reader text read at the opening of a turn ({wait_record_default})')
     args = parser.parse_args()
 
     handover = re.compile(args.handover)
     boundary = re.compile(args.boundary)
     rows = journal_lines(args.unit, args.since, args.until)
+    if args.wait_record:
+        return report_named_waits(rows, args)
     waits = []
     pairs = []
     for index, (stamp, message) in enumerate(rows):
