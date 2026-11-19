@@ -1,15 +1,34 @@
 {
   "goal": {
     "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "reason": "returned to active by the reader's word: the record held paused (Row 1.3 asks which lever the machine installs, and the sample in hand does not answer it: 2 runs per variant, thinking off, cold workspace, 150 second cap - one run per variant reached a ready tool (project_report), none reached the shell, no run named the expected files. Two ways on, and the choice is the reader's: raise the probe to 5 runs per variant on a warmed workspace, or take the wording lever (the mode message grows by 559 characters to name nine navigation tools) and judge it on real sessions with tools/measure/shell-versus-tool.mjs. Asked him on 2026-11-19; prices are in the closed rows 1.1 and 1.2.) set by agent",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T10:22:05Z",
+    "set_at": "2026-11-19T11:22:12Z",
     "set_by": "agent",
     "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
     "left_row": "",
     "unfinished_at": "",
     "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T10:22:05Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 1.3 asks which lever the machine installs, and the sample in hand does not answer it: 2 runs per variant, thinking off, cold workspace, 150 second cap - one run per variant reached a ready tool (project_report), none reached the shell, no run named the expected files. Two ways on, and the choice is the reader's: raise the probe to 5 runs per variant on a warmed workspace, or take the wording lever (the mode message grows by 559 characters to name nine navigation tools) and judge it on real sessions with tools/measure/shell-versus-tool.mjs. Asked him on 2026-11-19; prices are in the closed rows 1.1 and 1.2.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T11:19:30Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      }
+    ]
   },
   "tasks": {
     "1.1": {

@@ -60,6 +60,25 @@ async function modeMessage(f) {
 }
 
 // The catalog line of one tool: the single message line that carries its name.
+
+// Row 1.3 of make-a-run-choose-the-ready-tool-by-wording-or-by-declaring. How a script finds a tool is not free, and
+// today the run picks the expensive route: over 86 session files carrying 4 183 codemode calls, ALL_TOOLS appears in
+// 15 sessions, describeTool in 9 and searchTools in 7. The prices, read from live processes on 2026-11-19:
+// ALL_TOOLS answers 61676 characters for the 27 tools of one session, and in a 38-tool process one run's dump came
+// back as "truncated output (original token count: 14284)"; describeTool("symbol_search") answers 1550 characters,
+// and searchTools with five results answers 11447 while its own default limit is 8. The message names all three
+// routes today and prices none of them, so nothing in the prompt says which of the two cheap ones to take first.
+test("the mode message prices the ways a script finds a tool and sends the run to the cheap one first", async () => {
+	const content = await modeMessage(hostFixture("only"));
+	assert.ok(content, "no mode message was handed to a script-only run");
+	const route = content.split("\n").filter((line) => /ALL_TOOLS|describeTool|searchTools/.test(line)).join("\n");
+	assert.ok(route, "the message says nothing about how a script finds a tool");
+	assert.match(route, /searchTools\([^)]*limit/, "the message sends the run to searchTools without capping how many tools it brings back; its default is 8, measured at 11447 characters for 5: " + JSON.stringify(route));
+	assert.match(route, /ALL_TOOLS[^\n]{0,400}([0-9]{4,}|tens of thousands)/, "the message names ALL_TOOLS without a price for it; the dumps measured live were 61676 characters and a 14284-token truncation: " + JSON.stringify(route));
+	assert.ok(route.indexOf("searchTools") < route.indexOf("ALL_TOOLS"), "ALL_TOOLS is offered before searchTools, so the whole-list route reads as the ordinary one: " + JSON.stringify(route));
+	assert.ok(content.length < 2900, "the mode message grew to " + content.length + " characters; the point of this row is that the compact lever is the one installed, and tools/measure/tool-surface.mjs quotes the figure the file composes today");
+});
+
 function linesNaming(content, name) {
 	return content.split("\n").filter((line) => line.indexOf(name) >= 0);
 }

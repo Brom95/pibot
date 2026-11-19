@@ -2445,7 +2445,13 @@ export function modeNoticeText(
 		[
 			`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }); the catalog groups them by the work each answers, and a tag names the shell work it takes over:`,
 			...toolCatalog([...reading.hidden.map((t) => t.name), ...(reading.foreign || []).map((t) => t.name)]),
-			`describeTool("<name>") answers the arguments of one, ALL_TOOLS lists every tool a script can call, and searchTools("<question>") ranks them; all three answer from inside the script and declare nothing to the model.`,
+			// Row 1.3 of make-a-run-choose-the-ready-tool-by-wording-or-by-declaring: the three script-side routes are named
+			// in the order of their price, and each carries the figure it was measured at. Today the run takes the dear one:
+			// over 86 session files with 4183 codemode calls, ALL_TOOLS appears in 15 sessions against 9 for describeTool
+			// and 7 for searchTools. Prices read from live processes on 2026-11-19: ALL_TOOLS 61676 characters for the 27
+			// tools of one session, and in a 38-tool process one dump came back truncated at 14284 tokens; searchTools
+			// 11447 characters for five results, its own default limit being 8; describeTool 1550 characters for symbol_search.
+			`To find a tool a script can call: searchTools("<question>", { limit: 3 }) ranks them by the work asked (11447 characters for five answers, its default limit is 8), then describeTool("<name>") answers that one tool's arguments and declaration (1550 characters for symbol_search). ALL_TOOLS brings every tool's description at once and costs tens of thousands (61676 characters for 27 tools; a 38-tool process had one dump truncated at 14284 tokens) - take it only when the whole list is the answer. None of the three declares anything to the model.`,
 		].join("\n"),
 		"A ready-made tool comes before redoing its work in bash: the shell is the last resort, not the first call of a run.",
 		findingCallWithdrawn
