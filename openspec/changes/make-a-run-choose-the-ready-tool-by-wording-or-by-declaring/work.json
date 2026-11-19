@@ -6,6 +6,9 @@
     "set_at": "2026-11-19T10:22:05Z",
     "set_by": "agent",
     "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
   "tasks": {
@@ -40,7 +43,10 @@
       ],
       "notes": [
         "The mode message as it stands composes 2031 characters for the 11 tools this extension registers, 12 catalog groups covering 24 names; the machine's standing rules carry 8994 characters per request (both read by tools/measure/tool-surface.mjs).",
-        "Nothing in this change refuses or rewrites a tool call: pi's tool_call event can block (docs/extensions.md:364 and 973-1005) and that possibility is deliberately left unused on the reader's instruction of 2026-11-19."
+        "Nothing in this change refuses or rewrites a tool call: pi's tool_call event can block (docs/extensions.md:364 and 973-1005) and that possibility is deliberately left unused on the reader's instruction of 2026-11-19.",
+        "Row 1.2's sample (2 runs per variant, thinking off, 150 second cap, cold workspace) did not separate the levers: one run per variant began with a ready tool, one per variant searched nothing, and no run named the expected files.",
+        "Before a lever is chosen, raise the sample to 5 runs per variant and warm the workspace: pi-lens answers project_report and symbol_search with a cold-cache refusal (\"No review graph cached ... a build was kicked off in the background; retry this call shortly\"), which is what pushed a run to a 14284-token ALL_TOOLS dump and then to bash with find.",
+        "The refusal counters in tools/measure/tool-choice-probe.mjs printed 0 and are not trusted: pi records results as { type: \"message\", message: { role: \"toolResult\" } }, and the word \"unavailable\" is also in pi's own preamble."
       ]
     },
     "1.4": {
