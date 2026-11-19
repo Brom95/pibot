@@ -3420,7 +3420,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// ticked without its evidence, and does a writing door carry a substitution marker in its text. The guards
 		// stand in one list, each with its own memory, and the first one that answers wins - so adding a guard is
 		// adding it to the list, not rewriting the subscription.
-		const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps)];
+		const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps), sourceSearchGuard(deps)];
 		pi.on("tool_call", async (event: any) => {
 			// Row 6.1 keeps one memory of its own: whether the run that just finished asked the OpenSpec doors
 			// anything. A run that did already holds the state of the work, so the next one is not handed it again.
@@ -3561,4 +3561,89 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			return settled(event, ctx);
 		});
 	}
+}
+
+// Row 3.2 of enforced-drafts-and-mechanical-tool-choice: a text search aimed at source files. The cost is counted by
+// this repository's own session scanner (125 searches aimed at source files in one session, against 3 calls of the
+// semantic tools) and by the work table above (grep stood in 246 script runs and sed in 149 over one transcript, while
+// the code-pattern names were called twice between them). The suffixes below are the set the scanner counts with
+// (tools/agent-measure/session-scan.mjs, its source-glob default); they stand a second time here because an installed
+// extension carries no module from that directory, and the wiring test reads both files to tie them.
+export const SOURCE_SUFFIXES = ["go", "ts", "tsx", "mjs", "js", "py"];
+const TEXT_SEARCH_VERBS = ["grep", "egrep", "fgrep", "rg", "ag", "ack"];
+
+// Words of a shell piece, quoted runs kept whole. Not a shell parser: it answers one question, which token names a
+// file or a glob.
+function shellTokensOf(piece: string): string[] {
+	const out: string[] = [];
+	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+	let token = re.exec(piece);
+	while (token !== null) {
+		const value = token[1] !== undefined ? token[1] : token[2] !== undefined ? token[2] : token[3];
+		if (value) out.push(value);
+		token = re.exec(piece);
+	}
+	return out;
+}
+
+// The suffix of a word, and only when the word names a file and the suffix is of a source kind. A directory, a log,
+// a configuration file and a session transcript answer the empty string, which is what keeps the reading of them
+// running: a .go file is source, settings.json and run.jsonl are not.
+function sourceSuffixOf(word: string): string {
+	const base = word.slice(word.lastIndexOf("/") + 1).replace(/"/g, "");
+	const dot = base.lastIndexOf(".");
+	if (dot <= 0) return "";
+	const suffix = base.slice(dot + 1).toLowerCase();
+	return SOURCE_SUFFIXES.indexOf(suffix) >= 0 ? suffix : "";
+}
+
+// One refusal per command, then the same command runs: the pointer with a memory the OpenSpec shell leak already uses.
+// A guard that reads paths can be wrong about a path, and a refusal that cannot be answered is worse than a pointer
+// that can be. A search over a whole tree is left to run: no path rule tells a source tree from a tree of records.
+function sourceSearchGuard(deps: Deps) {
+	const refused = new Map<string, boolean>();
+	return async function onToolCall(event: any): Promise<unknown> {
+		if (!event || event.toolName !== "bash") return undefined;
+		const command = event.input && typeof event.input.command === "string" ? event.input.command : "";
+		if (!command.trim()) return undefined;
+		let hit: { verb: string; pattern: string; target: string; suffix: string } | null = null;
+		for (const piece of command.split(/[;&|]{1,2}/)) {
+			const tokens = shellTokensOf(piece.trim());
+			const verbIndex = tokens.findIndex((token) => TEXT_SEARCH_VERBS.indexOf(String(token).split("/").pop() ?? "") >= 0);
+			if (verbIndex < 0) continue;
+			const verb = String(tokens[verbIndex]).split("/").pop() ?? "";
+			let pattern = "";
+			for (const token of tokens.slice(verbIndex + 1)) {
+				const word = String(token);
+				if (word.startsWith("--include=") || word.startsWith("--exclude=")) {
+					const includeSuffix = sourceSuffixOf(word.slice(word.indexOf("=") + 1));
+					if (includeSuffix) { hit = { verb, pattern, target: word, suffix: includeSuffix }; break; }
+					continue;
+				}
+				if (word.startsWith("-")) continue;
+				if (!pattern) { pattern = word; continue; }
+				const suffix = sourceSuffixOf(word);
+				if (suffix) { hit = { verb, pattern, target: word, suffix }; break; }
+			}
+			if (hit) break;
+		}
+		if (!hit) return undefined;
+		const replacement = deps.sessionMode() === "only" ? "ast_grep_search, called from a codemode script" : "ast_grep_search";
+		const key = command.trim();
+		if (refused.get(key)) {
+			refused.delete(key);
+			deps.log("source-search: the shell ran " + key.slice(0, 90) + " after the pointer named " + replacement + "; the shell stays open on purpose");
+			return undefined;
+		}
+		if (refused.size >= 256) refused.clear();
+		refused.set(key, true);
+		deps.log("source-search: " + hit.verb + " over " + hit.target + " (suffix ." + hit.suffix + ") was blocked; the same work answers from " + replacement);
+		return {
+			block: true,
+			reason:
+				hit.verb + " over " + hit.target + " searches the text of files of a source kind (*." + hit.suffix + "), and that question is answered by " + replacement + "." +
+				(hit.pattern ? " The pattern you were looking for stands in the call: " + hit.pattern.slice(0, 120) + "." : "") +
+				" A search of logs, configuration or work records is not refused, and the shell stays available when it is really wanted: send the same command again and it runs, with a line in the journal.",
+		};
+	};
 }
