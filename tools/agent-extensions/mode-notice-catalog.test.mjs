@@ -19,18 +19,26 @@ import { makeDeps, default as activate } from "./workbench.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "workbench.ts");
+// A directory that is not this extension's: where pi reports the source of a tool another extension registers.
+const FOREIGN_DIR = join(tmpdir(), "pi-lens-fixture");
+const FOREIGN = ["symbol_search", "ast_grep_search", "read_symbol", "module_report", "vcc_recall", "ask_user_question"];
 const DOORS = [
 	"agent_surface", "openspec_change", "openspec_install_state", "openspec_install_update", "openspec_project",
 	"openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal",
 ];
 
-function hostFixture(mode, extraDoors) {
+function hostFixture(mode, extraDoors, foreign) {
 	const handlers = {};
 	let declared = ["codemode", "tool_search"];
 	const registered = DOORS.concat(extraDoors || []).map((name) => ({ name, exposure: "deferred", sourceInfo: { path: SRC } })).concat([
 		{ name: "codemode", exposure: "model-only", sourceInfo: { path: "builtin:codemode" } },
 		{ name: "tool_search", exposure: "direct", sourceInfo: { path: "builtin:tool-search" } },
 	]);
+	// Row 1.2: registered with pi, its source under a directory that is not this extension's, and not declared
+	// to the model - which is how this machine's pi-lens, reader-question and recall tools reach the reading.
+	for (const name of foreign || []) {
+		registered.push({ name, exposure: "deferred", sourceInfo: { path: join(FOREIGN_DIR, "index.ts") } });
+	}
 	const pi = {
 		registerTool: () => undefined,
 		on: (name, handler) => { (handlers[name] = handlers[name] || []).push(handler); },
@@ -62,6 +70,13 @@ test("the mode message carries a catalog line with a tag for every ready-made to
 	const untagged = DOORS.filter((name) => !linesNaming(content, name).some((line) => /replaces/.test(line)));
 	assert.deepEqual(untagged, [], "the mode message names these ready-made tools on a line that says nothing about the shell work they take over: " + untagged.join(", ") + ". The line it makes today: " + JSON.stringify(linesNaming(content, DOORS[0])[0] || "(no line names " + DOORS[0] + ")"));
 	assert.match(content, /grep/, "no catalog line names grep as shell work a tool takes over: " + JSON.stringify(content.split("\n").slice(0, 6)));
+});
+
+test("the catalog covers a ready-made tool another extension registers, not only this repository's own", async () => {
+	const content = await modeMessage(hostFixture("only", [], FOREIGN));
+	assert.ok(content, "no mode message was handed to a script-only run");
+	const omitted = FOREIGN.filter((name) => !linesNaming(content, name).some((line) => /replaces/.test(line)));
+	assert.deepEqual(omitted, [], "the mode message carries no catalog line for a ready-made tool another extension registers: " + omitted.join(", ") + ". The lines it makes today: " + JSON.stringify(content.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(0, 58))));
 });
 
 test("the catalog check names a ready-made tool that arrives with no tag", async () => {

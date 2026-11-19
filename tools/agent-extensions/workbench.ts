@@ -2354,16 +2354,23 @@ function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
 // The surface of this repository inside this process: the doors this extension registered, which of them the model was
 // declared, and which are hidden. One reading for both answers that speak about it - the surface-counts door and the
 // mode notice below - so the two can never hand a session different numbers about one and the same process.
-function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; dir: string } | null {
+function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign: { name: string }[]; dir: string } | null {
 	const inv = deps.sessionToolInventory();
 	if (!inv || !inv.registered || !inv.declared) return null;
 	const dir = agentSurfaceInfo().dir;
 	const ours = dir ? inv.registered.filter((t) => String(t.source || "").startsWith(dir)) : inv.registered;
 	const shownSet = new Set(inv.declared.map((n) => String(n)));
+	// Row 1.2 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: a tool another extension registers is
+	// still a ready-made call a script can make. pi's own built-ins (source "builtin:...") are left out of the
+	// catalog on purpose: the shell sentence below already names the shell, and a tag line for pi's own read and
+	// edit would teach the run nothing it does not already have.
+	const foreign = inv.registered.filter((t) => !shownSet.has(t.name) && !String(t.source || "").startsWith("builtin:")
+		&& !(dir && String(t.source || "").startsWith(dir)));
 	return {
 		ours,
 		shown: ours.filter((t) => shownSet.has(t.name)),
 		hidden: ours.filter((t) => !shownSet.has(t.name)),
+		foreign,
 		dir,
 	};
 }
@@ -2397,6 +2404,14 @@ export const TOOL_CATALOG: CatalogGroup[] = [
 	{ work: "the machine's own service: its log and its process state", tools: ["service_journal"], replaces: "journalctl and systemctl in a shell" },
 	{ work: "the process that runs this session", tools: ["restart_own_host"], replaces: "a kill of the bridge, or a restart typed by hand" },
 	{ work: "where this machine's extension, skills and rules file came from", tools: ["agent_surface"], replaces: "diffing the installed copies against the checkout by hand" },
+	// Row 1.2: the tools another extension registers. These are the ones that answer the shell work the
+	// baseline counts: over one session file, grep stood in 246 script runs and sed in 149, while these names were
+	// called twice between them. A machine without these extensions simply never prints the lines.
+	{ work: "searching the source by what it is rather than by its text", tools: ["symbol_search", "ast_grep_search", "ast_grep_outline", "ast_grep_replace"], replaces: "grep and sed over the source, then whole files read to see what matched" },
+	{ work: "one symbol's source, or the shape of a module", tools: ["read_symbol", "read_enclosing", "module_report", "project_report"], replaces: "cat of a whole file and a scroll for the function inside it" },
+	{ work: "what a setting resolves to, and what the types say about a file", tools: ["effective_config", "lsp_navigation", "lens_diagnostic_mark"], replaces: "config files read by hand, and a compile waited out to find the type error" },
+	{ work: "what an earlier session of this machine decided", tools: ["vcc_recall"], replaces: "grep over the session files under ~/.pi/agent/sessions" },
+	{ work: "a question put to the reader instead of written into the answer", tools: ["ask_user_question"], replaces: "a question left in the prose of a reply" },
 ];
 
 // The catalog lines for the tools one process reports, and the untagged tail: a name the process reports that no
@@ -2419,7 +2434,7 @@ export function toolCatalog(names: string[]): string[] {
 }
 
 function modeNoticeText(
-	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[] },
+	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign?: { name: string }[] },
 	findingCallWithdrawn: boolean,
 ): string {
 	return [
@@ -2427,7 +2442,7 @@ function modeNoticeText(
 		`Surface of this repository as this process reports it: registered ${reading.ours.length}, declared to the model ${reading.shown.length}, hidden ${reading.hidden.length}.`,
 		[
 			`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }); the catalog groups them by the work each answers, and a tag names the shell work it takes over:`,
-			...toolCatalog(reading.ours.map((t) => t.name)),
+			...toolCatalog([...reading.hidden.map((t) => t.name), ...(reading.foreign || []).map((t) => t.name)]),
 			`describeTool("<name>") answers the arguments of one, ALL_TOOLS lists every tool a script can call, and searchTools("<question>") ranks them; all three answer from inside the script and declare nothing to the model.`,
 		].join("\n"),
 		"A ready-made tool comes before redoing its work in bash: the shell is the last resort, not the first call of a run.",
@@ -2662,7 +2677,7 @@ export function codemodeModeNotice(deps: Deps, work: WorkState) {
 		const reading = surfaceReading(deps);
 		if (!reading) return undefined;
 		work.modeNoticed = true;
-		deps.log(`codemode-mode-notice: a ${SCRIPT_ONLY_MODE} session was handed its mode with ${reading.ours.length} tool names and the counts ${reading.ours.length}/${reading.shown.length}/${reading.hidden.length}`);
+		deps.log(`codemode-mode-notice: a ${SCRIPT_ONLY_MODE} session was handed its mode with ${reading.ours.length} tool names and the counts ${reading.ours.length}/${reading.shown.length}/${reading.hidden.length}, plus ${reading.foreign.length} registered by other extensions: ${(reading.foreign || []).map((t) => t.name).join(", ") || "none"}`);
 		return {
 			message: {
 				customType: "codemode-mode-notice",
