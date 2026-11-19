@@ -2,7 +2,7 @@
 
 ### Requirement: A long answer in the reader's own language carries its draft on record
 
-An answer to the reader that is prose above the declared length and not in English is not delivered while no draft record for it is on record. The gate speaks to the run, not to the reader: what the gate asked for is written where the session can read it back.
+An answer to the reader that is prose above the declared length and not in English MUST NOT be delivered while no draft record for it is on record. The gate MUST speak to the run rather than to the reader, and what it asked for MUST be written where the session can read it back.
 
 #### Scenario: An undrafted long answer is redone, not delivered
 
