@@ -1,0 +1,53 @@
+// A press on a file control of a file listing brings the file itself. Row 3.1 of
+// files-travel-between-the-chat-and-the-project: the key the control carries resolves through the mapping that
+// issued it, the file is uploaded under the name it has on disk, and the journal records what left the machine,
+// with its size. The send budget is row 3.2's, and holding the send inside the project the chat works in is row
+// 3.3's; this file is the path a press takes, not the guards around it.
+package telegram
+
+import (
+	"context"
+	"log"
+	"os"
+	"path/filepath"
+
+	"github.com/brom/pibot/internal/telegram"
+)
+
+// sendFileFromKey answers the press. The key is resolved through the file-key mapping, which is the mapping the
+// listing drew its controls from: a key it never handed out names no file the reader was shown, so the press is
+// refused and nothing is uploaded. That is also the shape that keeps a crafted callback_data from reaching a
+// file the reader never asked for.
+func (b *Bot) sendFileFromKey(ctx context.Context, cb *telegram.TelegramCallbackQuery, key string) error {
+	path, ok := b.fileKeys().Resolve(key)
+	if !ok {
+		log.Printf("pibot: file key %q is not one this bridge handed out: press refused chat=%d data=%q", key, cb.Message.Chat.ID, cb.Data)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FailedUnofferedFileKey), "", nil)
+	}
+
+	// The listing is a moment old. A file that no longer stands where it was seen is named as gone rather than
+	// uploaded from what the bridge remembers: a document made of remembered bytes would be a claim about the
+	// project that the project does not back.
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			log.Printf("pibot: file key %q names %q, which is no longer in the project: no document sent chat=%d", key, path, cb.Message.Chat.ID)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileGoneSinceListing), "", nil)
+		}
+		log.Printf("pibot: file key %q names %q, which the bridge cannot stat: no document sent chat=%d: %v", key, path, cb.Message.Chat.ID, err)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedReadNamedFile, err.Error()), "", nil)
+	}
+
+	// The name the document carries is the name the file has on disk. A document named after anything else
+	// cannot be put back where it came from, which is what the reader does with it next. The type is stated as
+	// a stream of bytes because the bridge has not looked inside a project file to guess one, and the transport
+	// writes the type it is handed into the multipart part: an empty type would be a part header with no value.
+	if sendErr := b.tg.SendDocumentFromPath(ctx, cb.Message.Chat.ID, path, filepath.Base(path), "application/octet-stream", ""); sendErr != nil {
+		log.Printf("pibot: document send of %q (%d bytes) to chat %d refused: %v", path, info.Size(), cb.Message.Chat.ID, sendErr)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedSendDocument, sendErr.Error()), "", nil)
+	}
+	// The journal line is where a later reading of the chat answers what left the machine: the file, its size,
+	// and the key the reader pressed for it.
+	log.Printf("pibot: file sent chat=%d key=%q name=%q path=%q size=%d", cb.Message.Chat.ID, key, filepath.Base(path), path, info.Size())
+	return nil
+}

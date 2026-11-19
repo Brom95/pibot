@@ -95,7 +95,10 @@
       ],
       "notes": [
         "Take the press through the callback path that resolves keys (bot.go:2347 onward), never by writing settings behind the bridge's back.",
-        "SendDocumentFromPath already builds the multipart body with filename and caption (client.go:496-506); this row only calls it."
+        "SendDocumentFromPath already builds the multipart body with filename and caption (client.go:496-506); this row only calls it.",
+        "The press path is the one Telegram delivers: nav:action:file:<key> arrives at HandleNavCallback and is routed by the screen word, so the file case sits beside the directory case in HandleNavAction and resolves through the file-key mapping the listing drew its controls from.",
+        "The transport writes the mime type into the multipart part header (internal/telegram/client.go:211), so an empty type would be a part header with no value: the bridge states application/octet-stream rather than guessing a type from a file it has not read. Row 3.4 is where the document also names itself in its caption.",
+        "Three refusal sentences were added to the wording table: FailedUnofferedFileKey and FileGoneSinceListing (no reason carried, wording_refusals_no_reason.go), and FailedReadNamedFile with FailedSendDocument (the colon family, wording_refusals.go). Each refusal logs the key it refused, so a crafted callback payload is readable in the journal without being repeated back to the reader."
       ]
     },
     "3.2": {

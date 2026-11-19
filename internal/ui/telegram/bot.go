@@ -2440,6 +2440,10 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
 		return b.SendFileListing(ctx, cb.Message.Chat.ID, dir, cb)
+	case "file":
+		// A press on a file control of a file listing brings that file (row 3.1). The key resolves through the
+		// mapping that issued it, so a key this bridge never handed out is refused before any file is read.
+		return b.sendFileFromKey(ctx, cb, n.ID)
 	case "sessions":
 		return b.startSession(ctx, cb, n.ID)
 	case "delete-all":

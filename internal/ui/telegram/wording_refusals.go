@@ -17,6 +17,8 @@ const (
 	FailedReattach            Code = "failed-to-reattach"
 	FailedReadLogFile         Code = "failed-to-read-log-file"
 	FailedReadDirectory       Code = "failed-to-read-directory"
+	FailedReadNamedFile       Code = "failed-to-read-the-named-file"
+	FailedSendDocument        Code = "failed-to-send-document"
 	FailedOpenSession         Code = "failed-to-open-session"
 	FailedLoadSessionAnswers  Code = "failed-to-load-session-answers"
 	FailedDeleteSessions      Code = "failed-to-delete-sessions"
@@ -37,15 +39,21 @@ const (
 )
 
 var refusalSentences = map[Code]string{
-	FailedRegisterProject:         "Failed to register project: ",
-	FailedStartSession:            "Failed to start session: ",
-	FailedLoadSessions:            "Failed to load sessions: ",
-	FailedParentDirectory:         "Failed to determine parent directory: ",
-	FailedCreateSession:           "Failed to create session: ",
-	FailedSendPrompt:              "Failed to send prompt: ",
-	FailedReattach:                "Failed to reattach: ",
-	FailedReadLogFile:             "Failed to read log file: ",
-	FailedReadDirectory:           "Failed to read directory: ",
+	FailedRegisterProject: "Failed to register project: ",
+	FailedStartSession:    "Failed to start session: ",
+	FailedLoadSessions:    "Failed to load sessions: ",
+	FailedParentDirectory: "Failed to determine parent directory: ",
+	FailedCreateSession:   "Failed to create session: ",
+	FailedSendPrompt:      "Failed to send prompt: ",
+	FailedReattach:        "Failed to reattach: ",
+	FailedReadLogFile:     "Failed to read log file: ",
+	FailedReadDirectory:   "Failed to read directory: ",
+	// FailedReadNamedFile and FailedSendDocument are the two ways a press on a file control of a file listing
+	// can fail after the key resolved: the bridge cannot read what it named, or the transport refused the upload
+	// (row 3.1 of files-travel-between-the-chat-and-the-project). Both carry the colon because the reason is what
+	// the reader acts on.
+	FailedReadNamedFile:           "Failed to read the named file: ",
+	FailedSendDocument:            "Failed to send the file: ",
 	FailedOpenSession:             "Failed to open session: ",
 	FailedLoadSessionAnswers:      "Failed to load session answers: ",
 	FailedDeleteSessions:          "Failed to delete sessions: ",
