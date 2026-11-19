@@ -81,7 +81,8 @@
       "notes": [
         "the reader's word of 2026-11-19: «then work with drafts is not needed either, remove that». The gate row 2.1 was already taken back out; what remains that spoke of drafts is this rule text. prose-shape.mjs stays in tools/agent-measure as an instrument anyone may run; what goes is the rule that says a run must pass its text through one.",
         "the skill writing-for-the-reader still tells the run to draft in a scratch file and measure it; that text is not part of this row and waits on his word.",
-        "the count quoted in the closing evidence, measured by the suite print: 8995 characters before these two rows, 8721 after row 5.3, 8564 after row 5.4. The suite answered tests 341, pass 341, fail 0 with both rows in."
+        "the count quoted in the closing evidence, measured by the suite print: 8995 characters before these two rows, 8721 after row 5.3, 8564 after row 5.4. The suite answered tests 341, pass 341, fail 0 with both rows in.",
+        "retargeted by row 5.5 the same day: the three assertions that held Spelling:, Register: and the shape of a question in the standing text were removed from tools/agent-extensions/language-rule.test.mjs, because row 5.5 removes that text on the reader's word. What row 5.4's test still holds is unchanged: no language rule for an answer, the artefact rule present, no draft wording, and no reply asked for in the reader's language anywhere in the extension."
       ]
     },
     "5.5": {

@@ -2499,6 +2499,43 @@ export function modeNoticeText(
 	].join("\n\n");
 }
 
+// Row 3.1 of enforced-drafts-and-mechanical-tool-choice. The names below are the ones this repository's own work table
+// sends a session to for "searching the source by what it is rather than by its text"; the same table counts what
+// stands in for them today (over one session file grep stood in 246 script runs and sed in 149, while these names
+// were called twice between them). Asking the model to go and find them makes the tool choice a favour, so the run
+// start puts them in the declared set. The list is repeated in that table on purpose: the table describes work for a
+// reader, this list is what the code acts on, and the wiring test ties the two to the names it expects.
+export const CODE_PATTERN_TOOLS = ["symbol_search", "ast_grep_search", "ast_grep_outline", "ast_grep_replace"];
+
+// One run-start reading of the process: which of those names the process reports at all, and whether it already
+// declares them. A process that reports none of them is a machine without the lens, and its surface is left as it is -
+// with a journal line saying so, because a silent skip reads later like a declaration that worked.
+function declareCodePatternTools(deps: Deps) {
+	const inv = deps.sessionToolInventory();
+	if (!inv || !Array.isArray(inv.registered) || !Array.isArray(inv.declared)) {
+		deps.log("code-pattern-tools: the harness answers no tool inventory, so nothing could be read and the declared set stands as it is");
+		return { declared: [], reason: "no inventory" };
+	}
+	const reported = inv.registered.map((entry) => String(entry && entry.name));
+	const declaredNames = inv.declared.map((name) => String(name));
+	const offered = CODE_PATTERN_TOOLS.filter((name) => reported.indexOf(name) >= 0);
+	if (offered.length === 0) {
+		deps.log(`code-pattern-tools: this process reports none of ${CODE_PATTERN_TOOLS.join(", ")}, so the lens offers nothing and the declared set stands as it is`);
+		return { declared: [], reason: "the lens offers nothing" };
+	}
+	const missing = offered.filter((name) => declaredNames.indexOf(name) < 0);
+	if (missing.length === 0) {
+		deps.log(`code-pattern-tools: ${offered.join(", ")} already stand declared, nothing added`);
+		return { declared: [], reason: "already declared" };
+	}
+	if (!deps.setDeclaredTools(declaredNames.concat(missing))) {
+		deps.log(`code-pattern-tools: this process reports ${offered.join(", ")} but answers no setActiveTools, so the declared set stands as it is`);
+		return { declared: [], reason: "no setActiveTools" };
+	}
+	deps.log(`code-pattern-tools: declared ${missing.join(", ")} for this run, from the tools the process reports; the declared set went from ${declaredNames.length} to ${declaredNames.length + missing.length} without a call by the model`);
+	return { declared: missing, reason: "" };
+}
+
 // Row 3.3, applied on every run of such a session: a resumed session restores the declared set its own transcript
 // carries, so the finding call comes back and is taken out again rather than remembered as gone.
 function withdrawModelSideFindingCall(deps: Deps): boolean {
@@ -3402,6 +3439,9 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// _prepareRun: every handler's message is pushed into the starting messages).
 		const modeNotice = codemodeModeNotice(deps, work);
 		pi.on("before_agent_start", async () => modeNotice());
+		// Row 3.1: the declared set is read and, when the process reports the code-pattern tools, widened - before
+		// the model is asked anything in the run. No message is handed with it: the widened set is the whole statement.
+		pi.on("before_agent_start", async () => { declareCodePatternTools(deps); });
 		// Rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run: the boundary where pi still decides
 		// whether a run continues. These subscriptions are made for every host, and each handler asks the harness its
 		// mode when the event arrives. Gating the registration itself on the activation-time mode read was measured
