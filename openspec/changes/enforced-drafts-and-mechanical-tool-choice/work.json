@@ -1,12 +1,14 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Row 4.1 is in: a compaction appends one entry naming the recall door, its seven argument shapes, the session, the work tree and the instruments of tools/agent-measure, and a second compaction appends its own. What is left: 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written) and 5.1 (whole-change check: installed copy against the repository, the test counts of every measure and extension directory, and the two live readings - the code-pattern-tools journal line of a fresh process, and a session record that carries a compaction of reason threshold or overflow). The archive waits on the reader's test of the new bridge and his named word.",
+    "reason": "returned to active by the reader's word: the record held paused (Only row 5.1 stays open, and the half of it that is left cannot be measured inside this process. Measured and noted: the installer's extension check answers 0 differing and 0 missing of 5 declarations after the install of 22:58, the extension tests answer 348 pass of 348, the measure instruments 45 of 45, and the Go tree is unchanged across the 16 commits since the binary the reader has not restarted yet was built (0 files under internal/). What waits on a pi process started after the install - that is, on the reader's restart - is the code-pattern-tools journal line of row 3.1 and one compaction record carrying the recall-pointer entry of row 4.1. Work resumes when the reader reports the restart, and the archive waits on his test of the new bridge and his named word.) set by agent",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T19:50:40Z",
+    "set_at": "2026-11-19T23:29:30Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -52,6 +54,33 @@
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Row 4.1 is in: a compaction appends one entry naming the recall door, its seven argument shapes, the session, the work tree and the instruments of tools/agent-measure, and a second compaction appends its own. What is left: 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written) and 5.1 (whole-change check: installed copy against the repository, the test counts of every measure and extension directory, and the two live readings - the code-pattern-tools journal line of a fresh process, and a session record that carries a compaction of reason threshold or overflow). The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:50:40Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Only the whole-change check is left (5.1). Its repository half can be measured now: the installer's extension check, and the pass counts of tools/agent-extensions and tools/agent-measure. Its live half waits on a new pi process: the code-pattern-tools journal line of a session started after the install, and a session record carrying a compaction of reason threshold or overflow to read the recall pointer against. The reader's restart is what starts that process, and the archive waits on his test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:58:07Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "paused",
+        "reason": "Only row 5.1 stays open, and the half of it that is left cannot be measured inside this process. Measured and noted: the installer's extension check answers 0 differing and 0 missing of 5 declarations after the install of 22:58, the extension tests answer 348 pass of 348, the measure instruments 45 of 45, and the Go tree is unchanged across the 16 commits since the binary the reader has not restarted yet was built (0 files under internal/). What waits on a pi process started after the install - that is, on the reader's restart - is the code-pattern-tools journal line of row 3.1 and one compaction record carrying the recall-pointer entry of row 4.1. Work resumes when the reader reports the restart, and the archive waits on his test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T20:00:13Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
       }
     ]
   },
@@ -64,7 +93,8 @@
         "the source-search count reads the search verb where a command segment begins and requires a name carrying one of the named suffixes. For a call into the script runner the string literals are read, not the script text: a mention inside prose is not a run. In this session that gives 125 runs under the default globs and 117 under *.go,*.ts - the difference of 8 is the runs aimed at .mjs/.js/.tsx/.py, so a source-search number quoted without its globs names nothing.",
         "the measurement found a defect in the instrument itself: the report died when the rule came from the command line as argument words instead of as an object, because an array is also typeof object and reached the finished-rule branch with no source suffixes. The second new test pins that path now.",
         "the older session of this project reads 26 long non-English answers with 5 lacking a draft record and 143 source searches, so the current numbers are not an artefact of one run.",
-        "read on 2026-11-19 after the gate was taken back out: the first count (long non-English answers, with the rule printed beside it) is what the language rule in row 2.2 can be checked against. The second half of that count pairs a run of the instrument with a marker no tool writes any more, so its number reads my own hand notes rather than any instrument's behaviour. Row 5.2 retargets it."
+        "read on 2026-11-19 after the gate was taken back out: the first count (long non-English answers, with the rule printed beside it) is what the language rule in row 2.2 can be checked against. The second half of that count pairs a run of the instrument with a marker no tool writes any more, so its number reads my own hand notes rather than any instrument's behaviour. Row 5.2 retargets it.",
+        "Row 5.2 changed the instrument this row built. The evidence above quotes «prose gate: 8 long non-English answers without a draft record, of 11» and «source-file text searches: 125»; both were true of the instrument as it stood on 2026-11-19, and the pairing half of the first no longer exists. The scanner now prints «prose language rule: 14 long answers not in English, of 19 long answers read in the session». The old line cannot be re-run with the current instrument; the numbers that can be re-run today are the language count and the source-search count, each with the rule printed beside it."
       ]
     },
     "5.2": {
@@ -140,6 +170,16 @@
       "notes": [
         "the seven argument shapes are copied from the recall door's own description as it reads today; the door belongs to another extension, and no test ties the two lists. If that door changes its arguments, the entry goes stale with nothing to say so.",
         "what the fixture does not prove: that pi dispatches session_compact for a threshold or overflow compaction inside a bridge-owned process. The handler is proven; the dispatch of every reason is read from a session record that carries one, and that reading is part of row 5.1."
+      ]
+    },
+    "5.1": {
+      "files": [],
+      "notes": [
+        "measured now, the repository half: bash tools/agent-extensions/install.sh --check answers per file «same» for all five declarations and the summary «5 одинаковы, 0 отличаются, 0 отсутствуют - всего объявлений 5», so 0 differing and 0 missing after the install of 22:58; the extension tests answer 348 tests, 348 pass, 0 fail, and the measure instruments answer 45 tests, 45 pass, 0 fail.",
+        "the Go side needs no new build: git diff --name-only d767805..fed1aca names 0 files under internal/ across 16 commits, so the bridge binary built at 20:54 from d767805 carries the Go code this change ends on. What needs a new pi process is the extension half, which is what the next two readings wait on.",
+        "still unmeasured for this row, and it waits on a pi process started after the install: the journal line of row 3.1 (code-pattern-tools: declared ... or the line naming that the process reports none of the names), and one session record carrying a compaction of reason threshold or overflow to read the compaction-recall-pointer entry of row 4.1 against. 29 records on this machine carry a compaction entry today, so the material exists.",
+        "found while reading the installer's own output: tools/agent-extensions/install.sh carries Russian in its help text («Только сообщить состояние каждого объявления») and in its summary line, against the rule that code and documentation are written in English. The check still reads correctly per file (the per-file lines say same), but a mixed-language summary is the kind of thing that makes a counted number hard to grep. Not part of this change; named here so it is not lost.",
+        "one reading stays open past this row and is not a row of its own: the first compaction executed by a process carrying the handler of row 4.1 has to appear in a session record as an entry of type custom with customType compaction-recall-pointer. This session has already compacted four times, so the next compaction is the reading; it is written by the same run it names, and nothing else has to be installed for it."
       ]
     }
   }
