@@ -59,7 +59,8 @@
       ],
       "notes": [
         "the reader's word of 2026-11-19, after row 2.2 landed: remove from the extension the rule that the answer goes in the reader's language. One line in the user-level context file is the whole statement of the rule; a second copy in the standing text costs characters on every request of every project and gives a second place to keep in step.",
-        "row 2.2 stays closed as written and measured today; this row reworks what it built, and the note there says so."
+        "row 2.2 stays closed as written and measured today; this row reworks what it built, and the note there says so.",
+        "the standing text the extension composes measures 8564 characters after this row and the next one together, against the bound of 9000 and the floor of 4000, with rule heads 6/6; the red run read back «answer to the reader is written in English»."
       ]
     },
     "5.4": {
@@ -70,7 +71,8 @@
       ],
       "notes": [
         "the reader's word of 2026-11-19: «then work with drafts is not needed either, remove that». The gate row 2.1 was already taken back out; what remains that spoke of drafts is this rule text. prose-shape.mjs stays in tools/agent-measure as an instrument anyone may run; what goes is the rule that says a run must pass its text through one.",
-        "the skill writing-for-the-reader still tells the run to draft in a scratch file and measure it; that text is not part of this row and waits on his word."
+        "the skill writing-for-the-reader still tells the run to draft in a scratch file and measure it; that text is not part of this row and waits on his word.",
+        "the count quoted in the closing evidence, measured by the suite print: 8995 characters before these two rows, 8721 after row 5.3, 8564 after row 5.4. The suite answered tests 341, pass 341, fail 0 with both rows in."
       ]
     }
   }
