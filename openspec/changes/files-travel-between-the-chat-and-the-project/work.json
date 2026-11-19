@@ -173,7 +173,11 @@
         "internal/ui/telegram/attachment_failure_test.go"
       ],
       "notes": [
-        "Extract's contract is two slices today; a reason has to travel with each failed entry, and that shape is a design choice made before the code (design decision 6 names the cap half)."
+        "Extract's contract is two slices today; a reason has to travel with each failed entry, and that shape is a design choice made before the code (design decision 6 names the cap half).",
+        "the shape, chosen before the code and recorded here because design.md names only the cap half of this requirement: the reason travels as the transport error, and Extract turns any error for one attachment into a named loss for that attachment. Extract keeps its two-slice contract; a loss is not a fact the caller can act on, and telling the reader is the action, so the naming lives in the layer that owns his words, in nameLostAttachment.",
+        "the photo branch and the document branch are now separate: an early return in either one used to drop the other attachment of the same message as well. The journal line carries chat, kind, fileID, name, path and the reason; the sentence carries the reason and, for a document, the name its sender wrote.",
+        "the size of the lost attachment is in the journal, not in the sentence. The scenario of this spec delta that quotes a size is the download-budget one, which rows 5.2 and 5.3 answer at the transport; if those rows need the size in the sentence, that is where the wording grows.",
+        "the reader sees a name with MarkdownV2 escapes in the raw text the bridge sends, so the test strips backslashes before matching a name: a comparison on raw bytes would measure the escaping, not the naming."
       ]
     },
     "5.2": {

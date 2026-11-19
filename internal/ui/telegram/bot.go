@@ -4028,20 +4028,26 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]age
 			}
 		}
 		path := filepath.Join(b.cfg.TempDir, "photos", size.FileID+".jpg")
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return nil, nil
+		switch data, readErr := func() ([]byte, error) {
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				return nil, err
+			}
+			if err := b.tg.DownloadFile(ctx, size.FileID, path); err != nil {
+				return nil, err
+			}
+			return os.ReadFile(path)
+		}(); {
+		case readErr != nil:
+			// The photo is lost, and it is lost alone. Answering here with an early return used to drop the
+			// document of the same message too, and to drop it in silence (row 5.1 of
+			// files-travel-between-the-chat-and-the-project).
+			b.nameLostAttachment(ctx, msg.Chat.ID, "photo", size.FileID, "", path, readErr)
+		default:
+			// The bytes travel as the generalized agent's own image; which shape the agent's protocol wants is
+			// that side's affair (row 16.5 of layered-module-architecture).
+			images = append(images, agent.Image{Bytes: data, MimeType: "image/jpeg"})
+			attachments = append(attachments, path)
 		}
-		if err := b.tg.DownloadFile(ctx, size.FileID, path); err != nil {
-			return nil, nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, nil
-		}
-		// The bytes travel as the generalized agent's own image; which shape the agent's protocol wants is
-		// that side's affair (row 16.5 of layered-module-architecture).
-		images = append(images, agent.Image{Bytes: data, MimeType: "image/jpeg"})
-		attachments = append(attachments, path)
 	}
 	if msg.Document != nil && msg.Document.FileID != "" {
 		// The temporary file carries the name the sender wrote, so the agent and the reader meet the
@@ -4058,21 +4064,43 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]age
 			name = msg.Document.FileID + "." + ext
 		}
 		path := filepath.Join(b.cfg.TempDir, "attachments", msg.Document.FileID, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return nil, nil
-		}
 		// One control goes under the document itself, before this download is tried (row 4.2 of
 		// files-travel-between-the-chat-and-the-project). Whether the file the reader sent joins his project is his
 		// decision, and a control that appears only when the download happened would leave him a document he cannot
 		// place whenever it did not: the press downloads the document again and names the reason if it fails.
 		key := b.landingDocs().KeyFor(LandingDoc{chatID: msg.Chat.ID, fileID: msg.Document.FileID, written: msg.Document.FileName})
 		b.offerDocumentLanding(ctx, msg, key, name)
-		if err := b.tg.DownloadFile(ctx, msg.Document.FileID, path); err != nil {
-			return nil, nil
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			b.nameLostAttachment(ctx, msg.Chat.ID, "document", msg.Document.FileID, name, path, err)
+		} else if err := b.tg.DownloadFile(ctx, msg.Document.FileID, path); err != nil {
+			b.nameLostAttachment(ctx, msg.Chat.ID, "document", msg.Document.FileID, name, path, err)
+		} else {
+			attachments = append(attachments, path)
 		}
-		attachments = append(attachments, path)
 	}
 	return images, attachments
+}
+
+// nameLostAttachment tells the chat which attachment did not arrive, and writes the same fact where the chat can
+// be read back later. Row 5.1 of files-travel-between-the-chat-and-the-project. The reason travels in the words
+// the transport gave, because a file refused for its size and a file lost on the way are different facts for the
+// reader, and different facts in the journal.
+//
+// The naming happens here rather than in the caller of Extract, because a lost attachment is not a fact a caller
+// can act on: telling the reader is the action, and the words he is told in belong to this layer. The journal
+// line carries the size of the path and the fileID beside the name, which is what a later reading of the chat
+// needs to tell one lost attachment from another.
+func (b *Bot) nameLostAttachment(ctx context.Context, chatID int64, kind, fileID, name, path string, cause error) {
+	var sentence string
+	if kind == "photo" {
+		sentence = fmt.Sprintf(Sentence(FilePhotoLost), cause.Error())
+	} else {
+		sentence = fmt.Sprintf(Sentence(FileDocumentLost), name, cause.Error())
+	}
+	log.Printf("pibot: attachment lost chat=%d kind=%s fileid=%q name=%q path=%q: %v", chatID, kind, fileID, name, path, cause)
+	if err := b.Send(ctx, chatID, sentence); err != nil {
+		log.Printf("pibot: the loss of attachment %q (kind %s) was never told to chat %d: %v", name, kind, chatID, err)
+	}
 }
 
 // StreamStartHandler creates the Telegram rich-message draft for a run. It

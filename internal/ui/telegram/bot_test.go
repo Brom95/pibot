@@ -1334,6 +1334,11 @@ type promptCall struct {
 	chatID int64
 	dir    string
 	text   string
+	// attachments and images record what the prompt carried beside its text, so a test can say which of a
+	// message attachments reached the agent and which were left behind (row 5.1 of
+	// files-travel-between-the-chat-and-the-project).
+	attachments []string
+	images      int
 }
 
 func (f *stubAgent) Abort(ctx context.Context, chatID int64) error {
@@ -1472,7 +1477,7 @@ func (f *stubAgent) WarmAgentCommands(ctx context.Context, chatID int64) error {
 }
 
 func (f *stubAgent) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
-	f.promptCalls = append(f.promptCalls, promptCall{chatID: chatID, dir: dir, text: text})
+	f.promptCalls = append(f.promptCalls, promptCall{chatID: chatID, dir: dir, text: text, attachments: append([]string(nil), attachments...), images: len(images)})
 	if f.sendPark != nil {
 		f.sendOnce.Do(func() {
 			if f.sendParked != nil {

@@ -324,13 +324,20 @@ const (
 	// FileLandingNoUsableName answers a press whose sender wrote a name with nothing usable in it (the question
 	// row 4.3 takes in full). The %s is the name as it was written, shown back because it is his own text.
 	FileLandingNoUsableName Code = "document-name-is-no-file-name"
-	SessionNew              Code = "session-new"
-	PagerPrev               Code = "pager-prev"
-	PagerManage             Code = "pager-manage"
-	PagerNext               Code = "pager-next"
-	SessionsDeleteAll       Code = "sessions-delete-all"
-	ConfirmDelete           Code = "confirm-delete"
-	Cancel                  Code = "cancel"
+	// FilePhotoLost and FileDocumentLost name an attachment the transport could not bring (row 5.1 of
+	// files-travel-between-the-chat-and-the-project). The reader is told which one is missing and why, in the words
+	// the transport gave, because the rest of his message does reach the agent and he has to be able to tell what
+	// the run he started is missing. The %s is that reason, and for a document the name its sender wrote comes
+	// first; the journal carries the fileID and the size of the path beside them.
+	FilePhotoLost     Code = "photo-did-not-arrive"
+	FileDocumentLost  Code = "document-did-not-arrive"
+	SessionNew        Code = "session-new"
+	PagerPrev         Code = "pager-prev"
+	PagerManage       Code = "pager-manage"
+	PagerNext         Code = "pager-next"
+	SessionsDeleteAll Code = "sessions-delete-all"
+	ConfirmDelete     Code = "confirm-delete"
+	Cancel            Code = "cancel"
 	// QuestionHeader heads the message a question is delivered in: the words of the question
 	// itself belong to whoever asked it, and what this daemon says around them is wording of its own.
 	QuestionHeader Code = "question-header"
@@ -489,6 +496,8 @@ var sentences = map[Code]string{
 	FileLanded:                   "Файл %s (%s) записан в каталог проекта %s.",
 	FileLandingTaken:             "Имя %s уже занято в каталоге проекта %s; ничего не записано и не заменено.",
 	FileLandingNoUsableName:      "Присланное имя %q не является именем файла; записать его некуда.",
+	FilePhotoLost:                "📥 Фото не долетело: %s",
+	FileDocumentLost:             "📥 Файл %s не долетел: %s",
 	SessionNew:                   "➕ New session",
 	PagerPrev:                    "⬅ Prev",
 	PagerManage:                  "⚙ Manage",
