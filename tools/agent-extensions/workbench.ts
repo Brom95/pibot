@@ -2614,105 +2614,6 @@ function scriptFormFor(names: { ours: string[] } | null, name: string): string {
 	return "";
 }
 
-/** The prose gate: row 2.1 of enforced-drafts-and-mechanical-tool-choice.
- *
- * An answer to the reader that is prose above the length threshold and written in a language other than
- * English is refused while no run of the prose instrument stands behind it. The gate asks at pi's turn
- * boundary, the last place the harness still decides whether the run continues (docs/extensions.md, turn_end:
- * a handler may append entries and ask for one further turn), and it takes the undrafted text out of the
- * context the next turn reads with pi's own `context_edit`, so the redo is not built on the answer just refused.
- * What this boundary cannot do is unsay the text to the reader: the bridge reads the answer on its way out,
- * upstream of this boundary, and that gap is recorded on the row rather than papered over.
- *
- * The bound is one ask per run, because pi warns that an unconditional continuation «is evaluated again after
- * the next response and can create an endless loop». The second long answer in one run is therefore delivered
- * with its missing draft written down in the journal instead of asking again.
- */
-export const PROSE_GATE = {
-	minWords: 120,
-	// The same needle the session scanner counts (tools/agent-measure/session-scan.mjs): a run of the prose
-	// instrument is the draft record, and the two readings must not drift apart.
-	draftNeedle: "prose-shape",
-	nonLatinShare: 0.5,
-	// Row 2.2 moves these numbers to the instrument and makes the gate read them from the record it writes.
-	asksPerRun: 1,
-	entryType: "prose-draft-required",
-};
-
-export function proseShapeOf(text: string): { words: number; nonLatinShare: number } {
-	const body = String(text || "");
-	const words = body.trim().split(/\s+/).filter(Boolean).length;
-	const letters = body.match(/\p{L}/gu) || [];
-	const latin = letters.filter((ch) => /\p{Script=Latin}/u.test(ch)).length;
-	return { words: words, nonLatinShare: letters.length ? (letters.length - latin) / letters.length : 0 };
-}
-
-export function proseGateDecision(opts: { text: string; draftSeen: boolean; asked: number; outcome?: string; toolResults?: unknown[] }): { fire: boolean; say: string; shape?: { words: number; nonLatinShare: number } } {
-	if (opts.outcome !== undefined && opts.outcome !== "completed") return { fire: false, say: "outcome=" + String(opts.outcome) };
-	if (Array.isArray(opts.toolResults) && opts.toolResults.length > 0) return { fire: false, say: "the turn ended with tool work, not with an answer" };
-	const shape = proseShapeOf(opts.text);
-	if (shape.words === 0) return { fire: false, say: "the turn carried no prose" };
-	if (shape.words < PROSE_GATE.minWords) return { fire: false, say: "words=" + shape.words + " stands under min-words=" + PROSE_GATE.minWords };
-	if (shape.nonLatinShare < PROSE_GATE.nonLatinShare) return { fire: false, say: "non-latin-share stands under " + PROSE_GATE.nonLatinShare };
-	if (opts.draftSeen) return { fire: false, say: "a run of " + PROSE_GATE.draftNeedle + " stands behind this answer" };
-	if (opts.asked >= PROSE_GATE.asksPerRun) return { fire: false, say: "bound=" + PROSE_GATE.asksPerRun + " already spent in this run" };
-	return { fire: true, say: "", shape: shape };
-}
-
-export function proseGate(deps: Deps) {
-	const state = { asked: 0, draftSeen: false };
-	return {
-		reset: () => {
-			state.asked = 0;
-			state.draftSeen = false;
-		},
-		onToolCall: async (event: any) => {
-			const args = (event && event.args) || (event && event.arguments) || {};
-			if (JSON.stringify(args).indexOf(PROSE_GATE.draftNeedle) >= 0) state.draftSeen = true;
-			return undefined;
-		},
-		onTurnEnd: async (event: any) => {
-			const message = event && event.message;
-			const text = message && message.role === "assistant" ? assistantTextOf(message) : "";
-			const decision = proseGateDecision({
-				text: text,
-				draftSeen: state.draftSeen,
-				asked: state.asked,
-				outcome: event && event.outcome,
-				toolResults: event && event.toolResults,
-			});
-			if (!decision.fire) {
-				if (decision.say.startsWith("bound=")) {
-					deps.log("prose-gate-refused: " + decision.say + " - the undrafted answer stands, and this gate says nothing to the reader about it");
-				}
-				if (decision.shape && decision.shape.words > 0) state.draftSeen = false;
-				return undefined;
-			}
-			const shape = decision.shape as { words: number; nonLatinShare: number };
-			state.asked += 1;
-			state.draftSeen = false;
-			deps.log(
-				"prose-gate-ask: words=" + shape.words + " non-latin-share=" + shape.nonLatinShare.toFixed(2) + " min-words=" + PROSE_GATE.minWords + " draft-needle=" + PROSE_GATE.draftNeedle + " bound=" + PROSE_GATE.asksPerRun + " asked=" + state.asked
-			);
-			const content =
-				"The last answer was " + shape.words + " words of prose in a language other than English (non-latin-share=" + shape.nonLatinShare.toFixed(2) + "), and no run of the prose instrument stands behind it. The rule this gate reads is min-words=" + PROSE_GATE.minWords + " non-latin-share=" + PROSE_GATE.nonLatinShare + " draft-needle=" + PROSE_GATE.draftNeedle + ". " +
-				"Write the answer to a file first, run node tools/agent-measure/prose-shape.mjs over that file, read the counts and the tell families it prints, mend what trips, then write the answer again. The text just answered was taken out of the context this run reads next, so the redo is not built on top of it. " +
-				"This gate asked once for this run (bound=" + PROSE_GATE.asksPerRun + "); a second long answer in the same run is delivered with its missing draft written in the journal instead of asked for again.";
-			const entries = (Array.isArray(event.entries) ? (event.entries as unknown[]).slice() : []).concat([
-				{ type: "context_edit", targetId: event.messageEntryId, replacement: null },
-				{
-					type: "custom_message",
-					customType: PROSE_GATE.entryType,
-					content: content,
-					display: false,
-					details: { words: shape.words, nonLatinShare: shape.nonLatinShare, rule: PROSE_GATE },
-				},
-			]);
-			return { entries: entries, continue: true };
-		},
-	};
-}
-
 // Row 1.3 and 1.4 of the same change: how far the boundary may go. pi's own docs warn that an unconditional
 // continuation request is re-evaluated after the next response and can loop, so the correction carries a bound - two
 // asks for one run, and a name already corrected is refused before the bound is spent, because the first message
@@ -3482,11 +3383,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// ticked without its evidence, and does a writing door carry a substitution marker in its text. The guards
 		// stand in one list, each with its own memory, and the first one that answers wins - so adding a guard is
 		// adding it to the list, not rewriting the subscription.
-		// Row 2.1 of enforced-drafts-and-mechanical-tool-choice: the prose gate's draft watcher stands last in
-		// this list on purpose. A call another guard blocks never ran, so it must not be read as a draft record; the
-		// watcher answers nothing and only remembers what it saw, and its own bound is cleared at the run start below.
-		const gate = proseGate(deps);
-		const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps), gate.onToolCall];
+		const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps)];
 		pi.on("tool_call", async (event: any) => {
 			// Row 6.1 keeps one memory of its own: whether the run that just finished asked the OpenSpec doors
 			// anything. A run that did already holds the state of the work, so the next one is not handed it again.
@@ -3524,13 +3421,6 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 				.map((entry: any) => (typeof entry === "string" ? entry : entry && typeof entry.name === "string" ? entry.name : ""))
 				.filter((name: string) => name !== "");
 		};
-		// Row 2.1 of the same change: the two boundary subscriptions the prose gate needs. The draft watcher stands
-		// in the guard list above. These are registered before the written-call correction because the older
-		// stand-ins of the wiring tests keep one handler per event name, and a registration after the correction
-		// would hide that correction from the tests which read it; pi itself runs every handler at a boundary in
-		// load order, so in the live harness both stand.
-		pi.on("agent_start", async () => gate.reset());
-		pi.on("turn_end", async (event: any) => gate.onTurnEnd(event));
 		const correctWrittenCall = writtenCallCorrection(deps, declaredNames);
 		pi.on("agent_start", async () => correctWrittenCall.reset());
 		pi.on("message_end", async (event: any) => correctWrittenCall.onMessageEnd(event));

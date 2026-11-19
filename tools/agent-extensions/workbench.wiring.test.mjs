@@ -155,16 +155,14 @@ test("and it subscribes to the events its guards and its settle probe need", () 
 			"agent_end",
 			"agent_settled",
 			"agent_start",
-			"agent_start",
 			"before_agent_start",
 			"before_agent_start",
 			"before_agent_start",
 			"message_end",
 			"tool_call",
 			"turn_end",
-			"turn_end",
 		],
-		"tool_call for the two pointers; before_agent_start three times - the mode notice of row 3.1 and the work briefing, because one run-start handler injects one message, and the standing machine rules of row 1.1 of the-machine-rules-come-from-the-extension, which mutates systemPromptOptions.sections in place instead of injecting a message; agent_end, agent_before_settle and agent_settled for the settle events whose arrival the loop and the probe write down; and for rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run a second agent_before_settle, plus message_end, turn_end and agent_start - the written-call correction reads the closing assistant message at message_end, asks at both boundaries because pi dispatches turn_end only when the loop continues, and clears its own bound at agent_start. Row 2.1 of enforced-drafts-and-mechanical-tool-choice adds the prose gate's second turn_end (its ask) and its second agent_start (the bound it clears per run); its draft watcher is not a subscription, because the extension keeps one tool_call subscription and asks its guard list, so the watcher joined that list"
+		"tool_call for the two pointers; before_agent_start three times - the mode notice of row 3.1 and the work briefing, because one run-start handler injects one message, and the standing machine rules of row 1.1 of the-machine-rules-come-from-the-extension, which mutates systemPromptOptions.sections in place instead of injecting a message; agent_end, agent_before_settle and agent_settled for the settle events whose arrival the loop and the probe write down; and for rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run a second agent_before_settle, plus message_end, turn_end and agent_start - the written-call correction reads the closing assistant message at message_end, asks at both boundaries because pi dispatches turn_end only when the loop continues, and clears its own bound at agent_start"
 	);
 });
 
@@ -1687,115 +1685,6 @@ test("a second active goal in the same project is refused naming both changes (2
 	const held = text(await w.execute("t11b", { action: "next", project: root }));
 	assert.match(held, /beta-change/, "the session that took beta-change is answered about beta-change: " + held.split("\n")[0]);
 	assert.match(held, /session took it|this session took/, "and the answer says why that change: " + held.split("\n")[0]);
-});
-
-// Row 2.1 of enforced-drafts-and-mechanical-tool-choice: the prose gate. A long answer in the reader's own
-// language must not stand as the answer while no run of the prose instrument lies behind it. The stand-in below
-// collects every handler registered at an event name, because pi runs several handlers at one boundary in load
-// order, and the single-slot stand-in above would hide the gate behind whichever part registered last.
-const RUSSIAN_ANSWER = "Ответ моста о файлах и о черновиках читателя. ".repeat(30);
-const ENGLISH_ANSWER = "The bridge answers the reader about files and about his drafts. ".repeat(30);
-const SHORT_ANSWER = "Готово, файлы на месте.";
-
-function gatePi(f) {
-	const handlers = {};
-	const pi = {
-		handlers: handlers,
-		registerTool: () => {},
-		on: (name, fn) => {
-			if (!handlers[name]) handlers[name] = [];
-			handlers[name].push(fn);
-		},
-	};
-	activate(pi, f.deps);
-	return pi;
-}
-
-async function turnEnd(pi, text) {
-	const event = {
-		type: "turn_end",
-		turnIndex: 1,
-		outcome: "completed",
-		toolResults: [],
-		messageEntryId: "message-entry-1",
-		entries: [],
-		message: { role: "assistant", content: [{ type: "text", text: text }] },
-	};
-	const answers = [];
-	for (const handle of pi.handlers.turn_end || []) {
-		const got = await handle(event, {});
-		if (got) answers.push(got);
-	}
-	return answers;
-}
-
-function gateEntry(answers) {
-	for (const answer of answers) {
-		for (const entry of answer.entries || []) {
-			if (entry && entry.customType === "prose-draft-required") return entry;
-		}
-	}
-	return null;
-}
-
-test("the gate stands at the turn boundary and watches the tool call (2.1)", () => {
-	const pi = gatePi(fakeDeps());
-	assert.ok((pi.handlers.turn_end || []).length, "the extension subscribes to turn_end: " + Object.keys(pi.handlers).join(", "));
-	assert.ok((pi.handlers.tool_call || []).length, "and it watches the tool call, where a draft run is visible: " + Object.keys(pi.handlers).join(", "));
-});
-
-test("a long non-English answer with no draft record is named missing and one further turn is asked (2.1)", async () => {
-	const pi = gatePi(fakeDeps());
-	const answers = await turnEnd(pi, RUSSIAN_ANSWER);
-	const entry = gateEntry(answers);
-	assert.ok(entry, "no entry naming the missing draft was proposed: " + JSON.stringify(answers));
-	assert.match(entry.content, /was 240 words of prose/, entry.content);
-	assert.match(entry.content, /min-words=120/, entry.content);
-	assert.match(entry.content, /draft-needle=prose-shape/, entry.content);
-	assert.ok(answers.some((answer) => answer.continue === true), "the run has to be asked for one further turn: " + JSON.stringify(answers));
-});
-
-test("the undrafted answer is taken out of the context the next turn reads (2.1)", async () => {
-	const pi = gatePi(fakeDeps());
-	const answers = await turnEnd(pi, RUSSIAN_ANSWER);
-	const edits = [];
-	for (const answer of answers) {
-		for (const entry of answer.entries || []) {
-			if (entry && entry.type === "context_edit") edits.push(entry);
-		}
-	}
-	assert.equal(edits.length, 1, "one context_edit removing the undrafted message from the context the next turn reads: " + JSON.stringify(answers));
-	assert.equal(edits[0].targetId, "message-entry-1", JSON.stringify(edits[0]));
-	assert.equal(edits[0].replacement, null, JSON.stringify(edits[0]));
-});
-
-test("the same answer with a draft record behind it is delivered untouched (2.1)", async () => {
-	const pi = gatePi(fakeDeps());
-	for (const handle of pi.handlers.tool_call || []) {
-		await handle({ type: "tool_call", toolName: "bash", args: { command: "node tools/agent-measure/prose-shape.mjs /tmp/draft.txt" } }, {});
-	}
-	const answers = await turnEnd(pi, RUSSIAN_ANSWER);
-	assert.equal(gateEntry(answers), null, "the gate acted on an answer whose draft is on record: " + JSON.stringify(answers));
-});
-
-test("a short answer and an English answer are left alone (2.1)", async () => {
-	const pi = gatePi(fakeDeps());
-	const short = await turnEnd(pi, SHORT_ANSWER);
-	assert.equal(gateEntry(short), null, JSON.stringify(short));
-	const english = await turnEnd(pi, ENGLISH_ANSWER);
-	assert.equal(gateEntry(english), null, JSON.stringify(english));
-});
-
-test("the gate asks once per run and writes down why it stopped asking (2.1)", async () => {
-	const f = fakeDeps();
-	const pi = gatePi(f);
-	const first = await turnEnd(pi, RUSSIAN_ANSWER);
-	assert.ok(gateEntry(first), "the first ask: " + JSON.stringify(first));
-	const second = await turnEnd(pi, RUSSIAN_ANSWER);
-	assert.equal(gateEntry(second), null, "a second ask in one run would loop the run: " + JSON.stringify(second));
-	const lines = f.calls.log.filter((line) => line.startsWith("prose-gate"));
-	assert.ok(lines.length >= 2, "the gate wrote " + lines.length + " journal lines: " + f.calls.log.join(" | "));
-	assert.match(lines[lines.length - 1], /bound=1/, lines[lines.length - 1]);
 });
 
 // The wiring of the loop: the extension subscribes to pi's final actionable boundary and to the start of a
