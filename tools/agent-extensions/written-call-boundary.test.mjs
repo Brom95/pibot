@@ -30,7 +30,10 @@ function hostFixture(mode, declaredNames) {
 	let declared = declaredNames || ["codemode", "tool_search"];
 	const registered = DOORS.map((name) => ({ name, exposure: "deferred", sourceInfo: { path: SRC } })).concat([
 		{ name: "codemode", exposure: "model-only", sourceInfo: { path: "builtin:codemode" } },
-		{ name: "tool_search", exposure: "direct", sourceInfo: { path: "builtin:tool-search" } },
+		// pi records the model-side finding call as model-only, not direct (dist/extensions/tool-search/tool.js:248),
+		// and direct is what the mode hides - so a fixture that writes it direct teaches the code to correct a call the
+		// model really is offered.
+		{ name: "tool_search", exposure: "model-only", sourceInfo: { path: "builtin:tool-search" } },
 		// What the bridge's pi process declares beside the mode's own call: pi's four script tools. pi records them at
 		// direct exposure, and direct-and-declared is exactly what its loadout hides from the model in mode "only"
 		// (dist/extensions/codemode/tool.js, prepareCodemodeLoadout near line 284).
@@ -133,6 +136,17 @@ test("a name the session is declared does not get corrected into a script", asyn
 async function startRun(f) {
 	for (const handler of f.handlers.agent_start || []) await handler({ turnIndex: 0 }, { cwd: f.outside });
 }
+
+test("a written call to a name the model is shown as its own call is left to the bridge's ending", async () => {
+	// Row 1.2 of a-written-call-to-a-hidden-tool-name-is-corrected-in-the-run, read beside row 1.1: the declared list
+	// stops being proof only where the harness hides the name. The finding call is declared and recorded model-only, so
+	// the model can make that call of its own and the boundary has nothing to send it into.
+	const f = hostFixture("only", ["codemode", "tool_search", "read", "write", "edit", "bash"]);
+	activate(f.pi, makeDeps({ log: (line) => f.logs.push(String(line)) }));
+	const proposed = await endTurns(f, [turnEvent(writtenCall("tool_search"), 0)]);
+	assert.equal(proposed.length, 0, "a call the model is shown as its own was corrected into a script: " + JSON.stringify(proposed));
+	assert.equal(f.logs.filter((l) => String(l).includes("written-call-caught")).length, 0, "the boundary logged a repair it did not ask for: " + JSON.stringify(f.logs));
+});
 
 test("a written call to a name the harness hides from the model is corrected with the script form", async () => {
 	// Row 1.1 of a-written-call-to-a-hidden-tool-name-is-corrected-in-the-run. The declared list of a codemode-only

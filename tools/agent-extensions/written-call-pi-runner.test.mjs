@@ -24,7 +24,7 @@ const CWD = mkdtempSync(join(tmpdir(), "written-call-pi-runner-"));
 const MARKUP =
 	"<tool_call>\n<function=tools_write>\n<parameter=path>/tmp/probe.txt</parameter>\n<parameter=content>x</parameter>\n</function>\n</tool_call>";
 
-async function runnerWithLogs(logs, modeAt) {
+async function runnerWithLogs(logs, modeAt, loadout) {
 	const runtime = createExtensionRuntime();
 	// pi's activate path overwrites deps.sessionMode with a read of the host's getSettings (workbench.ts near line
 	// 3230), so the mode has to be answered by the host object itself - which is how the bridge's pi process answers
@@ -35,7 +35,9 @@ async function runnerWithLogs(logs, modeAt) {
 	const ext = await loadExtensionFromFactory(
 		(pi) => {
 			pi.getSettings = () => (moment === "activation" && modeAt === "late" ? undefined : { codemode: { mode: "only" } });
-			pi.getActiveTools = () => ["codemode"];
+			const declaredForHost = (loadout && loadout.declared) || ["codemode"];
+			pi.getActiveTools = () => declaredForHost;
+			if (loadout && Array.isArray(loadout.registered)) pi.getAllTools = () => loadout.registered;
 			activate(pi, makeDeps({ log: (line) => logs.push(String(line)) }));
 		},
 		CWD,
@@ -85,5 +87,31 @@ test("a host that answers the mode only after extensions are loaded still gets t
 	const mine = (boundary.entries || []).find((e) => e && e.customType === "written-call-correction");
 	assert(mine, "the host answered codemode.mode only after activation, and the correction was not there: continue " + boundary.continue + ", entries " + JSON.stringify((boundary.entries || []).map((e) => e && (e.customType || e.type))));
 	assert(logs.some((l) => l.includes("written-call-caught")), "the correction was asked but wrote no line: " + JSON.stringify(logs));
+});
+
+// Row 2.1 of a-written-call-to-a-hidden-tool-name-is-corrected-in-the-run: the same repair through pi's own loader,
+// with the host answering what the bridge's pi process really answers. That process declares pi's four script tools
+// and records them at direct exposure, which is what pi's loadout hides from the model in mode "only"
+// (dist/extensions/codemode/tool.js, prepareCodemodeLoadout near line 284). A fixture that states the exposure
+// wrongly teaches the code a wrong rule, which is how the miss reached the reader on 2026-11-19 at 02:43:55.
+test("a written call to a name the host declares at direct exposure is repaired at the settle boundary", async () => {
+	const logs = [];
+	const { runner } = await runnerWithLogs(logs, "activation", {
+		declared: ["codemode", "read", "write", "edit", "bash"],
+		registered: [
+			{ name: "codemode", exposure: "model-only", sourceInfo: { path: "builtin:codemode" } },
+			...["read", "write", "edit", "bash"].map((name) => ({ name, exposure: "direct", sourceInfo: { path: "builtin:" + name } })),
+		],
+	});
+	await runner.emit({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: MARKUP.replace("tools_write", "write") }] }, turnIndex: 0 });
+	const boundary = await runner.emitBoundary(
+		{ type: "agent_before_settle", outcome: "completed" },
+		async () => ({ canContinue: true, contextMessages: [], llmMessages: [], pendingMessages: [], contextEntries: [] }),
+	);
+	const mine = (boundary.entries || []).find((entry) => entry && entry.customType === "written-call-correction");
+	assert(mine, "pi dispatched the settle boundary for a run that wrote a call to a declared, direct-exposure name and the correction proposed nothing: entries " + JSON.stringify((boundary.entries || []).map((entry) => entry && (entry.customType || entry.type))) + ", continue " + boundary.continue + ", valid " + boundary.valid);
+	assert(String(mine.content).includes("tools.write({"), "the repair for the hidden name named no script form: " + String(mine.content));
+	assert.equal(boundary.continue, true, "pi carried no continuation out of that boundary: " + JSON.stringify(boundary));
+	assert(logs.some((l) => l.includes("written-call-caught") && l.includes("name=write") && l.includes("form=tools.write({ ... })")), "the repair wrote no line naming the hidden name and its form: " + JSON.stringify(logs));
 });
 
