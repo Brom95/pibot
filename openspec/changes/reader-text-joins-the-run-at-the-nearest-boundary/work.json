@@ -44,8 +44,16 @@
       "notes": [
         "A measurement row: it adds no behaviour, it re-runs the count the proposal quotes.",
         "Patterns the reading pairs: the hand-over line 'the reader's text joined the run in flight' and the next 'emit run_block' line with kind=thinking or kind=answer, which is the first block of the turn that read the text.",
-        "The throwaway version of this reading sits at /tmp/pibot_steer_delay.py on this machine as of 2026-11-19; the row moves it under tools/measure and re-runs it."
-      ]
+        "The throwaway version of this reading sits at /tmp/pibot_steer_delay.py on this machine as of 2026-11-19; the row moves it under tools/measure and re-runs it.",
+        "The reading now lives at tools/measure/steer-boundary-wait.py (commit aad9917); run it as: python3 tools/measure/steer-boundary-wait.py --unit pibot.service --since '7 days ago'.",
+        "Before half, read 2026-11-19 over 7 days of pibot.service: 311 759 journal lines read, 37 hand-overs matched, all 37 paired to a boundary, median 22.6 s, p90 91.9 s, max 383.7 s.",
+        "The before half stands until the new code runs. The after half needs the binary built from HEAD running in pibot.service: pi answers a raised process once, at readiness, so an already-raised process keeps the mode it was given.",
+        "Once the wait record from row 1.2 is live, the same script reads it directly: --handover keeps the hand-over line and --boundary becomes the record line 'the reader's text was read at the opening of a turn', which already carries the seconds."
+      ],
+      "block": {
+        "reason": "The after half of the reading needs the binary built from this change running in pibot.service: pi answers the mode ask once per process, at readiness, so a process already raised keeps the mode it was given. install.sh builds the binary and restarts the bridge, and refuses to run from under the bridge it would restart - the restart is the reader's word - so the reading waits on his run of install.sh.",
+        "whose": "the reader"
+      }
     }
   }
 }
