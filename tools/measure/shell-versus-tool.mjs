@@ -2,10 +2,19 @@
 // work the mode-message catalog tags to a ready-made tool. This is the figure the change opened with, kept where the
 // next reading can take it again. It is not a test: it counts what runs asked for.
 //
-// What it reads is the session files the machine already writes. Those records hold the calls a run made, not their
-// results: the reading can say a run carried a grep, and cannot say whether a tagged tool would have answered it
-// usefully. The tools it counts come from TOOL_CATALOG in the extension itself, so a tool that gains its catalog line
-// is counted by this reading without a second list kept here.
+// What it reads is the session files the machine already writes. They carry the calls a run made, and result records
+// too (pi writes them as { type: "message", message: { role: "toolResult" } }, read off a live file on 2026-11-19 -
+// an earlier note here said the results were not in the file, and that was wrong). This reading still counts only the
+// calls: it can say a run carried a grep, and cannot say whether a tagged tool would have answered it usefully. The
+// tools it counts come from TOOL_CATALOG in the extension itself, so a tool that gains its catalog line is counted by
+// this reading without a second list kept here.
+//
+// One file covers one session, and a session outlives its host process: restart the process and the session keeps
+// writing into the same file, so the runs of a process carrying one mode message sit next to the runs of a process
+// carrying another. The file marks that boundary itself - each process that starts for a script-only session leaves
+// { type: "custom_message", customType: "codemode-mode-notice" } - so the text is cut there and each stretch is counted
+// on its own side of it. Row 1.4 of make-a-run-choose-the-ready-tool-by-wording-or-by-declaring is why: without the
+// cut, the install of 2026-11-19 could not be seen in this machine's own longest session.
 //
 // Run: node tools/measure/shell-versus-tool.mjs [--all] [--limit N] [--file PATH] [--since YYYY-MM-DD]
 //   default   the 15 newest session files
@@ -48,44 +57,114 @@ function sessionFiles(dir) {
 
 // One run of the script tool is one code text. A record also carries calls a model made outside a script, which a
 // session in another tool mode can do; those count as calls to a tagged tool too.
-function countFile(path) {
-	const codes = [];
-	const calls = {};
-	for (const line of readFileSync(path, "utf8").split("\n")) {
+//
+// countSlices cuts one file's text at each mode-notice record and counts each stretch on its own, which is what lets
+// a reading name the process it is describing. Exported for tools/measure/shell-versus-tool.test.mjs.
+function openSlice(noticeAt) {
+	return { noticeAt: noticeAt, codes: [], calls: {} };
+}
+
+// The call form of a tool is matched in the script text with string and template literals and comments taken out.
+// A script that writes that form out, or hunts for it, did not make that call: measured 2026-11-19 in the stretch of
+// this machine's longest session that begins at the mode notice 11:38:35.911Z, where the one tagged call turned out
+// to be a quotation inside the test file being written and a here-doc searching for the very substring.
+// Two limits of this scanner are stated rather than hidden. A call written inside a template interpolation
+// (${ ... }) is taken out with the template - no such call appeared in the files read on 2026-11-19. And the shell
+// work (grep, sed, git inside a command string) is matched in the RAW text, not here: a command string is exactly
+// where that work lives.
+function callsOnly(code) {
+	let out = "";
+	let i = 0;
+	while (i < code.length) {
+		const ch = code[i];
+		const next = code[i + 1];
+		if (ch === "/" && next === "/") { while (i < code.length && code[i] !== "\n") i += 1; continue; }
+		if (ch === "/" && next === "*") { i += 2; while (i < code.length && !(code[i] === "*" && code[i + 1] === "/")) i += 1; i += 2; continue; }
+		if (ch === '"' || ch === "'" || ch === "`") {
+			const quote = ch;
+			i += 1;
+			while (i < code.length) {
+				if (code[i] === "\\\\") { i += 2; continue; }
+				if (code[i] === quote) { i += 1; break; }
+				i += 1;
+			}
+			out += " ";
+			continue;
+		}
+		out += ch;
+		i += 1;
+	}
+	return out;
+}
+
+export function countSlices(text) {
+	const done = [];
+	let cur = openSlice(null);
+	for (const line of String(text).split("\n")) {
 		let rec;
 		try { rec = JSON.parse(line); } catch { continue; }
+		if (rec.type === "custom_message" && String(rec.customType || "").indexOf("mode-notice") >= 0) {
+			done.push(cur);
+			cur = openSlice(rec.timestamp || "");
+			continue;
+		}
 		const content = (rec.message || {}).content;
 		if (!Array.isArray(content)) continue;
 		for (const blk of content) {
 			if (blk.type !== "toolCall") continue;
-			if (blk.name === "codemode") {
-				codes.push(String((blk.arguments && blk.arguments.code) || ""));
-			} else {
-				calls[blk.name] = (calls[blk.name] || 0) + 1;
-			}
+			if (blk.name === "codemode") cur.codes.push(String((blk.arguments && blk.arguments.code) || ""));
+			else cur.calls[blk.name] = (cur.calls[blk.name] || 0) + 1;
 		}
 	}
-	const scripts = function (needle) {
-		return codes.filter(function (c) { return c.indexOf(needle) >= 0; }).length;
-	};
-	const row = {
-		runs: codes.length,
-		shell: scripts("tools.bash({"),
-		grep: scripts("grep "),
-		sed: scripts("sed "),
-		git: scripts("git "),
-	};
+	done.push(cur);
+	return done.map(function (s) {
+		const callForms = s.codes.map(callsOnly);
+		// How many scripts carried a call form that the taking-out removed: that is the quotation class the
+		// scanner exists for, and the number travels with the line so a reader can see the guard working.
+		const setAside = s.codes.filter(function (c, idx) {
+			if (callForms[idx].indexOf("tools.") >= 0 && c === callForms[idx]) return false;
+			for (const name of TAGGED) {
+				if (c.indexOf("tools." + name + "({") >= 0 && callForms[idx].indexOf("tools." + name + "({") < 0) return true;
+			}
+			return false;
+		}).length;
+		const scripts = function (needle) { return s.codes.filter(function (c) { return c.indexOf(needle) >= 0; }).length; };
+		const callSites = function (needle) { return callForms.filter(function (c) { return c.indexOf(needle) >= 0; }).length; };
+		const tagged = new Map();
+		let taggedTotal = 0;
+		for (const name of TAGGED) {
+			const n = callSites("tools." + name + "({") + (s.calls[name] || 0);
+			if (n > 0) { tagged.set(name, n); taggedTotal += n; }
+		}
+		return {
+			noticeAt: s.noticeAt, runs: s.codes.length, shell: scripts("tools.bash({"), grep: scripts("grep "),
+			sed: scripts("sed "), git: scripts("git "), tagged: tagged, taggedTotal: taggedTotal,
+			quotationsSetAside: setAside,
+		};
+	});
+}
+
+// The line for one stretch of one session: its counts, and the boundary it begins at when it begins at one.
+export function formatSlice(slice) {
+	const tag = [...slice.tagged.entries()].sort(function (a, b) { return b[1] - a[1]; })
+		.map(function (pair) { return pair[0] + " " + pair[1]; }).join(", ") || "none";
+	return "    stretch runs " + slice.runs + "  shell " + slice.shell + "  grep " + slice.grep + "  sed " + slice.sed +
+		"  git " + slice.git + "  | tagged calls " + slice.taggedTotal + ": " + tag +
+		"  | quotations set aside " + slice.quotationsSetAside +
+		(slice.noticeAt ? "  | after the mode notice at " + slice.noticeAt : "  | before any mode notice in this file");
+}
+
+function countFile(path) {
+	const slices = countSlices(readFileSync(path, "utf8"));
+	const row = { runs: 0, shell: 0, grep: 0, sed: 0, git: 0 };
 	const tagged = {};
 	let taggedTotal = 0;
-	for (const name of TAGGED) {
-		const inside = scripts("tools." + name + "({");
-		const outside = calls[name] || 0;
-		if (inside + outside > 0) {
-			tagged[name] = inside + outside;
-			taggedTotal += inside + outside;
-		}
+	for (const s of slices) {
+		for (const k of Object.keys(row)) row[k] += s[k];
+		taggedTotal += s.taggedTotal;
+		for (const pair of s.tagged.entries()) tagged[pair[0]] = (tagged[pair[0]] || 0) + pair[1];
 	}
-	return { row: row, tagged: tagged, taggedTotal: taggedTotal };
+	return { row: row, tagged: tagged, taggedTotal: taggedTotal, slices: slices };
 }
 
 function fmt(where, got) {
@@ -127,6 +206,9 @@ function main(argv) {
 			byGroup[g] = (byGroup[g] || 0) + got.tagged[n];
 		}
 		console.log(fmt(f.replace(/^.*sessions\//, ""), got));
+		// A file written by more than one process is printed stretch by stretch as well, so a reading can name
+		// which stretch sits on which side of an install. A single-stretch file prints its merged line only.
+		if (got.slices.length > 1) for (const s of got.slices) console.log(formatSlice(s));
 	}
 	console.log("over " + files.length + " file(s):  runs " + tot.runs + "  shell " + tot.shell + "  grep " + tot.grep +
 		"  sed " + tot.sed + "  git " + tot.git + "  | tagged calls " + taggedTotal);
