@@ -48,6 +48,14 @@ const PER_DESCRIPTION_BOUND = 1800;
 const NAMING_NOTE = "What this door never does:";
 const NAMED_DESCRIPTION_BOUND = 2400;
 
+const DEFERRED_TOTAL_BOUND = 32000;
+
+// Row 1.1 of deferred-door-text-is-bounded-and-guidelines-become-refusals: the deferred doors are what a session
+// actually pays, so they get a bound of their own. Measured by this same test on 2026-11-19, before any trim: 11
+// deferred doors carry 37432 characters (descriptions 15538, parameter descriptions 11651, prompt guidelines 8931,
+// prompt snippets 1312). The bound below is set below that figure so the trim is forced, and row 3.1 lowers it to
+// the figure the trim reached.
+
 // Row 2.2: the doors measured at ZERO calls over the last 30 days of this machine's own session transcripts
 // (48 files, 12 projects, 14732 tool calls, counted 2026-11-17). A declared door costs its text on every
 // request to every project; a deferred door costs nothing until a session reaches for it.
@@ -108,6 +116,11 @@ test("the whole surface stays within the budget every session on this machine pa
 	// Printed, not assumed: the next review quotes this line instead of re-deriving the number by hand, and a row's
 	// evidence can name the figure the same test measured (the pattern the wiring test's cost line already keeps).
 	console.log(`TOOL SURFACE as this test measures it: declared ${sent} characters over ${declared.length} doors (about ${Math.round(sent / 4)} tokens), against the bound of ${TOTAL_BOUND}; deferred ${deferred.length} door(s) carry ${total(deferred)} characters more, paid only when a session reaches for one.`);
+	const deferredTotal = total(deferred);
+	assert(
+		deferredTotal <= DEFERRED_TOTAL_BOUND,
+		`the deferred doors carry ${deferredTotal} characters, over the bound of ${DEFERRED_TOTAL_BOUND} by ${deferredTotal - DEFERRED_TOTAL_BOUND}: a session that loads one of them pays that text. Parts across the deferred doors: descriptions ${deferred.reduce((a, m) => a + m.description, 0)}, parameter descriptions ${deferred.reduce((a, m) => a + m.paramTotal, 0)}, prompt guidelines ${deferred.reduce((a, m) => a + m.guidelines, 0)}, snippets ${deferred.reduce((a, m) => a + m.snippet, 0)}. The before figure, 37432, was measured by this test on 2026-11-19. Cut the guidelines that repeat the schema or that a refusal already says; the heaviest: ${report(byLargestDescription().slice(0, 3))}`,
+	);
 	assert(sent <= TOTAL_BOUND, `the declared surface sends ${sent} characters with every request to every project on this machine (about ${Math.round(sent / 4)} tokens; ${deferred.length} door(s) deferred carry ${total(deferred)} more, paid only when a session reaches for one), over the budget of ${TOTAL_BOUND} by ${sent - TOTAL_BOUND}. The largest four:\n${report(byLargestDescription().slice(0, 4))}\nThe baseline recorded in this file is 36721 at commit 40ad6a6, measured by this same test. Cut the prose that repeats the schema, and leave the measured traps: the next review re-measures this number rather than arguing it.`);
 });
 
