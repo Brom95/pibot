@@ -78,7 +78,7 @@ way without the answer; do not ask for a fact that one read or one search would 
 
 ## The measurement
 
-`node tools/measure/prose-shape.mjs <draft.md> <final.md>` prints, for each text: the sentence count, the
+`node /media/brom/storage/Projects/personal/pibot/tools/agent-measure/prose-shape.mjs <draft.md> <final.md>` prints, for each text: the sentence count, the
 longest sentence in words, the share of sentences above 25 words, and a line per tell family with its count and
 the matched lines. Quote the family counts and the sentence shape when you claim a pass improved the text.
 Character count is printed at the end, as context: it is not a score and a longer final text with fewer tells
