@@ -1,20 +1,27 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "The reader chose the chat half of file transfer on 2026-11-19. Row 1.1 closed with its red and green runs; 14 rows open, work resumes at row 1.2 (the document send onto the telegram.Transport seam).",
+    "state": "paused",
+    "reason": "All 15 rows are closed and the new binary is built and installed at /home/brom/.local/bin/pibot. The bridge runs the old code until the reader restarts it (systemctl --user restart pibot.service, or /restart in the chat); the archive waits on his word after that test.",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T13:48:51Z",
+    "set_at": "2026-11-19T18:09:07Z",
     "set_by": "agent",
-    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
     "history": [
       {
         "state": "active",
         "reason": "The reader chose the chat half of file transfer on 2026-11-19; the change is written and validated, 15 rows open, work starts at row 1.1.",
         "at": "2026-11-19",
         "set_at": "2026-11-19T13:40:50Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "The reader chose the chat half of file transfer on 2026-11-19. Row 1.1 closed with its red and green runs; 14 rows open, work resumes at row 1.2 (the document send onto the telegram.Transport seam).",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T13:48:51Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"

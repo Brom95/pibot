@@ -1,0 +1,13 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader asked on 2026-11-19 that these fixes be universal and not lean on the model: a draft gate for non-English prose, tool choice enforced by the harness, and context recovery made mechanical. Work starts at row 1.1, the measurement before enforcement.",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T18:09:16Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "history": []
+  },
+  "tasks": {}
+}

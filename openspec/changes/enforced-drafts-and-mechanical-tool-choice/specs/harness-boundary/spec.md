@@ -2,12 +2,12 @@
 
 ### Requirement: The tools a coding session needs are declared without the model deciding
 
-At session start the code-pattern search tools offered by the repository's lens extension are in the tool set declared to the model. Where nothing is offered, the tool set is left as it is and the journal says so.
+At session start the code-pattern search tools offered by the repository's lens extension MUST be in the tool set declared to the model, without any call by the model. Where the lens offers nothing, the declared set MUST be left as it is and the journal MUST say that nothing was offered.
 
 #### Scenario: A session starts where the tools are offered
 
 - **WHEN** a session of this repository starts and the lens extension declares its situational tools
-- **THEN** the code-pattern search tool stands declared before the model asks for anything, and the model's own activation call is not needed
+- **THEN** the code-pattern search tool stands declared before the model asks for anything
 
 #### Scenario: A session starts where nothing is offered
 
@@ -16,7 +16,7 @@ At session start the code-pattern search tools offered by the repository's lens 
 
 ### Requirement: A text search aimed at source files is refused with its replacement named
 
-A shell call that text-searches source files is blocked before it runs, with a reason naming the code-pattern tool and the pattern that matched. The same shape of call over logs, configuration or work records runs unchanged.
+A shell call that text-searches source files MUST be blocked before it runs, with a reason naming the code-pattern tool and the pattern that matched. The same shape of call over logs, configuration or work records MUST run unchanged.
 
 #### Scenario: A source search is refused
 
@@ -30,9 +30,9 @@ A shell call that text-searches source files is blocked before it runs, with a r
 
 ### Requirement: A compaction leaves the way back in the session's own record
 
-When a session compacts, one entry is appended naming the recall door and the arguments that make it travel: the session identity, the work tree, and the instruments this repository ships for measuring its own sessions.
+When a session compacts, the harness MUST append exactly one entry naming the recall door and the arguments that make it travel: the session identity, the work tree, and the instruments this repository ships for measuring its own sessions.
 
 #### Scenario: A compaction leaves one pointer
 
 - **WHEN** a compaction of the session finishes
-- **THEN** exactly one such entry stands appended, and a later compaction appends its own entry rather than repeating the first
+- **THEN** one such entry stands appended, and a later compaction appends its own rather than repeating the first
