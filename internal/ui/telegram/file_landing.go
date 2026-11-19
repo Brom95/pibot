@@ -128,17 +128,27 @@ func (b *Bot) landDocumentFromKey(ctx context.Context, cb *telegram.TelegramCall
 	}
 
 	// The name the file lands under is the name its sender wrote, and only its last element: a sender can write a
-	// path into a file_name, and this name is joined onto the project directory. Whether such a name is one usable
-	// file name at all is row 4.3's question; until it is answered, a name with nothing usable in it is refused
-	// by its own spelling rather than written. The three spellings refused here are the ones that describe no
-	// file: empty, this directory, and the directory above - a name of the last kind joined onto a project is a
-	// write two levels up, and answered as a taken name it is not.
+	// path into a file_name, and this name is joined onto the project directory. Row 4.3 of
+	// files-travel-between-the-chat-and-the-project settled the rest of that question: the four spellings that
+	// describe no file - empty, this directory, the directory above, a bare separator - are refused by their own
+	// spelling, because the parent joined onto a project is a directory the reader never chose and os.Stat on it
+	// answers as a taken name it is not.
 	name := filepath.Base(doc.written)
 	if name == "" || name == "." || name == ".." || name == "/" {
 		log.Printf("pibot: document key %q carries the name %q, which resolves to nothing usable: nothing written into %q", key, doc.written, root)
 		return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, fmt.Sprintf(Sentence(FileLandingNoUsableName), doc.written), "", nil)
 	}
 	target := filepath.Join(root, name)
+
+	// Belt beside the spelling: the landing directory is the project of the pressing chat, and no name taken from
+	// a callback is allowed to land outside it. filepath.Base leaves no separator to travel with, so this check
+	// answers the same question twice rather than catching what the spelling missed - and it is stated here
+	// because the path the write goes to should be visibly constrained where it is built, not only two lines
+	// above it.
+	if !staysInside(root, target) {
+		log.Printf("pibot: document key %q names %q, which would land outside the project %q that chat %d works in: nothing written", key, target, root, chatID)
+		return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, Sentence(FileSendOutsideProject), "", nil)
+	}
 
 	// A name the project already holds is not replaced. The reader sent a document; the file standing in the
 	// project is a fact of the project, and the answer names the name that stands in the way.
