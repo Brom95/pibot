@@ -346,6 +346,23 @@ function existsSafe(_deps: Deps, p: string): boolean {
 	}
 }
 
+// The capabilities a change holds deltas for: the directories under its specs/ that carry a spec.md,
+// named the way a proposal names them (a path with slashes for a nested capability). Row 1.2 of
+// archive-refuses-while-a-named-capability-has-no-delta.
+function specDeltaCapabilities(deps: Deps, changeDir: string): string[] {
+	const base = join(changeDir, "specs");
+	const found: string[] = [];
+	const walk = (dir: string, prefix: string) => {
+		for (const entry of deps.listDir(dir)) {
+			const where = join(dir, entry);
+			if (deps.existsDir(where)) walk(where, prefix ? prefix + "/" + entry : entry);
+			else if (entry === "spec.md" && prefix) found.push(prefix);
+		}
+	};
+	if (deps.existsDir(base)) walk(base, "");
+	return found;
+}
+
 function changesDir(_deps: Deps, root: string): string {
 	return join(root, "openspec", "changes");
 }
@@ -1609,11 +1626,33 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				}
 				const archiveAsked: Record<string, string> = { change: name };
 				if (params.store) archiveAsked.store = String(params.store);
+				// Row 1.2 of archive-refuses-while-a-named-capability-has-no-delta: the promise in proposal.md is
+				// checked against the deltas this change holds, before any command is built. Measured 2026-11-19:
+				// without this, a change naming a capability and holding no delta was archived in silence (the CLI
+				// answered specsUpdated false and the wrapper said nothing), and the requirement never reached the
+				// live spec.
+				const promisedDir = join(changesDir(deps, where.root), name);
+				let promisedProposal = "";
+				try { promisedProposal = deps.readFile(join(promisedDir, "proposal.md")); } catch { promisedProposal = ""; }
+				const promised = core.checkCapabilityDeltas(promisedProposal, specDeltaCapabilities(deps, promisedDir));
+				if (promised.missing.length) {
+					return textResult(
+						"openspec_change: the proposal names capabilities whose delta this change does not hold - " +
+						promised.missing.map((c: string) => c + " (expected " + join(promisedDir, "specs", c, "spec.md") + ")").join("; ") +
+						". Nothing ran and nothing moved: an archive that syncs no delta drops the promise the proposal made. Write the delta with openspec_write action=artifact kind=specs, or take the capability out of the proposal.",
+						{ refused: true, moved: false, ran: false, missing: promised.missing, named: promised.named },
+					);
+				}
 				const built = core.buildArgv("archive", archiveAsked);
 				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, moved: false });
 				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal, where.root));
 				if (!answer.ok) return textResult("openspec_change: " + answer.message, { refused: true, moved: false, exit: (answer as any).exit ?? null, argv: built.argv });
-				return textResult(clip(answer.stdout, deps.maxAnswerChars), { moved: true, change: name, argv: built.argv });
+				// A delta no capability line promised (row 1.3): the archive still runs - a change that documents
+				// more than it promised is not punished - but the answer says which spec change arrived unpromised.
+				const unpromisedNote = promised.unpromised.length
+					? "\n\nspec deltas this change holds that no capability line in its proposal names: " + promised.unpromised.join(", ") + " - the sync applies them; the proposal did not promise them."
+					: "";
+				return textResult(clip(answer.stdout, deps.maxAnswerChars) + unpromisedNote, { moved: true, change: name, argv: built.argv, unpromised: promised.unpromised });
 			}
 			return textResult("openspec_change: action is new or archive, not " + JSON.stringify(action), { refused: true, ran: false });
 		},

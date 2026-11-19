@@ -2084,7 +2084,56 @@ function handTickedRows(event, diskText) {
 	return { change: change, path: path, ticks: ticks };
 }
 
+// The promise a change makes against the delta it actually holds (row 1.2 of
+// archive-refuses-while-a-named-capability-has-no-delta). A proposal names its capabilities under
+// New, Modified or Removed Capabilities; a delta is a file at specs/<capability path>/spec.md inside
+// the change directory. Measured 2026-11-19: a change whose proposal named agent-tool-review and which
+// held no such file was archived through openspec_change in silence - the CLI answered specsUpdated
+// false and the wrapper reported nothing - so the promised requirement never reached openspec/specs.
+//
+// The parse is deliberately plain: a capability line is a bullet under one of those three headings, and
+// the name is the first backticked word on it or, failing that, the first run of letters, digits,
+// underscore, slash and dash. A capability named nowhere is not checked, so a change that promises no
+// spec change is left alone. The reading goes both ways: a delta that no bullet names is reported as
+// unpromised, because a spec change nobody promised is worth saying out loud without being refused.
+const CAPABILITY_HEADINGS = [/^#{2,4}\s+(new|modified|removed) capabilities\s*$/i];
+
+// A capability name is kebab-case, by this project's own rule for spec path segments, and a nested one carries
+// slashes. Found in the audit of 2026-11-19: a proposal that says "Pure refactor: no new capability" and "None."
+// under those headings was read as promising two capabilities, because the old parse took the first word of the
+// sentence. Requiring the shape the naming rule already states is what tells a promise from a sentence.
+
+function capabilityPromises(proposalText) {
+	const named = [];
+	let inside = false;
+	for (const raw of String(proposalText || "").split("\n")) {
+		const line = raw.trim();
+		if (CAPABILITY_HEADINGS.some((re) => re.test(line))) { inside = true; continue; }
+		if (/^#{1,4}\s/.test(line)) { inside = false; continue; }
+		if (!inside || !/^[-*]\s+/.test(line)) continue;
+		const body = line.replace(/^[-*]\s+/, "");
+		const ticked = body.match(/`([^`]+)`/);
+		const lead = ticked ? ticked[1] : (body.match(/^[A-Za-z0-9_\/-]+/) || [""])[0];
+		const name = String(lead).trim();
+		if (!/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(name)) continue;
+		if (!named.includes(name)) named.push(name);
+	}
+	return named;
+}
+
+function checkCapabilityDeltas(proposalText, deltaCapabilities) {
+	const named = capabilityPromises(proposalText);
+	const have = (deltaCapabilities || []).filter(Boolean);
+	return {
+		named: named,
+		missing: named.filter((c) => !have.includes(c)),
+		unpromised: have.filter((c) => !named.includes(c)),
+	};
+}
+
 module.exports = {
+	capabilityPromises: capabilityPromises,
+	checkCapabilityDeltas: checkCapabilityDeltas,
 	composeRowWrites,
 	doorNote,
 	doorCall,

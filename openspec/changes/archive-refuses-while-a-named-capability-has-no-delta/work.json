@@ -1,0 +1,70 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T12:29:33Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/openspec-archive-delta.test.mjs",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Seen live 2026-11-19: openspec_change action=archive for make-a-run-choose-the-ready-tool-by-wording-or-by-declaring answered \"archivedAs: 2026-11-19-make-a-run-choose-the-ready-tool-by-wording-or-by-declaring, specsUpdated: false\", and the archive directory holds proposal.md, tasks.md and work.json - no specs/ - while that change's proposal.md names agent-tool-review under Modified Capabilities.",
+        "A sibling archive from the same day shows what a synced archive looks like: 2026-11-19-tool-catalog-in-the-mode-message-names-what-a-tool-replaces keeps design.md, proposal.md, specs, tasks.md, work.json in its archive directory. So the audit in row 1.4 can tell a synced archive from a silent one without re-running anything.",
+        "The place the check is missing: openspec-core.js line 97 to 106, where the archive action is declared (\"argv: (p) => [\\\"archive\\\", p.change, \\\"--json\\\", \\\"--yes\\\"]\"). The comment above it records why --yes is passed: without it the CLI exits 1 with archive_confirmation_required, so the flag carries the reader's named word, which openspec_change already asked for as confirm. Nothing in that path reads proposal.md or the change's specs/ directory."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-archive-delta.test.mjs"
+      ],
+      "notes": [
+        "Deterministic, in the sense the reader asked for on 2026-11-19 (\"играть не недетерминированным поведением модели, а детерминированными правилами работы нашего расширения\"): the check reads proposal.md's own sections (### New Capabilities, ### Modified Capabilities) and the change directory; a capability named nowhere is not checked, so an ordinary change without a spec promise is untouched.",
+        "The refusal text is written where the model reads it: next to the confirm argument of openspec_change in workbench.ts near line 433, which already says the change name must be repeated exactly and that without it nothing runs.",
+        "The expected delta path is the CLI's own: specs/<capability path>/spec.md inside the change directory, the same directory that the archived sibling keeps (openspec/changes/archive/2026-11-19-tool-catalog-in-the-mode-message-names-what-a-tool-replaces/specs)."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-archive-delta.test.mjs"
+      ],
+      "notes": [
+        "The asymmetry is deliberate: a missing delta breaks a promise, an unnamed delta changes the spec without one. The first is stopped, the second is said out loud, because refusing it would punish a change that documents more than it promised."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/measure/archive-delta-audit.mjs"
+      ],
+      "notes": [
+        "The reading is the one row 1.2 installs, applied backwards over openspec/changes/archive: after a sync the delta stays in the archive directory, so a change whose proposal names a capability and whose archive holds no specs/ is one that was archived in silence.",
+        "Seen 2026-11-19 on three archives from that day: 2026-11-19-deferred-door-text-is-bounded-and-guidelines-become-refusals and 2026-11-19-tool-catalog-in-the-mode-message-names-what-a-tool-replaces each keep a specs directory in the archive; 2026-11-19-make-a-run-choose-the-ready-tool-by-wording-or-by-declaring keeps proposal.md, tasks.md and work.json only, and its archive answer said specsUpdated false.",
+        "The count matters to the fix, not to the archive: if it is one, the repair closes an incident; if it is more, the guard was missing all along and the older specs are missing requirements too."
+      ]
+    },
+    "1.5": {
+      "files": [
+        "openspec/changes/archive-refuses-while-a-named-capability-has-no-delta/specs/agent-tool-review/spec.md",
+        "openspec/specs/agent-tool-review/spec.md"
+      ],
+      "notes": [
+        "Before (measured 2026-11-19 by reading the live spec file): the family ends with six requirements, the last two named \"The mode message names what a ready-made tool replaces in the shell\" and \"A reading counts the shell work a tagged tool would have answered\".",
+        "The requirement carried over from the archived change, in the shape its proposal promised: the way a run is pointed at the ready-made tools of a script-only session - the wording the session is handed, or declaring the tools to the model - is chosen by a reading that states what each costs every request and what each changed in the runs, and the installed form is the one the reading shows effective at the lower cost.",
+        "The new one: an archive through openspec_change is refused while any capability the change's proposal names under New or Modified Capabilities has no delta file in the change directory, and the refusal names each capability, the path expected, and openspec_write as the route that writes it."
+      ]
+    }
+  }
+}
