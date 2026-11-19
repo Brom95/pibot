@@ -1,0 +1,172 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader chose the chat half of file transfer on 2026-11-19. Row 1.1 closed with its red and green runs; 14 rows open, work resumes at row 1.2 (the document send onto the telegram.Transport seam).",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T13:48:51Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "history": [
+      {
+        "state": "active",
+        "reason": "The reader chose the chat half of file transfer on 2026-11-19; the change is written and validated, 15 rows open, work starts at row 1.1.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T13:40:50Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/telegram/limits.go",
+        "internal/telegram/limits_test.go"
+      ],
+      "notes": [
+        "The three numbers were read from core.telegram.org/bots/api on 2026-11-19: sendDocument 50 MiB, the File object page states the maximum file size to download is 20 MiB, send-by-URL 20 MiB for non-photo content.",
+        "Decision 15 of layered-module-architecture is what puts a Telegram-imposed budget in this package and nowhere else; quote the API sentence above each constant the way the rich-message budgets do.",
+        "The megabyte/mebibyte reading is stated, not measured: a grep of tdlib/telegram-bot-api Client.cpp found no size constant, so the 1024 reading is taken (the larger, and the one Client.DownloadFile's read cap already used). If Telegram counts decimal megabytes, a file between 50,000,000 and 52,428,800 bytes is refused by the API instead of by the bridge, and requirement Log Telegram API errors logs that status.",
+        "Row 5.3 replaces the transport's own written-out cap `50*1024*1024` at client.go:458 with these constants; that copy lives in the transport package, so the guard's needles (which scan the interface package) do not see it."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/bot_test.go",
+        "internal/ui/telegram/press_queue_test.go",
+        "internal/ui/telegram/testports_test.go"
+      ],
+      "notes": [
+        "SendDocumentFromPath (client.go:496-506) is written and has no caller anywhere in the repository; the interface lives at client.go:61 beside DownloadFile.",
+        "Three fakes implement the seam today - fakeTransport, pressQueueTransport and the ports in testports_test.go. Grep for DownloadFile(ctx context.Context to find them."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_keys.go",
+        "internal/ui/telegram/file_listing_test.go",
+        "internal/ui/telegram/dir_keys_test.go"
+      ],
+      "notes": [
+        "DirKeys is the shape to copy: the map sits at bot.go:74-80 and refuseUnofferedDirKey (bot.go:2349) is the refusal wording this copies.",
+        "The command name belongs to the bridge (requirement The bridge owns the command names it answers to) and joins the contextual command set near bot.go:429, so the menu and the typed command agree."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing_test.go"
+      ],
+      "notes": [
+        "Requirement 52 Render project list with pagination is the pattern this copies, keys and all."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing_test.go"
+      ],
+      "notes": [
+        "The same absence already shows at bot.go:442, where a chat with no project root offers nothing of the agent's."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_send_test.go"
+      ],
+      "notes": [
+        "Take the press through the callback path that resolves keys (bot.go:2347 onward), never by writing settings behind the bridge's back.",
+        "SendDocumentFromPath already builds the multipart body with filename and caption (client.go:496-506); this row only calls it."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_send_test.go"
+      ],
+      "notes": [
+        "Compare st_size against the budget constant from row 1.1, so the check reads as a budget and not as a number of its own."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_send_test.go",
+        "internal/ui/telegram/file_keys.go"
+      ],
+      "notes": [
+        "Resolve with filepath.EvalSymlinks on both sides - the project root itself may be a link.",
+        "The dirKey map today is bridge-wide (bot.go:74-80, guarded by dirKeyMu); keying a file entry to the chat that was shown the listing is what makes the replay case fail."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/attachment_naming_test.go"
+      ],
+      "notes": [
+        "Take only the last element of the sender's name, and keep the fileID in the temporary directory name so two messages carrying the same name do not overwrite each other.",
+        "The name is not trusted as written: a sender can write ../x. Row 4.3 is where the name becomes one file name."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_landing_test.go"
+      ],
+      "notes": [
+        "The control carries the download's fileID, not a path: it must fit Telegram's 64 bytes of callback_data, and the fileID is already on the update (internal/telegram/types.go:292-306).",
+        "Never overwrite: the project directory is the reader's work, and replacing a tracked file without a word is the worst outcome this change can produce."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_landing_test.go"
+      ],
+      "notes": [
+        "filepath.Base alone is not enough: Base of .. is .., and Base of a/ is a. Decide the refusal wording with the interface, not in the transport."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/attachment_failure_test.go"
+      ],
+      "notes": [
+        "Extract's contract is two slices today; a reason has to travel with each failed entry, and that shape is a design choice made before the code (design decision 6 names the cap half)."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/attachment_failure_test.go"
+      ],
+      "notes": [
+        "Make the empty path an error in the transport itself, so every caller sees the same fact rather than each deciding what an empty path means."
+      ]
+    },
+    "5.3": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/attachment_failure_test.go"
+      ],
+      "notes": [
+        "The cap is 50 MiB today while Telegram's own download budget is 20 MiB: the cap becomes that budget plus a stated margin, and the status check moves ahead of the body read so a refused read is not mistaken for a short file."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "openspec/changes/files-travel-between-the-chat-and-the-project/tasks.md"
+      ],
+      "notes": [
+        "The archive is not this row's: it goes only on the reader's named word."
+      ]
+    }
+  }
+}

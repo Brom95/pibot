@@ -69,6 +69,32 @@ const (
 	// levels of nested formatting and blocks", and a list deeper than that is carried inside the deepest block
 	// Telegram takes with its marker written out in front of its text.
 	RichMessageNestingMaxLevels = 16
+
+	// The three file budgets, each quoted from core.telegram.org/bots/api read 2026-11-19. They are declared here
+	// for the same reason as the budgets above - Decision 15 of layered-module-architecture refuses a copy of a
+	// number Telegram imposes anywhere else - and the bridge needs them before it offers a file: a send it knows
+	// cannot land is refused with the file's size and the budget in front of the reader, not attempted and read
+	// back later as an API status.
+	//
+	// Telegram writes MB without saying whether it counts 1000 or 1024. These take the 1024 reading, the larger of
+	// the two and the one the transport's own read cap already used (Client.DownloadFile). The reading is stated,
+	// not measured: no run here put a file at the boundary through the API. If Telegram counts decimal megabytes,
+	// a send of a file between 50,000,000 and 52,428,800 bytes reaches the API and is refused there, where the
+	// requirement Log Telegram API errors logs the status it answers with.
+
+	// DocumentSendMaxBytes is the largest document a bot may upload. The API states "Bots can currently send
+	// files of any type of up to 50 MB in size" at #senddocument, and holds a photo to 10 MB.
+	DocumentSendMaxBytes = 50 * 1024 * 1024
+
+	// FileDownloadMaxBytes is the largest file getFile serves to a bot: "The maximum file size to download is
+	// 20 MB", stated on the File object at #file. A document the reader sends above it is unreachable through
+	// api.telegram.org whatever the chat interface offers, so the bridge names it as lost instead of trying.
+	FileDownloadMaxBytes = 20 * 1024 * 1024
+
+	// SendViaURLMaxBytes is the largest file a bot may hand over as an HTTP URL for Telegram to fetch. The
+	// Sending files section states "5 MB max size for photos and 20 MB max for other types of content". The
+	// bridge sends no file by URL today; the number is declared so a change that starts to has one place to read.
+	SendViaURLMaxBytes = 20 * 1024 * 1024
 )
 
 // Characters counts a string the way the Bot API counts its lengths: Unicode code
