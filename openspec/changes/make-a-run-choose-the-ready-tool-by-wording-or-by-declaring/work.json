@@ -1,14 +1,12 @@
 {
   "goal": {
     "state": "active",
-    "reason": "returned to active by the reader's word: the record held paused (Row 1.3 asks which lever the machine installs, and the sample in hand does not answer it: 2 runs per variant, thinking off, cold workspace, 150 second cap - one run per variant reached a ready tool (project_report), none reached the shell, no run named the expected files. Two ways on, and the choice is the reader's: raise the probe to 5 runs per variant on a warmed workspace, or take the wording lever (the mode message grows by 559 characters to name nine navigation tools) and judge it on real sessions with tools/measure/shell-versus-tool.mjs. Asked him on 2026-11-19; prices are in the closed rows 1.1 and 1.2.) set by agent",
+    "reason": "The reader's word of 2026-11-19T11:36Z: \"перезапускай\". The restart is armed; row 1.4 is the reading of the sessions that begin after the new copy loaded, and its steps are in the row note.",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T11:22:12Z",
+    "set_at": "2026-11-19T11:37:40Z",
     "set_by": "agent",
-    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
     "history": [
       {
         "state": "active",
@@ -24,6 +22,33 @@
         "reason": "Row 1.3 asks which lever the machine installs, and the sample in hand does not answer it: 2 runs per variant, thinking off, cold workspace, 150 second cap - one run per variant reached a ready tool (project_report), none reached the shell, no run named the expected files. Two ways on, and the choice is the reader's: raise the probe to 5 runs per variant on a warmed workspace, or take the wording lever (the mode message grows by 559 characters to name nine navigation tools) and judge it on real sessions with tools/measure/shell-versus-tool.mjs. Asked him on 2026-11-19; prices are in the closed rows 1.1 and 1.2.",
         "at": "2026-11-19",
         "set_at": "2026-11-19T11:19:30Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 1.3 asks which lever the machine installs, and the sample in hand does not answer it: 2 runs per variant, thinking off, cold workspace, 150 second cap - one run per variant reached a ready tool (project_report), none reached the shell, no run named the expected files. Two ways on, and the choice is the reader's: raise the probe to 5 runs per variant on a warmed workspace, or take the wording lever (the mode message grows by 559 characters to name nine navigation tools) and judge it on real sessions with tools/measure/shell-versus-tool.mjs. Asked him on 2026-11-19; prices are in the closed rows 1.1 and 1.2.) set by agent",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T11:22:12Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 1.4 measures the behaviour of sessions started after the install, and the bridge's running process still carries the text it loaded when it started - the installer says it plainly: \"activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.\" A restart of the bridge is the reader's word (install.sh and this session both refuse to restart the service that asked). Asked him on 2026-11-19: restart the bridge now, or leave it to restart on its own and take the reading later.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T11:33:31Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 1.4 measures the behaviour of sessions started after the install, and the bridge's running process still carries the text it loaded when it started - the installer says it plainly: \"activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.\" A restart of the bridge is the reader's word (install.sh and this session both refuse to restart the service that asked). Asked him on 2026-11-19: restart the bridge now, or leave it to restart on its own and take the reading later.) set by agent",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T11:36:02Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
@@ -73,7 +98,11 @@
         "tools/measure/shell-versus-tool.mjs"
       ],
       "notes": [
-        "A session only carries the new text if its process started after the extension was reinstalled; the run that installs cannot measure itself, which is what row 1.2's scratch runs are for."
+        "A session only carries the new text if its process started after the extension was reinstalled; the run that installs cannot measure itself, which is what row 1.2's scratch runs are for.",
+        "The copy carrying the new text was installed at 2026-11-19 14:30:43 +0300 (11:30:43Z): /home/brom/.pi/agent/extensions/workbench/index.ts, md5 ff0b52d25390b07f6cbb7f54cc21b89b, equal to tools/agent-extensions/workbench.ts in the checkout. The reader gave the word to restart at 11:36Z and the restart was armed from the session; a pi process that started before that moment still carries the text it loaded.",
+        "Three readings make the row mechanical for the next session, in this order. First, quote the 546-character finding line out of this session's own context: the line beginning \"To find a tool a script can call: searchTools(\\\"<question>\\\", { limit: 3 })\". A session started before the install has no such line in its context, so quoting it is the proof the new copy loaded; the session file itself only stores the marker { type: \"custom_message\", customType: \"codemode-mode-notice\" } with null content, so the file cannot show the text.",
+        "Second, name the process: its start time against the installed copy's mtime, and md5sum of tools/agent-extensions/workbench.ts and /home/brom/.pi/agent/extensions/workbench/index.ts side by side. restart_own_host's own description asks for exactly this reading, because pi's settle boundary decides the moment and which copy the next process loaded is not something the arming session can know.",
+        "Third, the behaviour figures: `node tools/measure/shell-versus-tool.mjs --since 2026-11-19` names the session files it read, their script runs, their shell and grep counts and the tagged calls by catalog group. The flag takes a date, not a time, so name the install hour in the note and say which files start after it; a session of this machine that began before 11:30Z belongs to the old text and is not evidence either way."
       ]
     }
   }
