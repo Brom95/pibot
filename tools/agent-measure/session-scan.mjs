@@ -257,9 +257,8 @@ export function walk(lines) {
 					current.calls.push({ id: block.id, name: block.name, arguments: block.arguments, ts: entry.timestamp });
 					current.turns.push({ kind: "call", id: block.id });
 				} else if (block && block.type === "text" && block.text) {
-					// The prose the reader is answered with, kept in the order it was written: the prose gate of
-					// row 1.1 asks whether a draft record stands between the previous counted answer and this one,
-					// which is a question about order, not about totals.
+					// The prose the reader is answered with, kept in the order it was written: the language count of row 5.2
+					// reads each answer on its own, and the order is what lets a later run name which answer it means.
 					current.turns.push({ kind: "text", text: block.text });
 				}
 			}
@@ -546,17 +545,19 @@ export function planningPair(calls, results) {
 	return { doors: doors, shellReads: shellReads, planningFiles: planningFiles, cliVerbs: cliVerbs, otherDocs: otherDocs };
 }
 
-/** The prose gate and the shell's source searches: the two counts row 1.1 of enforced-drafts-and-mechanical-
- * tool-choice asks for. They measure what a rule carried only as text costs a session, before anything is
- * enforced, and every part of the counting rule - the length threshold, the source-file patterns, the language
- * test, the needle that marks a draft record - arrives as a named argument, so the same numbers come back from
- * another session tree. Nothing here is keyed to this repository's own file names.
+/** The prose language rule and the shell's source searches: the two counts row 1.1 of
+ * enforced-drafts-and-mechanical-tool-choice built, retargeted by row 5.2 of the same change. Row 1.1 paired a long
+ * non-English answer with a record that a draft had been measured for it, because a gate was going to refuse the answer
+ * without one; the gate was taken back out on the reader's word of 2026-11-19 and the language of the answer is now one
+ * line in the user-level context file, so the count answers the rule that stands: how many long answers are not in
+ * English, and how many long answers there were to choose from. Every part of the counting rule - the length threshold,
+ * the source-file patterns, the language test - arrives as a named argument, so the same numbers come back from another
+ * session tree, and the rule is printed beside them. Nothing here is keyed to this repository's own file names.
  */
 export const PROSE_RULE_DEFAULTS = {
 	minWords: 120,
 	sourceGlobs: ["*.go", "*.ts", "*.tsx", "*.mjs", "*.js", "*.py"],
 	nonLatinShare: 0.5,
-	draftNeedle: "prose-shape",
 };
 
 export function proseRule(args) {
@@ -564,13 +565,12 @@ export function proseRule(args) {
 		minWords: PROSE_RULE_DEFAULTS.minWords,
 		sourceGlobs: [],
 		nonLatinShare: PROSE_RULE_DEFAULTS.nonLatinShare,
-		draftNeedle: PROSE_RULE_DEFAULTS.draftNeedle,
 	};
 	const list = Array.isArray(args) ? args : [];
 	for (let i = 0; i < list.length; i += 1) {
 		const flag = String(list[i]);
-		if (flag !== "--min-words" && flag !== "--source-glob" && flag !== "--non-latin-share" && flag !== "--draft-needle") {
-			throw new Error("session-scan: " + flag + " is not a part of the prose gate rule (--min-words, --source-glob, --non-latin-share, --draft-needle)");
+		if (flag !== "--min-words" && flag !== "--source-glob" && flag !== "--non-latin-share") {
+			throw new Error("session-scan: " + flag + " is not a part of the prose rule (--min-words, --source-glob, --non-latin-share)");
 		}
 		const value = list[i + 1];
 		if (value === undefined || String(value).startsWith("--")) {
@@ -580,7 +580,6 @@ export function proseRule(args) {
 		if (flag === "--source-glob") rule.sourceGlobs.push(String(value));
 		if (flag === "--min-words") rule.minWords = Number(value);
 		if (flag === "--non-latin-share") rule.nonLatinShare = Number(value);
-		if (flag === "--draft-needle") rule.draftNeedle = String(value);
 	}
 	if (!rule.sourceGlobs.length) rule.sourceGlobs = PROSE_RULE_DEFAULTS.sourceGlobs.slice();
 	// "*.go" names the kind, so the test below is the suffix with its dot: a token that ends in it is a file of
@@ -601,19 +600,19 @@ function proseShapeOf(text, rule) {
 	return { words: words, nonLatinShare: nonLatinShare, long: words >= rule.minWords, nonEnglish: nonLatinShare >= rule.nonLatinShare };
 }
 
-/** A call naming the needle is the draft record the gate looks for, and it counts only from the previously
- * counted answer onwards: a draft written for one answer does not carry the next one, which is what keeps the
- * number per answer instead of per session. */
-export function proseGate(walked, rule) {
-	let longNonEnglish = 0;
-	let withoutDraftRecord = 0;
+/** The two counts of the language rule and of the shell: how many answers were long, how few of them were in
+ * English, and how many text searches were aimed at files of a source kind. A run of the prose instrument is no longer
+ * paired with an answer - nothing writes the marker the pairing used to read, so a count built on it would measure
+ * hand-written notes rather than any instrument's behaviour.
+ */
+export function proseLanguageCount(walked, rule) {
+	let longAnswers = 0;
+	let longNotInEnglish = 0;
 	let sourceFileSearches = 0;
 	(walked.windows || []).forEach((window) => {
 		const turns = window.turns || [];
 		const callsById = new Map((window.calls || []).map((one) => [one.id, one]));
-		let lastDraftTurn = -1;
-		let lastCountedTurn = -1;
-		turns.forEach((turn, index) => {
+		turns.forEach((turn) => {
 			if (turn.kind === "call") {
 				const call = callsById.get(turn.id);
 				if (!call) return;
@@ -622,18 +621,16 @@ export function proseGate(walked, rule) {
 				// A codemode run carries its shell inside a script, so the literals are read, not the script: the
 				// script itself is prose to the shell, and counting it would count a mention as a run.
 				const haystack = call.name === "codemode" ? stringLiteralsOf(String(argument)).join("\n") : String(argument);
-				if (haystack.includes(rule.draftNeedle)) lastDraftTurn = index;
 				if (shellSourceSearch(haystack, rule)) sourceFileSearches += 1;
 				return;
 			}
 			const shape = proseShapeOf(turn.text, rule);
-			if (!(shape.long && shape.nonEnglish)) return;
-			longNonEnglish += 1;
-			if (lastDraftTurn <= lastCountedTurn) withoutDraftRecord += 1;
-			lastCountedTurn = index;
+			if (!shape.long) return;
+			longAnswers += 1;
+			if (shape.nonEnglish) longNotInEnglish += 1;
 		});
 	});
-	return { longNonEnglish: longNonEnglish, withoutDraftRecord: withoutDraftRecord, sourceFileSearches: sourceFileSearches };
+	return { longAnswers: longAnswers, longNotInEnglish: longNotInEnglish, sourceFileSearches: sourceFileSearches };
 }
 
 const SEARCH_VERB_AT_START = /^\s*(?:env\s+)?(?:[\w./-]*\/)?(?:grep|rg|ag|fgrep)\b/;
@@ -749,11 +746,11 @@ export function report(walked, depth, rule) {
 	lines.push(`  documents under the planning tree that no planning door answers: ${pairSession.otherDocs} in the session, ${pairWindow.otherDocs} in the window - a research note, a report kept with a change, a drafted artifact`);
 
 	const gateRule = Array.isArray(rule) ? proseRule(rule) : rule && typeof rule === "object" ? rule : proseRule([]);
-	const gateSession = proseGate(walked, gateRule);
-	lines.push("\n=== the prose gate and the shell's source searches: what a rule carried only as text costs ===");
-	lines.push(`  prose gate: ${gateSession.withoutDraftRecord} long non-English answers without a draft record (of ${gateSession.longNonEnglish} long non-English answers read in the session)`);
+	const gateSession = proseLanguageCount(walked, gateRule);
+	lines.push("\n=== the prose language rule and the shell's source searches: what a rule carried only as text costs ===");
+	lines.push(`  prose language rule: ${gateSession.longNotInEnglish} long answers not in English, of ${gateSession.longAnswers} long answers read in the session`);
 	lines.push(`  source-file text searches: ${gateSession.sourceFileSearches} in the session`);
-	lines.push(`  rule: min-words=${gateRule.minWords} non-latin-share>=${gateRule.nonLatinShare} source-glob=${gateRule.sourceGlobs.join(",")} draft-needle=${gateRule.draftNeedle}`);
+	lines.push(`  rule: min-words=${gateRule.minWords} non-latin-share>=${gateRule.nonLatinShare} source-glob=${gateRule.sourceGlobs.join(",")}`);
 	const nestedWindow = nestedRuns(tail);
 	const nestedSession = nestedRuns(flat);
 	lines.push("\n=== the harness sessions started inside this one: counted apart, so one number never means two machines ===");
@@ -845,11 +842,12 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 	};
 	const callValue = takeFlag("--call");
 	const spanValue = takeFlag("--span");
-	// The prose gate rule arrives as named arguments and is echoed beside the numbers it produced, so a figure
-	// taken from this report cannot be quoted wider than the rule that made it (row 1.1 of
-	// enforced-drafts-and-mechanical-tool-choice). --source-glob may be repeated.
+	// The prose rule arrives as named arguments and is echoed beside the numbers it produced, so a figure taken
+	// from this report cannot be quoted wider than the rule that made it (row 1.1 of
+	// enforced-drafts-and-mechanical-tool-choice, retargeted at the language rule by row 5.2). --source-glob may be
+	// repeated.
 	const proseRuleArgs = [];
-	["--min-words", "--source-glob", "--non-latin-share", "--draft-needle"].forEach((flag) => {
+	["--min-words", "--source-glob", "--non-latin-share"].forEach((flag) => {
 		let value = takeFlag(flag);
 		while (value !== null) {
 			proseRuleArgs.push(flag, value);
@@ -859,7 +857,7 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 	const path = positional[0];
 	const depth = Number(positional[1] || 100);
 	if (!path) {
-		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1] [--min-words N] [--source-glob GLOB] [--non-latin-share SHARE] [--draft-needle TEXT]");
+		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1] [--min-words N] [--source-glob GLOB] [--non-latin-share SHARE]");
 		process.exit(2);
 	}
 	let raw;

@@ -1,9 +1,9 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Rows 3.1 and 3.2 of the tool-choice half are in: the code-pattern tools are declared at run start, and a shell text search aimed at a source file or glob is refused with the tool and the pattern named. What is left: 4.1 (one entry per compaction naming the recall door and the arguments that make it travel), 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written), and 5.1 (the whole-change check: the installed copy against the repository, the test counts, and the code-pattern-tools journal line of a fresh process). The archive waits on the reader's test of the new bridge and his named word.",
+    "reason": "Row 4.1 is in: a compaction appends one entry naming the recall door, its seven argument shapes, the session, the work tree and the instruments of tools/agent-measure, and a second compaction appends its own. What is left: 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written) and 5.1 (whole-change check: installed copy against the repository, the test counts of every measure and extension directory, and the two live readings - the code-pattern-tools journal line of a fresh process, and a session record that carries a compaction of reason threshold or overflow). The archive waits on the reader's test of the new bridge and his named word.",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T19:44:11Z",
+    "set_at": "2026-11-19T19:50:40Z",
     "set_by": "agent",
     "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
@@ -40,6 +40,15 @@
         "reason": "Row 3.1 landed: the run start now declares the code-pattern tools the process reports, or says in the journal that the process reports none. What is left: 3.2 (a shell text search aimed at source files is refused, naming the code-pattern tool and the matched pattern, while logs, configuration and work records run unchanged), 4.1 (one pointer entry per compaction), 5.2 (retarget the scanner's prose count at the language rule), and 5.1 (whole-change check, which now also reads the journal line row 3.1 writes). The archive waits on the reader's test of the new bridge and his named word.",
         "at": "2026-11-19",
         "set_at": "2026-11-19T19:36:38Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Rows 3.1 and 3.2 of the tool-choice half are in: the code-pattern tools are declared at run start, and a shell text search aimed at a source file or glob is refused with the tool and the pattern named. What is left: 4.1 (one entry per compaction naming the recall door and the arguments that make it travel), 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written), and 5.1 (the whole-change check: the installed copy against the repository, the test counts, and the code-pattern-tools journal line of a fresh process). The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:44:11Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
@@ -124,6 +133,13 @@
       "notes": [
         "what the guard leaves alone, on purpose: a search over a bare tree (grep -rn x internal/ with no file or glob naming a source suffix). No path rule tells a source tree from a tree of records, and the requirement asks that readings of logs, configuration and work records keep running - so the rule is carried by the name of the file or glob, and a tree search is left to the pointer of row 3.1 and to the model.",
         "SOURCE_SUFFIXES in tools/agent-extensions/workbench.ts repeats the scanner's --source-glob default of tools/agent-measure/session-scan.mjs (go, ts, tsx, mjs, js, py) because an installed extension carries no module from that directory. No test ties the two; a drift between them is read by comparing the two files."
+      ]
+    },
+    "4.1": {
+      "files": [],
+      "notes": [
+        "the seven argument shapes are copied from the recall door's own description as it reads today; the door belongs to another extension, and no test ties the two lists. If that door changes its arguments, the entry goes stale with nothing to say so.",
+        "what the fixture does not prove: that pi dispatches session_compact for a threshold or overflow compaction inside a bridge-owned process. The handler is proven; the dispatch of every reason is read from a session record that carries one, and that reading is part of row 5.1."
       ]
     }
   }
