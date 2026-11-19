@@ -290,13 +290,17 @@ const (
 	// codes of their own because the button has less room than a sentence does: «Остановить ран» on a
 	// control the reader hunts for in a hurry is a longer button than «🛑 Стоп», and the shorter one is
 	// the one that gets pressed in time.
-	MenuStopRun       Code = "menu-stop-run"
-	MenuRebootNow     Code = "menu-reboot-now"
-	ProjectAdd        Code = "project-add"
-	DirChoose         Code = "dir-choose"
-	DirCreate         Code = "dir-create"
-	DirUp             Code = "dir-up"
-	FileListing       Code = "file-listing"
+	MenuStopRun   Code = "menu-stop-run"
+	MenuRebootNow Code = "menu-reboot-now"
+	ProjectAdd    Code = "project-add"
+	DirChoose     Code = "dir-choose"
+	DirCreate     Code = "dir-create"
+	DirUp         Code = "dir-up"
+	FileListing   Code = "file-listing"
+	// FileNoProject is the answer to the file command from a chat that works in no project (row 2.3 of
+	// files-travel-between-the-chat-and-the-project). It is a sentence about the chat's own state, not a
+	// complaint about a directory: the bridge never had a directory to read.
+	FileNoProject     Code = "file-no-project"
 	SessionNew        Code = "session-new"
 	PagerPrev         Code = "pager-prev"
 	PagerManage       Code = "pager-manage"
@@ -455,6 +459,7 @@ var sentences = map[Code]string{
 	DirCreate:                    "🆕 Create new dir",
 	DirUp:                        "⬀ ../",
 	FileListing:                  "Files in this project:",
+	FileNoProject:                "Этот чат не работает ни в одном проекте, показывать файлы негде.",
 	SessionNew:                   "➕ New session",
 	PagerPrev:                    "⬅ Prev",
 	PagerManage:                  "⚙ Manage",

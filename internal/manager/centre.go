@@ -203,10 +203,16 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 			// nothing at all still lands; a centre that claimed either closed would be naming a
 			// condition it does not own.
 		case "file-listing":
-			// The file listing of files-travel-between-the-chat-and-the-project is drawn from a directory this
-			// bridge resolves for the chat, and today it resolves to the deployment's working directory when the
-			// chat has bound nothing - so nothing here excludes it yet. Row 2.3 of that change answers a chat
-			// working in no project with that fact, and this case is where its exclusion belongs.
+			// The file listing of files-travel-between-the-chat-and-the-project is drawn from the directory the
+			// conversation works in, which is state this centre holds (row 2.3 of that change): a conversation
+			// bound to no project directory is not offered a listing of somewhere else. The centre states the
+			// missing state; the sentence the reader hears is the interface's own.
+			switch {
+			case c.bindings == nil:
+				view.Available, view.Barrier = false, "no-conversation-bindings"
+			case st == nil || st.Dir == "":
+				view.Available, view.Barrier = false, "conversation-not-bound-to-a-project"
+			}
 		}
 		views = append(views, view)
 	}

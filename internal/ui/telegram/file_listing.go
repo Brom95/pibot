@@ -29,6 +29,12 @@ func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb 
 // bridge issued for it, the way a directory control does - so a press lands on the directory whose listing the
 // reader is walking, and a directory no listing ever showed is refused rather than read.
 func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string, page int, cb *telegram.TelegramCallbackQuery) error {
+	// A directory this chat never had is not a directory that failed to read. Row 2.3 of
+	// files-travel-between-the-chat-and-the-project: the answer names the absent project, and it carries no
+	// controls, because a listing of nothing is a screen of dead buttons.
+	if dir == "" {
+		return b.Send(ctx, chatID, Sentence(FileNoProject))
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return b.Send(ctx, chatID, Failure(FailedReadDirectory, err.Error()))

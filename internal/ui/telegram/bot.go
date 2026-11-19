@@ -3809,8 +3809,13 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		return b.HandleProjectCommand(ctx, msg)
 	case "files":
 		// The reader's door to his own project (row 2.1 of files-travel-between-the-chat-and-the-project). It
-		// is the bridge's own command, so it is answered here and never handed to a run.
-		return b.SendFileListing(ctx, msg.Chat.ID, b.CurrentProject(msg.Chat.ID), nil)
+		// is the bridge's own command, so it is answered here and never handed to a run. A chat working in no
+		// project is answered with that fact (row 2.3), which is the one thing about its state the reader can act on.
+		dir := b.CurrentProject(msg.Chat.ID)
+		if dir == "" {
+			return b.Send(ctx, msg.Chat.ID, Sentence(FileNoProject))
+		}
+		return b.SendFileListing(ctx, msg.Chat.ID, dir, nil)
 	case "info":
 		return b.HandleInfo(ctx, msg)
 	case "logs":

@@ -82,7 +82,10 @@
         "internal/ui/telegram/file_listing_test.go"
       ],
       "notes": [
-        "The same absence already shows at bot.go:442, where a chat with no project root offers nothing of the agent's."
+        "The same absence already shows at bot.go:442, where a chat with no project root offers nothing of the agent's.",
+        "The answer is the wording table's Code FileNoProject, in the language the table's status sentences already use (StatusNoSessions, RebootIssued). The table's failure sentences are English, so the new sentence stands out against Failure lines; one line in wording.go moves it to English if that reading is wanted.",
+        "The bridge answers the fact at two places, both keyed on the same state: the file command resolves no project directory for the chat, and SendFileListingPage refuses an empty directory before os.ReadDir is reached. A press on a directory control cannot carry an empty directory, because DirKeys only hands out keys for paths it was shown.",
+        "The centre's screens answer now closes the file listing view for a conversation bound to no project, naming the state the same way the sessions view does: conversation-not-bound-to-a-project, and no-conversation-bindings when the centre was raised without bindings at all."
       ]
     },
     "3.1": {
