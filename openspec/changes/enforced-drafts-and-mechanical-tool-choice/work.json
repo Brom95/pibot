@@ -1,15 +1,23 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader asked on 2026-11-19 that these fixes be universal and not lean on the model: a draft gate for non-English prose, tool choice enforced by the harness, and context recovery made mechanical. Work starts at row 1.1, the measurement before enforcement.",
+    "reason": "The reader answered on 2026-11-19 about the prose half: drop the draft gate, record in the user-level AGENTS.md that he writes Russian and the answer is always English. Work now goes to taking the gate back out of the extension (code and tests), removing its requirement from this change's spec delta, and carrying on with tool choice (3.1, 3.2) and the compaction pointer (4.1). The reader's nod is still owed on one clause of the standing machine rules that says answers go in the reader's language.",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T18:09:16Z",
+    "set_at": "2026-11-19T18:56:48Z",
     "set_by": "agent",
-    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "history": [
+      {
+        "state": "active",
+        "reason": "The reader asked on 2026-11-19 that these fixes be universal and not lean on the model: a draft gate for non-English prose, tool choice enforced by the harness, and context recovery made mechanical. Work starts at row 1.1, the measurement before enforcement.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T18:09:16Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
