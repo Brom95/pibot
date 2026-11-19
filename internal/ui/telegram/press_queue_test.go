@@ -135,6 +135,12 @@ func (s *pressQueueTransport) EditMessageTextRich(ctx context.Context, chatID in
 func (s *pressQueueTransport) DownloadFile(ctx context.Context, fileID string, destPath string) error {
 	return nil
 }
+
+// SendDocumentFromPath takes the document send the seam now carries and records nothing: these tests stand on
+// the press queue, not on what reached the chat.
+func (s *pressQueueTransport) SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error {
+	return nil
+}
 func (s *pressQueueTransport) SetMyCommands(ctx context.Context, scope telegram.CommandScope, commands []telegram.Command) error {
 	return nil
 }

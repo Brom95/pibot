@@ -1539,8 +1539,14 @@ func (f *stubAgent) OutputBus() manager.OutputHub {
 type fakeTransport struct {
 	// mu guards every recorded field below, because the bridge writes through this
 	// transport from several goroutines at once.
-	mu                   sync.Mutex
-	sentTexts            []string
+	mu        sync.Mutex
+	sentTexts []string
+	// sentDocuments records each document upload the bridge asked the transport for, so a test can say which
+	// file reached the chat and under which name (files-travel-between-the-chat-and-the-project).
+	sentDocuments []documentCapture
+	// documentErr is what a test installs to make the next document upload fail, the way the refused sends
+	// and refused edits are installed today.
+	documentErr          error
 	editedTexts          []string
 	editedRich           []map[string]any
 	lastMarkup           map[string]any
@@ -1745,6 +1751,22 @@ func (f *fakeTransport) EditMessageTextWithMarkup(ctx context.Context, chatID in
 func (f *fakeTransport) DownloadFile(ctx context.Context, fileID string, destPath string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return nil
+}
+
+// SendDocumentFromPath records one document upload and refuses nothing: whether a file is above the
+// transport's send budget is the bridge's decision, taken before it reaches this seam. A test that wants
+// the upload itself to fail installs documentErr, the way the send refusals are installed today.
+func (f *fakeTransport) SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sentDocuments = append(f.sentDocuments, documentCapture{chatID: chatID, path: path, filename: filename, mimeType: mimeType, caption: caption})
+	f.calls = append(f.calls, "sendDocument:"+filename)
+	if f.documentErr != nil {
+		err := f.documentErr
+		f.documentErr = nil
+		return err
+	}
 	return nil
 }
 
@@ -3606,6 +3628,16 @@ func keyboardRows(t *testing.T, kb map[string]any) [][]Button {
 		out = append(out, row)
 	}
 	return out
+}
+
+// documentCapture records one document the transport was asked to upload: the file it reads from, the name
+// it carries into the chat, the mime type it was given and the caption beside it.
+type documentCapture struct {
+	chatID   int64
+	path     string
+	filename string
+	mimeType string
+	caption  string
 }
 
 type plainCapture struct {

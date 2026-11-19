@@ -5,8 +5,10 @@
     "at": "2026-11-19",
     "set_at": "2026-11-19T13:48:51Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -41,7 +43,9 @@
       ],
       "notes": [
         "SendDocumentFromPath (client.go:496-506) is written and has no caller anywhere in the repository; the interface lives at client.go:61 beside DownloadFile.",
-        "Three fakes implement the seam today - fakeTransport, pressQueueTransport and the ports in testports_test.go. Grep for DownloadFile(ctx context.Context to find them."
+        "Three fakes implement the seam today - fakeTransport, pressQueueTransport and the ports in testports_test.go. Grep for DownloadFile(ctx context.Context to find them.",
+        "Correcting the row's first note: the seam is implemented by exactly two stand-ins, fakeTransport (bot_test.go:1539) and pressQueueTransport (press_queue_test.go:83); failingSendTransport embeds *fakeTransport and inherits the method, and testports_test.go holds agent and manager ports, not a transport. The build said so when the interface grew.",
+        "fakeTransport now records document sends in sentDocuments (documentCapture: chatID, path, filename, mimeType, caption) and answers documentErr once, the way the refused sends and edits are installed today."
       ]
     },
     "2.1": {

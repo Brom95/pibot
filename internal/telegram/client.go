@@ -59,6 +59,12 @@ type Transport interface {
 	EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
 	DownloadFile(ctx context.Context, fileID string, destPath string) error
+	// SendDocumentFromPath uploads a file the bridge was shown as a document carrying that file's own name.
+	// The bridge asks through the seam and never through the concrete client, so one owner still speaks to the
+	// Bot API (decision 3 of files-travel-between-the-chat-and-the-project). The size check belongs to the
+	// caller, which holds the file against telegram.DocumentSendMaxBytes before attempting the upload; the
+	// client itself sends whatever it is given.
+	SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error
 	AnswerCallbackQuery(ctx context.Context, callbackID string) error
 	SetMyCommands(ctx context.Context, scope CommandScope, commands []Command) error
 	SendChatAction(ctx context.Context, chatID int64, action string) error
