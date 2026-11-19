@@ -21,6 +21,25 @@
         "the measurement found a defect in the instrument itself: the report died when the rule came from the command line as argument words instead of as an object, because an array is also typeof object and reached the finished-rule branch with no source suffixes. The second new test pins that path now.",
         "the older session of this project reads 26 long non-English answers with 5 lacking a draft record and 143 source searches, so the current numbers are not an artefact of one run."
       ]
+    },
+    "5.2": {
+      "files": [
+        "internal/agent/pi/stream.go",
+        "internal/agent/pi/sessions.go"
+      ],
+      "notes": [
+        "Row 2.1 built the gate at pi's turn boundary. That boundary can take the refused text out of the context the next turn reads, with pi's own context_edit, and it can ask for one further turn. Whether the reader already received that text is a bridge question: internal/agent/pi/stream.go answers the reader while the run speaks, and internal/agent/pi/sessions.go reads the session record afterwards, and neither path is known yet to honour a context_edit entry.",
+        "The choice is the reader's: hold the answer until the run settles (which costs the live typing he has today), or let the first text through and mark the redo as its replacement in the chat, or keep the gate as a context-only correction and drop the delivery clause from the requirement."
+      ]
+    },
+    "2.1": {
+      "files": [],
+      "notes": [
+        "built and measured at the boundary: an entry naming the missing draft (with the word count, min-words, non-latin-share and draft-needle in its text), one pi context_edit that takes the refused message out of the context the next turn reads, and continue: true. The draft watcher stands last in the extension's tool_call guard list - a call another guard blocked never ran, so it must not count as a draft record.",
+        "one ask per run, because pi warns that an unconditional continuation is re-evaluated after the next response and can loop; when the bound is spent the gate writes prose-gate-refused and lets the answer stand.",
+        "the clause «the answer is not delivered» is not met by this row alone: measured at the boundary, the refused text leaves the model's context, but the bridge reads the answer for the reader on a different path (stream.go while the run speaks, sessions.go when it reads the record), and neither path is known to honour a context_edit. That is row 2.3, opened with the two options written into it.",
+        "the repository's own live check on checklist rows also caught a writing error of mine: I had copied the label into the criterion text, so seven rows read «Verify: Verify:». The rows now carry the label once."
+      ]
     }
   }
 }
