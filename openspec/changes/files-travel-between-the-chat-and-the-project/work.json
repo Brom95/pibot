@@ -199,7 +199,12 @@
         "internal/ui/telegram/attachment_failure_test.go"
       ],
       "notes": [
-        "The cap is 50 MiB today while Telegram's own download budget is 20 MiB: the cap becomes that budget plus a stated margin, and the status check moves ahead of the body read so a refused read is not mistaken for a short file."
+        "The cap is 50 MiB today while Telegram's own download budget is 20 MiB: the cap becomes that budget plus a stated margin, and the status check moves ahead of the body read so a refused read is not mistaken for a short file.",
+        "the read limit is FileDownloadMaxBytes (Telegram's own 20 MB download budget, declared in internal/telegram/limits.go) plus downloadReadMargin of 4 MiB, the margin defined in internal/telegram/client.go because it is our number and limits.go refuses a copy of that kind there.",
+        "one byte past the limit is read on purpose: a body exactly at the limit and a body past it are different facts, and reading only to the limit could not tell them apart.",
+        "the status is answered before the body is read, so the body of a refusal is never stored and the error carries the status rather than the refusal text. That part was already answered correctly in result, only in the wrong order; the test for it is a guard against putting the order back.",
+        "a read that stops in the middle is reported in the HTTP layer's words (unexpected EOF) wrapped with the fileID: the transport cannot say how many bytes were promised, because the layer under it consumed that fact. The test therefore asks for the fileID and the EOF, not for two byte counts.",
+        "an end-to-end version of the bridge test - the real Bot API client against a test server serving 25 MiB - was written and run, and it passes, but it costs 14 seconds. About 7 of those are spent even when the body is 1 KiB, so something in the bridge's handling of a message whose document downloaded sleeps inside tests. Not chased in this row. It belongs to the whole-change check, and it is a finding worth having: a bridge run that downloads a file takes seconds it should not take."
       ]
     },
     "6.1": {

@@ -5,7 +5,9 @@
 package telegram
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,5 +66,106 @@ func TestAGetFileAnswerOfAnotherShapeIsAnError(t *testing.T) {
 	}
 	if downloads != 0 {
 		t.Fatalf("the transport asked for bytes %d time(s) after a result it cannot read", downloads)
+	}
+}
+
+// fileReadLimitForTest sits above the read limit the transport is meant to enforce: Telegram's own download
+// budget (FileDownloadMaxBytes, 20 MiB) plus a margin of a few MiB. The margin the transport states is its own
+// business; a body this long is past budget+margin for any margin under a MiB of slack, which is what the
+// requirement asks for. Row 5.3 of files-travel-between-the-chat-and-the-project.
+const fileReadLimitForTest = FileDownloadMaxBytes + 4*1024*1024 + 1024
+
+// TestABodyOverTheReadLimitIsRefusedNotWritten: the bridge used to read the first 50 MiB of any body and write
+// them as the document. Row 5.3 of files-travel-between-the-chat-and-the-project: the read limit is Telegram's
+// own download budget (FileDownloadMaxBytes) with a stated margin, and a body past that limit is refused with its
+// size named instead of stored short.
+func TestABodyOverTheReadLimitIsRefusedNotWritten(t *testing.T) {
+	body := make([]byte, fileReadLimitForTest)
+	for i := range body {
+		body[i] = 'x'
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getFile") {
+			w.Write([]byte("{\"ok\":true,\"result\":{\"file_id\":\"DocBig\",\"file_path\":\"big.bin\"}}"))
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+		w.WriteHeader(http.StatusOK)
+		w.Write(body)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "downloaded.bin")
+	err := NewWithBase("TESTTOKEN", srv.URL).DownloadFile(context.Background(), "DocBig", dest)
+	if err == nil {
+		t.Fatalf("DownloadFile answered nil for a body of %d bytes: the first bytes of it were written as though they were the whole document", len(body))
+	}
+	if !strings.Contains(err.Error(), "longer than the read limit") {
+		t.Fatalf("DownloadFile answered %q, which does not say that the body ran past the read limit", err.Error())
+	}
+	assertNothingWrittenAt(t, dest)
+}
+
+// TestABodyShorterThanTheServerAnnouncedIsRefusedNotWritten: a read that stops in the middle is the same danger
+// wearing different clothes. The status is 200, the bytes are a whole answer as far as the transport read them,
+// and the file written from them is a document with its end missing.
+func TestABodyShorterThanTheServerAnnouncedIsRefusedNotWritten(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getFile") {
+			w.Write([]byte("{\"ok\":true,\"result\":{\"file_id\":\"DocShort\",\"file_path\":\"short.bin\"}}"))
+			return
+		}
+		w.Header().Set("Content-Length", "5000")
+		w.WriteHeader(http.StatusOK)
+		w.Write(bytes.Repeat([]byte("y"), 100)) // 4900 of the announced bytes never arrive
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "downloaded.bin")
+	err := NewWithBase("TESTTOKEN", srv.URL).DownloadFile(context.Background(), "DocShort", dest)
+	if err == nil {
+		t.Fatalf("DownloadFile answered nil for 100 bytes of a body the server announced at 5000: the agent would be handed a file whose end is missing")
+	}
+	// The transport does not invent its own words for a read that stopped in the middle: the HTTP layer reports
+	// the body that ended before it was promised, and the transport says which file it lost the rest of.
+	if !strings.Contains(err.Error(), "EOF") || !strings.Contains(err.Error(), "DocShort") {
+		t.Fatalf("DownloadFile answered %q, which does not say which file lost its end", err.Error())
+	}
+	assertNothingWrittenAt(t, dest)
+}
+
+// TestARefusedReadIsAnsweredBeforeItsBodyIsRead: a status that refuses the file is answered before the body is
+// read, so a refusal is not mistaken for a short file and the body of a refusal is never stored.
+func TestARefusedReadIsAnsweredBeforeItsBodyIsRead(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getFile") {
+			w.Write([]byte("{\"ok\":true,\"result\":{\"file_id\":\"DocGone\",\"file_path\":\"gone.bin\"}}"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte("the server says the file is gone"))
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "downloaded.bin")
+	err := NewWithBase("TESTTOKEN", srv.URL).DownloadFile(context.Background(), "DocGone", dest)
+	if err == nil {
+		t.Fatalf("DownloadFile answered nil for a read the server refused with 404")
+	}
+	if !strings.Contains(err.Error(), "status 404") {
+		t.Fatalf("DownloadFile answered %q: the status the transport was refused with has to reach the caller", err.Error())
+	}
+	if strings.Contains(err.Error(), "the file is gone") {
+		t.Fatalf("DownloadFile answered %q: the body of the refusal was read, and a refusal body is not the file", err.Error())
+	}
+	assertNothingWrittenAt(t, dest)
+}
+
+// assertNothingWrittenAt refuses a file at path: a download that was refused leaves nothing behind, which is what
+// keeps the bridge from offering a half file to the agent.
+func assertNothingWrittenAt(t *testing.T, path string) {
+	t.Helper()
+	if info, statErr := os.Stat(path); statErr == nil {
+		t.Fatalf("a file of %d bytes was written at %s although the read was refused", info.Size(), path)
 	}
 }

@@ -447,6 +447,22 @@ func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string
 	return path, mimeType, nil
 }
 
+// downloadReadMargin is the slack the bridge puts over Telegram's own download budget before it stops reading a
+// file body. Telegram states the budget (FileDownloadMaxBytes, 20 MB) and refuses a larger file at getFile, so a
+// body past it is not a reader who sent something big: it is a server whose own budget differs, or a body that
+// ran past its announced length. The margin is ours, which is why it sits here rather than in limits.go, and it is
+// stated rather than measured. It replaces the 50 MiB the transport used to read without saying, which wrote the
+// first 50 MiB of a longer body as a whole document (row 5.3 of files-travel-between-the-chat-and-the-project).
+const downloadReadMargin = 4 * 1024 * 1024
+
+func downloadReadLimit() int64 {
+	return int64(FileDownloadMaxBytes) + downloadReadMargin
+}
+
+// DownloadFile brings the bytes of one fileID to destPath. It refuses rather than truncates: a body over the read
+// limit, a read that stopped before its end, and a status that says no are each an error naming the file, and
+// nothing is written to destPath for any of them. The status is answered before the body is read, so the body of a
+// refusal is never mistaken for a short file.
 func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath string) error {
 	path, _, err := c.GetFilePath(ctx, fileID)
 	if err != nil {
@@ -459,15 +475,20 @@ func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath strin
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram file download for file_id %q: %w", fileID, err)
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024))
-	if err != nil {
-		return err
-	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("telegram file download failed: status %d", resp.StatusCode)
+		return fmt.Errorf("telegram file download for file_id %q failed: status %d", fileID, resp.StatusCode)
+	}
+	// One byte past the limit is read on purpose: a body exactly at the limit and a body past it are different
+	// facts, and reading only to the limit could not tell them apart.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, downloadReadLimit()+1))
+	if err != nil {
+		return fmt.Errorf("telegram file download for file_id %q stopped partway through the body: %w", fileID, err)
+	}
+	if int64(len(data)) > downloadReadLimit() {
+		return fmt.Errorf("telegram file download for file_id %q gave a body longer than the read limit of %d bytes: what was read is not the whole file and is not written", fileID, downloadReadLimit())
 	}
 	if err := os.WriteFile(destPath, data, 0600); err != nil {
 		return err
