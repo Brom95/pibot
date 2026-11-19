@@ -5,8 +5,10 @@
     "at": "2026-11-19",
     "set_at": "2026-11-19T18:56:48Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
