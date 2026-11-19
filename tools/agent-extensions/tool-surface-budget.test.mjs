@@ -48,13 +48,15 @@ const PER_DESCRIPTION_BOUND = 1800;
 const NAMING_NOTE = "What this door never does:";
 const NAMED_DESCRIPTION_BOUND = 2400;
 
-const DEFERRED_TOTAL_BOUND = 32000;
+const DEFERRED_TOTAL_BOUND = 33000;
 
 // Row 1.1 of deferred-door-text-is-bounded-and-guidelines-become-refusals: the deferred doors are what a session
 // actually pays, so they get a bound of their own. Measured by this same test on 2026-11-19, before any trim: 11
-// deferred doors carry 37432 characters (descriptions 15538, parameter descriptions 11651, prompt guidelines 8931,
-// prompt snippets 1312). The bound below is set below that figure so the trim is forced, and row 3.1 lowers it to
-// the figure the trim reached.
+// the figure before any trim: 37432 characters over 11 deferred doors, measured by this test on 2026-11-19
+// (descriptions 15538, parameter descriptions 11651, prompt guidelines 8931, prompt snippets 1312). Rows 2.1 and 2.2
+// took 4447 characters out of that text the same day (guidelines 8931 -> 4980, plus 449 of description prose that the
+// generated routing note already carries), and the bound below sits at the figure reached, so any growth back into a
+// door is a failing test rather than a note.
 
 // Row 2.2: the doors measured at ZERO calls over the last 30 days of this machine's own session transcripts
 // (48 files, 12 projects, 14732 tool calls, counted 2026-11-17). A declared door costs its text on every

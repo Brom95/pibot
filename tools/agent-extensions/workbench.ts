@@ -1285,14 +1285,11 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"For what is open across changes, or a change's open rows and their Verify lines, call openspec_query (actions changes, rows) instead of grepping tasks.md files.",
 			"A rows answer is the completion criterion: quote its open count in a report from the answer, not from memory.",
 			"When openspec_query says there is no OpenSpec root here, believe it: it checked the directory and created nothing. Name the path of the project you meant.",
-			"openspec_query never writes. To tick a row, use openspec_row_close with the evidence.",
 			"To open a change or archive one, use openspec_change, not the shell: it checks the name before anything runs.",
 			"The pipeline is propose (openspec_change new, then write proposal, spec delta, design, tasks), apply (work the rows, close each with openspec_row_close and its measured evidence), archive (openspec_change, on the reader's named word). Implementation belongs to the apply step, never to the propose step.",
 			"Where an artifact's own guidance is wanted, ask for it: action=instructions with kind proposal|specs|design|tasks|apply and the change name. The CLI writes it, the tool passes it through; no skill restates it.",
 			"A store is an argument (args.store), never a flag copied through prose. Which stores exist is openspec_project action=stores.",
-			"Several questions in one call travel as calls: a list of { action, args } answered in the order given, each under its own heading, against one root and one path. A call that carries both an action and a list answers the action first, then the list; the same question in both places runs once. A list over the cap is refused whole with the count it reached.",
-			"linked is the whole-change answer: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation and counts, each stamped with its source. One call is enough to pick a change back up.",
-			"The `project` argument names the repository the CLI runs in, so a question about another repository is answered from that repository, both the file reads and the CLI part; it names a project, never a file inside one.",
+			"A call that carries both an action and a list answers the action first, then the list; the same question in both places runs once. A list over the cap is refused whole with the count it reached.",
 		],
 		parameters: queryParameters(),
 		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
@@ -1400,9 +1397,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. It writes two files and says so: the checklist, and one line of the change's work record - the goal, which the closing of a row carries back to active unless open rows of that change are still declared blocked. In the shell this is an editor over one line of a tasks.md, a note written by hand in the shape of the notes around it, and a grep to count what the tick changed. It answers one row per call, and its own arguments are those four: the change, the row by number or by a part of its title, the evidence that satisfies that row's Verify line, and the project when the work is not in the working directory. What it does not answer is the state of a change - that is openspec_query, whose `rows` and `linked` answers count the rows and quote the Verify lines - and no other OpenSpec file is written.",
 		promptSnippet: "Close one OpenSpec task row: tick it, write the measured evidence as its note, return the diff and the new counts.",
 		promptGuidelines: [
-			"Close a row with openspec_row_close, never by editing tasks.md: the call refuses an empty evidence and repeats a closed row.",
 			"Put in the evidence what the Verify line asked for - the test named and its result, the commit, the number measured - in the words you would quote in the report.",
-			"The answer carries the before line, the after line, the diff, the new counts and the goal line it moved; quote those counts from the answer.",
+			"quote those counts from the answer.",
 			"If the refusal names a Verify line you have not satisfied, the row stays open: say so in the report instead of ticking it.",
 		],
 			parameters: closeParameters(),
@@ -1498,9 +1494,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		promptSnippet: "Write one OpenSpec artifact whole, or create one task row with the context it was created with; a refusal writes nothing.",
 		promptGuidelines: [
 			"Write artifacts with openspec_write, not by hand: first ask the project door for the shape the kind keeps - openspec_query { action: \"instructions\", args: { kind: \"proposal | specs | design | tasks | apply\" }, change: ... } - then write it whole in one call.",
-			"A task row cannot be created without its context: carry the files it touches in `files` and what the next session would otherwise rediscover in `notes`; the refusal quotes that row's Verify line and names both arguments.",
-			"A delta names one capability the project already has a directory for; this door never creates a capability, and the refusal lists the ones the project holds.",
-			"A row closes with openspec_row_close and its measured evidence - never by writing a tick through this door.",
 		],
 		parameters: {
 			type: "object",
@@ -1556,7 +1549,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		promptGuidelines: [
 			"Ask openspec_install_state before blaming the CLI for a surprise in its answers: a behind install explains a missing command.",
 			"Quote the version pair from the answer, never from memory, and say whether the upstream facts were fresh or stale.",
-			"openspec_install_state writes nothing; an update is openspec_install_update, and it needs the reader's named word.",
 		],
 		parameters: { type: "object", properties: {}, required: [] },
 		async execute() {
@@ -1581,10 +1573,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"Open a change directory or archive a finished one through the CLI, without a shell. Opening refuses a name that is not one kebab-case word, or one already taken. Archiving refuses until the caller repeats the change name exactly, and says how many rows are still open: an archive moves the directory and syncs the specs, so it belongs to the reader's named word, not to the agent's judgement. Its own arguments: `action` is new or archive; `change` is the name in both cases; `confirm` is the change name repeated, and without it nothing runs; `schema` and `description` belong to new only (a workflow schema, and a one-line note kept with the change); `store` is a registered store id when the change lives in one; `project` names another repository. Ask openspec_query first when you are not sure the change is open or whether its rows are shut: its `linked` answer arrives with the open rows and their Verify lines, and the refusal that quotes them is cheaper than an archive that will be refused. In the shell this is `openspec new change <name>` and `openspec archive <name>`, with the name and the open-row count checked by eye first. What this tool never does is write inside a change: proposal.md, tasks.md, design.md and the spec deltas are files, and a row is closed by openspec_row_close.",
 		promptSnippet: "Open a change, or archive one behind a repeated name; refuses on a bad name and quotes the open rows.",
 		promptGuidelines: [
-			"Open a change with openspec_change (action=new) instead of the shell: the name is checked before anything runs, and an existing name is refused.",
 			"Archive only after the reader asked for it, passing confirm equal to the change name; report the CLI's own answer about what it moved and synced.",
 			"A refusal that names open rows is the completion criterion speaking: close the rows, do not pass confirm to get past it.",
-			"A change that lives in a registered store is opened and archived with store given as an argument, so the call cannot land on the wrong root.",
 		],
 		parameters: changeParameters(),
 		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
@@ -1638,7 +1628,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"Print the command that would bring the OpenSpec install up to the newest release tag, and what it replaces, and write nothing. It runs the install only when the exact target version is given as confirm - and that belongs to the reader's named word in this conversation, because a running agent may be mid-task on the old version. In the shell this is `openspec install <version>` - the command this tool prints instead, and runs only on the reader's named version. It answers one question, the update; the state of the install is openspec_install_state, and the version numbers a report quotes come from that answer rather than from memory. A project's changes are nobody's business here: openspec_query reads them and openspec_change moves them.",
 		promptSnippet: "Plan the OpenSpec update in words (runs nothing); apply it only on the reader's named version.",
 		promptGuidelines: [
-			"Plan with openspec_install_update (no confirm) to tell the reader what the update would do; it changes nothing.",
 			"Never pass confirm on your own judgement: the update replaces the binary a running agent may be using. Ask the reader first.",
 			"After an approved run, report the version before and after from the answer.",
 		],
@@ -1707,9 +1696,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when confirm repeats that project's path exactly - the `project` argument names the project, never a file inside it. In the shell this is `openspec store list`, `openspec templates` and `openspec init <project>`. What it does not do is move a change: opening and archiving belong to openspec_change, which takes a store id as an argument too. And of the three actions here, only `init` writes, and only on that repeated path - read it as the question that needs the reader's word, not as a step to take on the side of another one.",
 		promptSnippet: "Which stores exist, what a schema's templates are, and a project root created only on a repeated path.",
 		promptGuidelines: [
-			"For a store, ask rather than guess: openspec_project action=stores answers in the CLI's own words, and its id is what args.store carries on every other call.",
 			"A project without a root is initialized with action=init and confirm equal to its absolute path, and only when the reader wants a root there. Never initialize on the side of another question.",
-			"init writes no generated agent instruction files, so the tool surface stays the surface; an initialization that configures AI tools belongs to the reader at a terminal.",
 		],
 		parameters: projectParameters(),
 		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
@@ -1748,15 +1735,12 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		name: "openspec_work",
 		label: "OpenSpec work state",
 		description:
-			"Where one change's work stands, in one call: which row to work now (its number, its title, its Verify line whole, the files and notes attached to it) and how far the checklist has come (closed, open, total, and their share, counted from the file); everything the work record holds (the goal state with its reason and the session holding the change, each row's attached context, the rows blocked and whose hands they are in); whether the change can be carried to its close at all (the preflight: artifacts, strict validation, rows with no Verify line, rows waiting on a still-open row of the same change); and how to move that record (note, block, unblock, goal). In the shell this is a hand read of openspec/changes/<change>/tasks.md and of the proposal, plus a grep for the next unchecked box: the reading this replaces. The record is one file beside the checklist, openspec/changes/<change>/" + core.WORK_FILE + ", and a write here never touches the checklist: the row, its Verify line, its tick and its Measured evidence stay in tasks.md, and a row closes only through openspec_row_close. Which rows of a change are open in total, what each change of a project is about, what the CLI's status, instructions and doctor say, and whether the change validates strictly belong to openspec_query, not here: ask openspec_query { action: \"validate\", args: { item: \"<change>\" } } for the validation, and openspec_query { action: \"rows\", args: { change: \"<change>\" } } for the whole list. Archiving a finished change is not this door's either - it is openspec_change, on the reader's named word." + " " + core.doorNote("openspec_work"),
+			"Where one change's work stands, in one call: which row to work now (its number, its title, its Verify line whole, the files and notes attached to it) and how far the checklist has come (closed, open, total, and their share, counted from the file); everything the work record holds (the goal state with its reason and the session holding the change, each row's attached context, the rows blocked and whose hands they are in); whether the change can be carried to its close at all (the preflight: artifacts, strict validation, rows with no Verify line, rows waiting on a still-open row of the same change); and how to move that record (note, block, unblock, goal). In the shell this is a hand read of openspec/changes/<change>/tasks.md and of the proposal, plus a grep for the next unchecked box: the reading this replaces. The record is one file beside the checklist, openspec/changes/<change>/" + core.WORK_FILE + ", and a write here never touches the checklist: the row, its Verify line, its tick and its Measured evidence stay in tasks.md, and a row closes only through openspec_row_close. " + " " + core.doorNote("openspec_work"),
 		promptSnippet: "One change's work: the next task with its attached context, its preflight, its blockers and its goal state.",
 		promptGuidelines: [
-			"Take the next task from openspec_work action=next rather than by reading tasks.md: the answer carries the row, its Verify line whole, its attached files and notes, and the counts.",
 			"When you learn something about a row that the next session would otherwise rediscover - which files it touches, a trap in it - record it with openspec_work action=note; say why a row is blocked with openspec_work action=block instead of leaving it open silently.",
 			"openspec_work action=ready is the question to ask before starting work on a change: it names the rows nobody can close, the rows with nothing attached, and the rows that wait on a still-open row of the same change.",
 			"An interruption is declared for two reasons only: a question nobody on this side can answer, whose hand is the reader's or another change's, or a finding the explore stage missed that you are compensating while working. openspec_work { action: \"goal\", state: \"interrupted\", reason: \"<the question, or what the explore stage missed>\" } then names the row it leaves open. A report of where the work stands is not a reason: a run that ends with a report declares nothing, the goal stays active, and the open rows are read back to the next run.",
-			"Work you cannot carry on is ended with openspec_work action=goal: state blocked with the reason, or paused. That is what stops the machine pushing at the work, and it is what the reader's /status quotes.",
-			"openspec_work never edits tasks.md and never archives: a row closes with openspec_row_close and its measured evidence, and archiving is openspec_change on the reader's named word.",
 		],
 		parameters: {
 			type: "object",
@@ -2047,7 +2031,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			" map.",
 		promptSnippet: "Read a systemd unit's journal and running artifact: measured counts, bounded lines, folded repetition, and whether the restart would carry what is on disk.",
 		promptGuidelines: [
-			"service_journal answers what a unit's journal says and what artifact its process runs; it never starts, stops or restarts anything, and the tool cannot be asked to do that.",
 			"Before reporting that a fix is live, ask state: the answer carries the artifact's build time, the unit's own start stamps, and whether the unit builds anything at start - a supervisor that runs a plain binary will keep running the old one across a restart.",
 			"Ask count before find, and read the answer's numbers rather than a list: a shown list is capped and its length is not the number of matches, and an answer that says \"at least\" means the ceiling was reached.",
 			"The anchored reading is the default, so read the answer's dropped count before doubting its matched count; ask with `unanchored` only when the payload quoted inside the line is itself the question.",
@@ -2123,7 +2106,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			" exist and still be invisible to the session that reads the answer.",
 		promptSnippet: "Where the machine's own installed agent files come from: the source checkout and the installed-to-source map, read from the installers' records.",
 		promptGuidelines: [
-			"agent_surface answers where an installed copy came from and writes nothing; a checkout that is not on the machine comes back absent rather than a guessed path.",
 			"A defect found in an installed copy is a defect in the source it came from: carry the checkout path and the map line into the notes of the row that found it.",
 		],
 		parameters: {
@@ -2776,11 +2758,7 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 			" the process that asked it is gone.",
 		promptSnippet: "End the agent host answering this session so the next message runs on the code already installed; never the service, never another chat.",
 		promptGuidelines: [
-			"restart_own_host ends only the process answering you, and reloads only what is already installed for that session - extension and skill text. It runs no build, so a change to the Go code is still the reader's restart command.",
-			"The reader gave a standing word on 2026-11-17: restart as often as the work needs. Do not beg for each one; the ten-minute window per project directory is the only machine-side guard against a process restarting itself in a loop, and the ask is refused inside it.",
-			"After an accepted ask, tell the reader in his own language, before your turn ends, that this session's host is ending and why: the fresh process will not announce it, and nothing was cut.",
 			"After any restart, read back that it happened: the installed copy's md5 against the start time of the process now answering, and say that pair in the report. Measured 2026-11-17: an ask armed at 11:11:06 asked pi to shut down at 11:11:35, and the host started at 10:03:52 was still answering the same chat at 11:26.",
-			"Do not leave a question open in the chat when the host ends: the bridge closes an open question as a refusal the moment the process that asked it is gone.",
 		],
 		parameters: {
 			type: "object",
