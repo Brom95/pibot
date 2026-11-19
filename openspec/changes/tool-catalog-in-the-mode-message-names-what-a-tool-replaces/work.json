@@ -1,18 +1,29 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "Three of four rows are closed. The one left, 1.3, asks how a catalog line names the work a tool takes over - the shell command or the kind of work - and that wording is the reader's to rule on, recorded as a block on his word. Nothing else in the change is unblocked: the reading (1.4) waits on the next session started by the bridge to show a post-catalog figure.",
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held paused (Three of four rows are closed. The one left, 1.3, asks how a catalog line names the work a tool takes over - the shell command or the kind of work - and that wording is the reader's to rule on, recorded as a block on his word. Nothing else in the change is unblocked: the reading (1.4) waits on the next session started by the bridge to show a post-catalog figure.) set by agent",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T09:36:39Z",
+    "set_at": "2026-11-19T09:39:52Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
         "reason": "the work is carried on: the closing of row 1.1",
         "at": "2026-11-19",
         "set_at": "2026-11-19T09:07:00Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "paused",
+        "reason": "Three of four rows are closed. The one left, 1.3, asks how a catalog line names the work a tool takes over - the shell command or the kind of work - and that wording is the reader's to rule on, recorded as a block on his word. Nothing else in the change is unblocked: the reading (1.4) waits on the next session started by the bridge to show a post-catalog figure.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T09:36:39Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
@@ -54,11 +65,7 @@
       "notes": [
         "The tags follow the commands the shell carries today: grep and sed over the source lead to symbol_search and ast_grep_search; journalctl and systemctl lead to service_journal; git together with the OpenSpec command line leads to openspec_work and openspec_query; reading a whole file whole leads to read_symbol and module_report.",
         "Cost, written as the trade: eight category lines are about 700 characters per request, against the 8 994 characters of standing rules every request already carries. Listing 27 names separately would be near 1 600 characters."
-      ],
-      "block": {
-        "reason": "The tag wording is the reader's vocabulary, not the code's shape: the row asks each catalog line to name the shell work a tool takes over, and he rules whether the line names the command (grep and sed over the source) or the kind of work (searching by structure). The code today writes the command form.",
-        "whose": "the reader's word"
-      }
+      ]
     },
     "1.4": {
       "files": [
