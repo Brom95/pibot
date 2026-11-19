@@ -85,6 +85,20 @@ func NewActionCallback(key string) string {
 	return "nav:action:new:" + key
 }
 
+// FileDirActionCallback builds the control that opens one directory of a file listing: nav:action:files:<key>,
+// where the key is the one DirKeys handed out for that directory. The press resolves back through that same
+// mapping (HandleNavAction case "files"), so a directory no listing ever showed is refused, not opened.
+func FileDirActionCallback(key string) string {
+	return "nav:action:files:" + key
+}
+
+// FileSendActionCallback builds the control that asks for one file of a listing: nav:action:file:<key>, where
+// the key is the one FileKeys handed out for that file. Row 3.1 of files-travel-between-the-chat-and-the-project
+// answers the press; the key is issued with the listing, because the listing is what named the file.
+func FileSendActionCallback(key string) string {
+	return "nav:action:file:" + key
+}
+
 // LastActionCallback builds the last working session callback.
 func LastActionCallback() string {
 	return "nav:action:last"

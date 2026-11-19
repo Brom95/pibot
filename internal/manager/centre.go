@@ -136,6 +136,7 @@ func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Men
 func ScreenIDs() []string {
 	return []string{
 		"start", "projects", "manage-project", "dir-browser", "sessions",
+		"file-listing",
 		"detail", "detail-stream",
 		"statusline", "statusline-element", "cadence",
 	}
@@ -201,6 +202,11 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 			// filesystem the deployment allows, and the start view is where a reader who has bound
 			// nothing at all still lands; a centre that claimed either closed would be naming a
 			// condition it does not own.
+		case "file-listing":
+			// The file listing of files-travel-between-the-chat-and-the-project is drawn from a directory this
+			// bridge resolves for the chat, and today it resolves to the deployment's working directory when the
+			// chat has bound nothing - so nothing here excludes it yet. Row 2.3 of that change answers a chat
+			// working in no project with that fact, and this case is where its exclusion belongs.
 		}
 		views = append(views, view)
 	}

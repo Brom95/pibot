@@ -57,7 +57,10 @@
       ],
       "notes": [
         "DirKeys is the shape to copy: the map sits at bot.go:74-80 and refuseUnofferedDirKey (bot.go:2349) is the refusal wording this copies.",
-        "The command name belongs to the bridge (requirement The bridge owns the command names it answers to) and joins the contextual command set near bot.go:429, so the menu and the typed command agree."
+        "The command name belongs to the bridge (requirement The bridge owns the command names it answers to) and joins the contextual command set near bot.go:429, so the menu and the typed command agree.",
+        "The listing's directory labels are the wording table's Folder marker (wording.go FolderMarker, U+1F4C1 with one space): the test first expected the bare name and was amended to Folder(\"sub\") before any implementation was written, so the red run stays the missing symbol failure rather than a label mismatch.",
+        "The screen inventory test forces every drawing entry point to carry an identity the centre names, so internal/manager/centre.go ScreenIDs gained the file listing identity, with its Screens case saying nothing excludes it yet and naming row 2.3 as where a chat bound to no project gets its exclusion.",
+        "Observation, not this change's work: TestNoSilentCut in internal/ui/telegram is flaky on its own, run alone with no other test in the package. Measured 2026-11-19: at commit e937021 in a separate worktree it failed 1 iteration in 10 and 1 in the next 10; in the working tree it failed 2 iterations in 20. The failing subtest is TestNoSilentCut/long_arguments at tool_call_block_test.go:278, the line reading «what was shown is not the beginning of what was handed in», a substring check across the join between a block's summary line and its body. A package run sees each test once, so whole package and whole repo runs pass."
       ]
     },
     "2.2": {

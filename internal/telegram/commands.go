@@ -44,6 +44,7 @@ var declaredSessionCommands = []Command{
 	{Command: "detach", Description: "Detach session"},
 	{Command: "name", Description: "Name this session so its button reads as a session"},
 	{Command: "logs", Description: "Show logs tail"},
+	{Command: "files", Description: "List this project's files"},
 	// Described by what each door does with a run in flight, because that is the one thing a reader can
 	// still get wrong from a menu: /restart waits for the answer, /reboot cuts it.
 	{Command: "restart", Description: "Restart the service once the answer in flight is delivered"},

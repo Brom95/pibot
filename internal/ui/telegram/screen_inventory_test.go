@@ -28,6 +28,7 @@ var screenEntryPoints = map[string]string{
 	"SendStatuslineElementMenu": "statusline-element",
 	"SendCadenceMenu":           "cadence",
 	"SendDirBrowser":            "dir-browser",
+	"SendFileListing":           "file-listing",
 }
 
 // drawingEntryPointsAreNotViews names the senders that match the drawing pattern but are not views: they

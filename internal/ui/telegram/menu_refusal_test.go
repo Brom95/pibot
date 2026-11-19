@@ -35,11 +35,11 @@ func TestARefusedMenuRegistrationNamesWhatItOffered(t *testing.T) {
 	if !strings.Contains(recorded, "menu refused") {
 		t.Fatalf("the daemon hid the composition of a menu Telegram refused: %q", recorded)
 	}
-	// 13 contextual commands plus the agent command: the contextual set gained /name with row 13.4 (session
-	// naming), the restart command it gained earlier, and /reboot with emergency-stop-for-runs row 8 - the
-	// emergency door, which has to be a name of its own because it makes a different promise about the run
-	// in flight.
-	if !strings.Contains(recorded, "total=14") || !strings.Contains(recorded, "agent=1") {
+	// 14 contextual commands plus the agent command: the contextual set gained /name with row 13.4 (session
+	// naming), the restart command it gained earlier, /reboot with emergency-stop-for-runs row 8 - the emergency
+	// door, which has to be a name of its own because it makes a different promise about the run in flight - and
+	// /files with files-travel-between-the-chat-and-the-project row 2.1, the reader's own file door.
+	if !strings.Contains(recorded, "total=15") || !strings.Contains(recorded, "agent=1") {
 		t.Fatalf("the refusal record must name the composition it offered, got %q", recorded)
 	}
 	// The measured live refusal of 2026-11-03 named 59 commands while a probe of this change showed

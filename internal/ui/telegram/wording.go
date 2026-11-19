@@ -296,6 +296,7 @@ const (
 	DirChoose         Code = "dir-choose"
 	DirCreate         Code = "dir-create"
 	DirUp             Code = "dir-up"
+	FileListing       Code = "file-listing"
 	SessionNew        Code = "session-new"
 	PagerPrev         Code = "pager-prev"
 	PagerManage       Code = "pager-manage"
@@ -453,6 +454,7 @@ var sentences = map[Code]string{
 	DirChoose:                    "Choose current directory",
 	DirCreate:                    "🆕 Create new dir",
 	DirUp:                        "⬀ ../",
+	FileListing:                  "Files in this project:",
 	SessionNew:                   "➕ New session",
 	PagerPrev:                    "⬅ Prev",
 	PagerManage:                  "⚙ Manage",

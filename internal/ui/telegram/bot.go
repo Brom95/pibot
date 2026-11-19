@@ -79,6 +79,12 @@ type Bot struct {
 	// internal/ui/telegram and this side only holds the instance.
 	dirKeyMap *DirKeys
 	dirKeyMu  sync.Mutex
+	// fileKeyMap is this bridge's mapping between a file path and the short key a file control carries
+	// (row 2.1 of files-travel-between-the-chat-and-the-project). The reason it exists is the same Telegram
+	// fact the directory keys were created for: one button carries at most 64 bytes of callback_data, and a
+	// file inside a project is named by a path far longer than that.
+	fileKeyMap *FileKeys
+	fileKeyMu  sync.Mutex
 	// projects is the abstraction's own project port (agent.ProjectSource), the route row
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
@@ -1690,6 +1696,7 @@ var bridgeCommands = map[string]bool{
 	"name":             true,
 	"dir":              true,
 	"project":          true,
+	"files":            true,
 	"info":             true,
 	"logs":             true,
 }
@@ -2414,6 +2421,15 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
 		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, parent, cb)
+	case "files":
+		// A press on a directory control of a file listing opens that directory (row 2.1). The key is resolved
+		// through the same mapping that handed the listing its keys, so a directory no listing ever showed is
+		// refused here rather than opened.
+		dir, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		return b.SendFileListing(ctx, cb.Message.Chat.ID, dir, cb)
 	case "sessions":
 		return b.startSession(ctx, cb, n.ID)
 	case "delete-all":
@@ -3781,6 +3797,10 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		return b.Send(ctx, msg.Chat.ID, "Working directory changed.")
 	case "project":
 		return b.HandleProjectCommand(ctx, msg)
+	case "files":
+		// The reader's door to his own project (row 2.1 of files-travel-between-the-chat-and-the-project). It
+		// is the bridge's own command, so it is answered here and never handed to a run.
+		return b.SendFileListing(ctx, msg.Chat.ID, b.CurrentProject(msg.Chat.ID), nil)
 	case "info":
 		return b.HandleInfo(ctx, msg)
 	case "logs":
@@ -4625,6 +4645,18 @@ func (b *Bot) dirKeys() *DirKeys {
 		b.dirKeyMap = NewDirKeys()
 	}
 	return b.dirKeyMap
+}
+
+// fileKeys is this bridge's mapping for the file controls of a file listing (row 2.1). It is minted on the
+// first listing rather than at startup, the same way dirKeys is: most chats never ask for a file, and the
+// mapping's only job is to remember the entries this bridge actually showed.
+func (b *Bot) fileKeys() *FileKeys {
+	b.fileKeyMu.Lock()
+	defer b.fileKeyMu.Unlock()
+	if b.fileKeyMap == nil {
+		b.fileKeyMap = NewFileKeys()
+	}
+	return b.fileKeyMap
 }
 
 // refuseUnofferedDirKey answers a press whose directory key this bridge never handed out (row 12.5). The
