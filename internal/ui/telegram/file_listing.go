@@ -3,8 +3,10 @@ package telegram
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/brom/pibot/internal/telegram"
 )
@@ -44,6 +46,18 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 	files := []string{}
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
+		// A link is offered only when where it leads stays inside the directory being listed. A control is a
+		// request the bridge will honour, so a link out of the project would be a control asking for a file the
+		// reader never chose by opening that project (row 3.3 of files-travel-between-the-chat-and-the-project).
+		// The entry is named in the journal, because a file the reader expected and was not given a control for
+		// is a fact worth reading back.
+		if entry.Type()&os.ModeSymlink != 0 {
+			target, linkErr := filepath.EvalSymlinks(path)
+			if linkErr != nil || !staysInside(dir, target) {
+				log.Printf("pibot: file listing of %q named the entry %q but offered no control: it links to %q, which is outside the listed directory (link error: %v)", dir, entry.Name(), target, linkErr)
+				continue
+			}
+		}
 		if entry.IsDir() {
 			dirs = append(dirs, path)
 			continue
@@ -103,6 +117,21 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 		}, nil)...)
 	}
 	return b.drawMenuScreen(ctx, cb, chatID, text, rows)
+}
+
+// staysInside answers whether a resolved path sits at or below a resolved directory. The directory itself is
+// resolved first: a project reached through a link is still that directory, and comparing an unresolved prefix
+// against a resolved target would refuse files that genuinely belong there.
+func staysInside(dir, resolvedPath string) bool {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		root = filepath.Clean(dir)
+	}
+	clean := filepath.Clean(resolvedPath)
+	if clean == root {
+		return true
+	}
+	return strings.HasPrefix(clean, root+string(os.PathSeparator))
 }
 
 // sizeInBytesWords states a size twice: in the units a file listing quotes, and in bytes. The bytes are there

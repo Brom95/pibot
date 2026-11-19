@@ -121,7 +121,10 @@
       ],
       "notes": [
         "Resolve with filepath.EvalSymlinks on both sides - the project root itself may be a link.",
-        "The dirKey map today is bridge-wide (bot.go:74-80, guarded by dirKeyMu); keying a file entry to the chat that was shown the listing is what makes the replay case fail."
+        "The dirKey map today is bridge-wide (bot.go:74-80, guarded by dirKeyMu); keying a file entry to the chat that was shown the listing is what makes the replay case fail.",
+        "staysInside resolves the listed directory through filepath.EvalSymlinks before comparing, so a project reached through a link keeps its own files, and the comparison adds a path separator to the prefix, so /srv/project-evil does not read as inside /srv/project.",
+        "Two guards, not one. The listing refuses to mint a control for a link that leaves the directory it lists, and names the skipped entry in the journal. The send repeats the check against the pressing chat's project directory, because a key is a standing request that can arrive later, from another chat, or from a keyboard drawn before this change.",
+        "Gap this row leaves on purpose: a directory control of a file listing, replayed by a chat working elsewhere, still opens the directory it names. The row holds the send, which is what leaves the machine; the directory press only shows a listing. Worth deciding in the analysis whether the same inside-check belongs on that press too."
       ]
     },
     "4.1": {

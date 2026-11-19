@@ -39,6 +39,26 @@ func (b *Bot) sendFileFromKey(ctx context.Context, cb *telegram.TelegramCallback
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedReadNamedFile, err.Error()), "", nil)
 	}
 
+	// The send is held inside the project the pressing chat works in (row 3.3 of
+	// files-travel-between-the-chat-and-the-project). Two things follow. A key issued while listing one
+	// project, replayed by a chat that works in another, names a file that chat never chose: it is refused. And
+	// the path is resolved through its links before the check, so a link inside the project that leads out of
+	// it cannot be sent either - which is also why the listing does not offer such a link in the first place.
+	root := b.CurrentProject(cb.Message.Chat.ID)
+	if root == "" {
+		log.Printf("pibot: file key %q pressed by chat %d that works in no project: no document sent", key, cb.Message.Chat.ID)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileNoProject), "", nil)
+	}
+	resolved, linkErr := filepath.EvalSymlinks(path)
+	if linkErr != nil {
+		log.Printf("pibot: file key %q names %q, whose link cannot be resolved: no document sent chat=%d: %v", key, path, cb.Message.Chat.ID, linkErr)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileGoneSinceListing), "", nil)
+	}
+	if !staysInside(root, resolved) {
+		log.Printf("pibot: file key %q names %q, which lies outside the project %q that chat %d works in: no document sent", key, resolved, root, cb.Message.Chat.ID)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileSendOutsideProject), "", nil)
+	}
+
 	// The budget is the transport's, stated where the transport speaks for the Bot API. A file over it is refused
 	// before any byte is uploaded: the reader hears the two numbers that explain the refusal, the file's size and
 	// the ceiling, rather than learning the size from whatever the Bot API answers to an upload it will reject. A
