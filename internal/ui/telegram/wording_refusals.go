@@ -36,6 +36,12 @@ const (
 	// is the centre's, and a menu of defaults a reader cannot change is worse than being told so.
 	FailedReadDetailLevels Code = "failed-to-read-what-this-chat-can-show"
 	FailedSetDetailLevel   Code = "failed-to-change-what-this-chat-shows"
+	// FailedLandingDownload and FailedWriteIntoProject are the two ways the control under a document can come
+	// back empty-handed (row 4.2 of files-travel-between-the-chat-and-the-project): the transport gives no bytes
+	// to write from, or the project refuses the new file. Both name a reason through Failure, because a reader
+	// who is told only that nothing was written cannot tell which side refused.
+	FailedLandingDownload  Code = "failed-to-download-that-document-again"
+	FailedWriteIntoProject Code = "failed-to-write-the-file-into-the-project"
 )
 
 var refusalSentences = map[Code]string{

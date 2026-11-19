@@ -85,6 +85,12 @@ type Bot struct {
 	// file inside a project is named by a path far longer than that.
 	fileKeyMap *FileKeys
 	fileKeyMu  sync.Mutex
+	// landingMap is this bridge's memory of the documents its chats sent, addressed by the short key the
+	// control under each one carries (row 4.2 of files-travel-between-the-chat-and-the-project). landingMu
+	// guards it the way fileKeyMu guards the listing keys: a press arrives on the update goroutine while the
+	// bridge that sent the document may still be on another.
+	landingMap *LandingDocs
+	landingMu  sync.Mutex
 	// projects is the abstraction's own project port (agent.ProjectSource), the route row
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
@@ -2444,6 +2450,11 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		// A press on a file control of a file listing brings that file (row 3.1). The key resolves through the
 		// mapping that issued it, so a key this bridge never handed out is refused before any file is read.
 		return b.sendFileFromKey(ctx, cb, n.ID)
+	case "fileput":
+		// A press on the control under a document the chat sent writes that document into the project directory
+		// the chat works in (row 4.2). The key resolves through the memory that offered the control, so a key never
+		// handed out - or handed out to another chat - is refused before any byte is downloaded or written.
+		return b.landDocumentFromKey(ctx, cb, n.ID)
 	case "sessions":
 		return b.startSession(ctx, cb, n.ID)
 	case "delete-all":
@@ -4050,6 +4061,12 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]age
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return nil, nil
 		}
+		// One control goes under the document itself, before this download is tried (row 4.2 of
+		// files-travel-between-the-chat-and-the-project). Whether the file the reader sent joins his project is his
+		// decision, and a control that appears only when the download happened would leave him a document he cannot
+		// place whenever it did not: the press downloads the document again and names the reason if it fails.
+		key := b.landingDocs().KeyFor(LandingDoc{chatID: msg.Chat.ID, fileID: msg.Document.FileID, written: msg.Document.FileName})
+		b.offerDocumentLanding(ctx, msg, key, name)
 		if err := b.tg.DownloadFile(ctx, msg.Document.FileID, path); err != nil {
 			return nil, nil
 		}

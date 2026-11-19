@@ -306,13 +306,31 @@ const (
 	// transport declares, each stated in the units a listing quotes and in bytes, because the reader decides
 	// what to do next by the gap between them.
 	FileOverSendBudget Code = "file-above-the-send-budget"
-	SessionNew         Code = "session-new"
-	PagerPrev          Code = "pager-prev"
-	PagerManage        Code = "pager-manage"
-	PagerNext          Code = "pager-next"
-	SessionsDeleteAll  Code = "sessions-delete-all"
-	ConfirmDelete      Code = "confirm-delete"
-	Cancel             Code = "cancel"
+	// FileLandingOffer is the line the bridge puts under a document the reader sent (row 4.2 of
+	// files-travel-between-the-chat-and-the-project). Its %s is the name the sender wrote: the bytes of that
+	// document sit in the temporary catalogue of the bridge, and the reader is the one who decides whether they
+	// join his project.
+	FileLandingOffer Code = "document-offered-for-the-project"
+	// FileLandingPut is the control under that document. It asks for the bytes to be written into the project
+	// directory this chat works in, under the name their sender gave them.
+	FileLandingPut Code = "document-put-into-project"
+	// FileLanded answers a landing that worked, and names the directory that took the file: where the reader's
+	// file ended up is the fact he acts on next. The three %s are the name, its size in the units a listing
+	// quotes, and that directory; the journal carries the size again in bytes.
+	FileLanded Code = "document-written-into-the-project"
+	// FileLandingTaken answers a press whose name already stands in the project. Nothing is replaced, and the two
+	// %s are the standing name and the directory it stands in.
+	FileLandingTaken Code = "document-name-already-taken-in-the-project"
+	// FileLandingNoUsableName answers a press whose sender wrote a name with nothing usable in it (the question
+	// row 4.3 takes in full). The %s is the name as it was written, shown back because it is his own text.
+	FileLandingNoUsableName Code = "document-name-is-no-file-name"
+	SessionNew              Code = "session-new"
+	PagerPrev               Code = "pager-prev"
+	PagerManage             Code = "pager-manage"
+	PagerNext               Code = "pager-next"
+	SessionsDeleteAll       Code = "sessions-delete-all"
+	ConfirmDelete           Code = "confirm-delete"
+	Cancel                  Code = "cancel"
 	// QuestionHeader heads the message a question is delivered in: the words of the question
 	// itself belong to whoever asked it, and what this daemon says around them is wording of its own.
 	QuestionHeader Code = "question-header"
@@ -466,6 +484,11 @@ var sentences = map[Code]string{
 	FileListing:                  "Files in this project:",
 	FileNoProject:                "Этот чат не работает ни в одном проекте, показывать файлы негде.",
 	FileOverSendBudget:           "Файл не отправлен: он весит %s, а транспорт поднимает файлы не больше %s.",
+	FileLandingOffer:             "📥 %s скачан мостом в свой временный каталог; в проекте этого файла пока нет.",
+	FileLandingPut:               "💾 Put in project",
+	FileLanded:                   "Файл %s (%s) записан в каталог проекта %s.",
+	FileLandingTaken:             "Имя %s уже занято в каталоге проекта %s; ничего не записано и не заменено.",
+	FileLandingNoUsableName:      "Присланное имя %q не является именем файла; записать его некуда.",
 	SessionNew:                   "➕ New session",
 	PagerPrev:                    "⬅ Prev",
 	PagerManage:                  "⚙ Manage",

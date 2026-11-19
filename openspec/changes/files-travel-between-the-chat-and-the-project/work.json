@@ -147,7 +147,11 @@
       ],
       "notes": [
         "The control carries the download's fileID, not a path: it must fit Telegram's 64 bytes of callback_data, and the fileID is already on the update (internal/telegram/types.go:292-306).",
-        "Never overwrite: the project directory is the reader's work, and replacing a tracked file without a word is the worst outcome this change can produce."
+        "Never overwrite: the project directory is the reader's work, and replacing a tracked file without a word is the worst outcome this change can produce.",
+        "the control is offered before the download is attempted, and the press asks the transport for the document again instead of copying the temporary file. Two reasons: the temporary tree of the bridge is not a place a project file should be read out of later, and a press arriving after a restart would otherwise answer for bytes the bridge no longer holds. Asking again is also what gives a failed download a reason in the transport's own words.",
+        "The control travels in a plain message of the bridge's own, which lands under the document, because the transport seam carries no send that both names the message it answers and wears a keyboard: SendMessageWithMarkup takes markup and no reply id, SendMessage takes a reply id and no markup.",
+        "Staging is TempDir/landing/<key>, named after the key rather than after the document, so two documents whose sender wrote the same name stage in two places. The write uses O_WRONLY|O_CREATE|O_EXCL, which is the second look at a taken name: a file that appeared between the look and the write is refused, not replaced. A copy that stops short removes the part-written file.",
+        "LandingKeys are handed out per chat and Resolve refuses a key another chat was shown, before any download or write. The landing name is the last element of the name the sender wrote, and a name with nothing usable in it (. or / or empty) is refused by its own spelling: row 4.3 takes that question in full."
       ]
     },
     "4.3": {

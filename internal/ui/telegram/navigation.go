@@ -103,6 +103,14 @@ func FileSendActionCallback(key string) string {
 	return "nav:action:file:" + key
 }
 
+// FilePutActionCallback builds the control that sits under a document the reader sent: nav:action:fileput:<key>,
+// the LandingDocs key for that document. Row 4.2 of files-travel-between-the-chat-and-the-project answers the
+// press by writing the document into the project directory the chat works in; the key is issued when the document
+// arrives, because that is the moment the bridge learned the document existed.
+func FilePutActionCallback(key string) string {
+	return "nav:action:fileput:" + key
+}
+
 // LastActionCallback builds the last working session callback.
 func LastActionCallback() string {
 	return "nav:action:last"
