@@ -4930,11 +4930,20 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 	if err == nil {
 		return blocks, nil
 	}
+	// The reply is as much the bridge's own addition to a send as its statusline decoration is, and the
+	// transport refuses a reply to a message id it does not hold ("message to reply not found"). What the
+	// reader is owed is the answer, not the quote, so the second offer goes without the reply and the journal
+	// names that as what the refusal cost (answers-reply-to-the-readers-message row 2.1).
+	secondReplyTo := replyTo
+	if replyTo != 0 {
+		log.Printf("bot: rich delivery refused chat %d, giving up the reply to message %d on the second offer: taken_off=reply error=%v", chatID, replyTo, err)
+		secondReplyTo = 0
+	}
 	bare := StripStatusLineWhen(blocks, len(statusLineFor(ctx, b, chatID).Header) > 0)
 	if takenOff := kindsTakenOff(blocks, bare); len(takenOff) > 0 {
 		log.Printf("bot: rich delivery refused chat %d, offering the same content without its statusline decoration: kinds_offered=%s taken_off=%s error=%v",
 			chatID, strings.Join(blockKinds(blocks), ","), strings.Join(takenOff, ","), err)
-		if err := b.sendRichOnce(ctx, chatID, bare, notify, mint, replyTo); err != nil {
+		if err := b.sendRichOnce(ctx, chatID, bare, notify, mint, secondReplyTo); err != nil {
 			return bare, err
 		}
 		log.Printf("bot: undecorated message taken chat %d: the decoration the transport would not take was %s", chatID, strings.Join(takenOff, ","))
@@ -4944,7 +4953,7 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 	// failure that was only temporary still gets its second chance, and the sentence a run tells about a loss
 	// speaks of two offers and must be able to mean it (D4).
 	log.Printf("bot: rich delivery refused chat %d, offering it once more: %v", chatID, err)
-	return blocks, b.sendRichOnce(ctx, chatID, blocks, notify, mint, replyTo)
+	return blocks, b.sendRichOnce(ctx, chatID, blocks, notify, mint, secondReplyTo)
 }
 
 // sendRichOnce is the one transport call a rich message makes, recorded with the outcome it came back as.

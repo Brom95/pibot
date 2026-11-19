@@ -149,8 +149,8 @@ func TestARefusedAnswerSendGivesUpTheReply(t *testing.T) {
 	if second.replyTo != 0 {
 		t.Fatalf("the second offer still carried reply_to=%d, want 0 - the reply is what a refusal costs, not the answer", second.replyTo)
 	}
-	if !strings.Contains(logged.String(), "reply") {
-		t.Fatalf("the journal never named the reply as what the refusal cost: %q", logged.String())
+	if !strings.Contains(logged.String(), "taken_off=reply") {
+		t.Fatalf("the journal never named the reply as what the refusal cost, with taken_off=reply: %q", logged.String())
 	}
 }
 
