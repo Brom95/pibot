@@ -4856,7 +4856,12 @@ func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map
 	if len(blocks) == 0 {
 		return false
 	}
-	message := statusLineFor(ctx, b, chatID).Refresh(blocks)
+	// What leaves this door enters the chat's history, and the reader's rule of 2026-11-03 says the history
+	// carries the run's thinking and tool expanders folded while the live view keeps them open. The fold copies
+	// each working block rather than closing it in place (CollapseWorkingBlocks in render_blocks.go), so the
+	// draft the reader is watching is untouched, and a path that already folded its blocks - the accumulation
+	// window - folds to the same result a second time (working-blocks-arrive-folded-in-the-chat row 1.1).
+	message := statusLineFor(ctx, b, chatID).Refresh(CollapseWorkingBlocksIn(blocks))
 	offered, err := b.sendRichContent(ctx, chatID, message, false, false, 0)
 	if err != nil {
 		b.noteLostDelivery(chatID, offered, err)
