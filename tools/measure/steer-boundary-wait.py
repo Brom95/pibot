@@ -24,17 +24,20 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime
 
 DESCRIPTION_LINES = (__doc__ or "").splitlines()
 
 
-def journal_lines(unit, since):
+def journal_lines(unit, since, until):
     cmd = [
         'journalctl', '--user', '-u', unit, '--no-pager', '-o', 'json',
         '--output-fields', '__REALTIME_TIMESTAMP,MESSAGE',
     ]
     if since:
         cmd += ['--since', since]
+    if until:
+        cmd += ['--until', until]
     out = subprocess.run(cmd, capture_output=True, text=True)
     if out.returncode != 0:
         raise SystemExit(f"journalctl for {unit} failed: {out.stderr.strip()}")
@@ -65,7 +68,9 @@ def percentiles(values):
 def main():
     parser = argparse.ArgumentParser(description=DESCRIPTION_LINES[0] if DESCRIPTION_LINES else '')
     parser.add_argument('--unit', default='pibot.service', help='journal unit to read')
-    parser.add_argument('--since', default='7 days ago', help="journalctl window, e.g. '7 days ago'")
+    parser.add_argument('--since', default='7 days ago', help='journalctl window start: \'7 days ago\', or an absolute time like \'2026-11-12 07:00:00\'')
+    parser.add_argument('--until', default='', help='journalctl window end; an absolute time pins the window, so a before-and-after pair can be compared')
+    parser.add_argument('--bounds', action='store_true', help='print the first and last journal line read, so the window is named in the numbers')
     parser.add_argument('--handover', default=r"the reader's text joined the run in flight",
                        help='regular expression for the hand-over record')
     parser.add_argument('--boundary', default=r'emit run_block .*kind=(thinking|answer)',
@@ -75,7 +80,7 @@ def main():
 
     handover = re.compile(args.handover)
     boundary = re.compile(args.boundary)
-    rows = journal_lines(args.unit, args.since)
+    rows = journal_lines(args.unit, args.since, args.until)
     waits = []
     pairs = []
     for index, (stamp, message) in enumerate(rows):
@@ -88,7 +93,11 @@ def main():
                 pairs.append((seconds, message.strip()[:70], later_message.strip()[:70]))
                 break
 
-    print(f"unit: {args.unit}  window: {args.since}")
+    print(f"unit: {args.unit}  window asked: {args.since!r} until {args.until!r}")
+    if args.bounds and rows:
+        first = datetime.fromtimestamp(rows[0][0] / 1_000_000).strftime('%Y-%m-%d %H:%M:%S')
+        last = datetime.fromtimestamp(rows[-1][0] / 1_000_000).strftime('%Y-%m-%d %H:%M:%S')
+        print(f"window read: {first} .. {last}")
     print(f"handover pattern: {args.handover}")
     print(f"boundary pattern:  {args.boundary}")
     matched = sum(1 for _, message in rows if handover.search(message))
