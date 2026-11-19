@@ -423,6 +423,10 @@ func (c *Client) GetFile(ctx context.Context, fileID string) (any, error) {
 	return c.Call(ctx, "getFile", map[string]any{"file_id": fileID}, nil)
 }
 
+// GetFilePath asks which file the Bot API would serve for a fileID. An answer that carries no path is an error,
+// not an empty success (row 5.2 of files-travel-between-the-chat-and-the-project): a caller that reads it as
+// success is handed a destination it was never written to, and passes that path on as though a file stood there.
+// The error belongs here rather than at each call site, so every caller is told the same fact in the same words.
 func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string, error) {
 	res, err := c.GetFile(ctx, fileID)
 	if err != nil {
@@ -430,11 +434,11 @@ func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string
 	}
 	resMap, ok := res.(map[string]any)
 	if !ok {
-		return "", "", nil
+		return "", "", fmt.Errorf("telegram getFile answered no file path for file_id %q: the result is not an object", fileID)
 	}
 	path, _ := resMap["file_path"].(string)
 	if path == "" {
-		return "", "", nil
+		return "", "", fmt.Errorf("telegram getFile answered no file path for file_id %q", fileID)
 	}
 	mimeType := ""
 	if m, ok := resMap["mime_type"].(string); ok {
@@ -447,9 +451,6 @@ func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath strin
 	path, _, err := c.GetFilePath(ctx, fileID)
 	if err != nil {
 		return err
-	}
-	if path == "" {
-		return nil
 	}
 	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, path)
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)

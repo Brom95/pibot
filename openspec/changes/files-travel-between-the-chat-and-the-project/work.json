@@ -186,7 +186,11 @@
         "internal/ui/telegram/attachment_failure_test.go"
       ],
       "notes": [
-        "Make the empty path an error in the transport itself, so every caller sees the same fact rather than each deciding what an empty path means."
+        "Make the empty path an error in the transport itself, so every caller sees the same fact rather than each deciding what an empty path means.",
+        "the error is raised where the getFile answer is read, in GetFilePath, not in DownloadFile: GetFilePath had two silent returns of an empty path with a nil error (a result that is not an object, and a result whose file_path is empty or missing), and both now carry a reason naming the fileID. DownloadFile keeps propagating and answers no error of its own for an empty path.",
+        "the bridge half needed no code: nameLostAttachment from row 5.1 turns any error the transport reports into a named loss in the chat and a journal line. That is why this row is two lines of transport and three tests.",
+        "the transport test asserts the error says which fact it ran into (no file path) and that no download was attempted after a pathless answer, so a reader who sees the sentence can tell this loss from a refused size or a broken connection.",
+        "a dead function was found beside these lines: newMultipartWriter at client.go:565, nothing calls it, blame 722450f of 2026-10-23. Reported and deferred for this session rather than removed here; it belongs to a change over internal/telegram that takes the upload path with it."
       ]
     },
     "5.3": {
