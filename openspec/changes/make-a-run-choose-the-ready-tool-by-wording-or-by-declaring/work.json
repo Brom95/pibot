@@ -1,0 +1,55 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T10:22:05Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/lever-price.mjs",
+        "tools/measure/pi-tool-table-probe.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured 2026-11-19 with the probe extension tools/measure/pi-tool-table-probe.mjs loaded into a fresh process (pi -e that file --print --thinking off, 13 seconds): the process reports 38 tools and declares 18 of them, and the text of those declared tools is 17172 characters - the price of the declaring lever in a mode that shows declarations to the model.",
+        "The same dump: the code-navigation tools carry 10319 characters between them (symbol_search 1342, module_report 1731, project_report 818, read_enclosing 809, read_symbol 664, effective_config 630, and the five hidden ones ast_grep_search 717, ast_grep_replace 639, ast_grep_outline 1015, lsp_navigation 1068, lens_diagnostic_mark 886). All eleven are exposure direct, not deferred.",
+        "The finding that reframes the comparison: six of those eleven (symbol_search, module_report, project_report, read_symbol, read_enclosing, effective_config) are DECLARED to a fresh session, so the mode-message catalog leaves them out by construction - the catalog lists registered-but-not-shown tools. In pi's script-only mode the declarations of direct tools are hidden from the model anyway (prepareCodemodeLoadout, pi's dist/extensions/codemode/tool.js near line 284, quoted in tools/agent-extensions/workbench.ts near its mode-notice code). So the tools that would replace a grep are named in no text the model reads, and their descriptions cost nothing per request in this mode.",
+        "Cheap-run rule from the reader (2026-11-19): probe runs of pi use --thinking off; levels off, minimal, low, medium, high, xhigh, max are in docs/cli.md, and a run this way takes 10 to 13 seconds."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/measure/tool-choice-probe.mjs",
+        "tools/measure/pi-tool-table-probe.mjs"
+      ],
+      "notes": [
+        "The scratch project is a throwaway directory with a couple of source files and a question that cannot be answered without finding code; the run is pi --print --thinking off, and the reading parses the session file that run writes (pi keeps session files under ~/.pi/agent/sessions, one file per session, holding toolCall records with the tool name).",
+        "Baseline figure to beat: over 67 session files the reading tools/measure/shell-versus-tool.mjs counts grep in 1628 of 4065 script runs, and 12 calls to the catalog line that takes over searching the source.",
+        "Variants to compare, per the reader's direction of 2026-11-19 (no blocking; wording and harness configuration): the wording the session is handed, and what the harness declares to the model - including pi's --tools and defaultTools selection (docs/cli.md near line 122) and codemode.mode itself."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/measure/lever-price.mjs"
+      ],
+      "notes": [
+        "The mode message as it stands composes 2031 characters for the 11 tools this extension registers, 12 catalog groups covering 24 names; the machine's standing rules carry 8994 characters per request (both read by tools/measure/tool-surface.mjs).",
+        "Nothing in this change refuses or rewrites a tool call: pi's tool_call event can block (docs/extensions.md:364 and 973-1005) and that possibility is deliberately left unused on the reader's instruction of 2026-11-19."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/measure/shell-versus-tool.mjs"
+      ],
+      "notes": [
+        "A session only carries the new text if its process started after the extension was reinstalled; the run that installs cannot measure itself, which is what row 1.2's scratch runs are for."
+      ]
+    }
+  }
+}
