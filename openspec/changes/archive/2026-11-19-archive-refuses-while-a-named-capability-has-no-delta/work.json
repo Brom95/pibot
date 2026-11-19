@@ -1,15 +1,31 @@
 {
   "goal": {
     "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "reason": "returned to active by the reader's word: the record held paused (Row 1.5 counts the live spec before and after this change's own archive, and the archive needs the reader's named word (openspec_change asks for confirm equal to the change name). Asked him 2026-11-19, after rows 1.1 to 1.4 closed with the guard, its mutation proof (2 of 3 tests pass without it) and the archive audit (171 archives read, 90 naming a capability, 1 archived without its delta). The before figure is already recorded: 19 requirement headings in openspec/specs/agent-tool-review/spec.md.) set by agent",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T12:29:33Z",
+    "set_at": "2026-11-19T12:45:56Z",
     "set_by": "agent",
     "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
-    "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T12:29:33Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 1.5 counts the live spec before and after this change's own archive, and the archive needs the reader's named word (openspec_change asks for confirm equal to the change name). Asked him 2026-11-19, after rows 1.1 to 1.4 closed with the guard, its mutation proof (2 of 3 tests pass without it) and the archive audit (171 archives read, 90 naming a capability, 1 archived without its delta). The before figure is already recorded: 19 requirement headings in openspec/specs/agent-tool-review/spec.md.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T12:43:40Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
