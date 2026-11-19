@@ -11,6 +11,10 @@ const (
 	ScreenSessions = ScreenKind("sessions")
 	ScreenManage   = ScreenKind("manage")
 	ScreenDetail   = ScreenKind("detail")
+	// ScreenFileListing is the file listing of files-travel-between-the-chat-and-the-project. The identity is
+	// the one the centre names in ScreenIDs, and the paging controls of the listing carry it: the screen the
+	// reader is on is what his page control has to name.
+	ScreenFileListing = ScreenKind("file-listing")
 )
 
 // NavAction categorizes a navigation callback.

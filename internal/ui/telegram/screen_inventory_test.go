@@ -29,6 +29,7 @@ var screenEntryPoints = map[string]string{
 	"SendCadenceMenu":           "cadence",
 	"SendDirBrowser":            "dir-browser",
 	"SendFileListing":           "file-listing",
+	"SendFileListingPage":       "file-listing",
 }
 
 // drawingEntryPointsAreNotViews names the senders that match the drawing pattern but are not views: they

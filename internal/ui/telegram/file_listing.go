@@ -20,6 +20,15 @@ import (
 // (HandleNavAction case "files"); a file entry carries a FileKeys key, and the send that key resolves back to
 // arrives in row 3.1. No path rides on a button: one button carries telegram.CallbackDataMaxBytes bytes.
 func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb *telegram.TelegramCallbackQuery) error {
+	return b.SendFileListingPage(ctx, chatID, dir, 1, cb)
+}
+
+// SendFileListingPage answers the same listing at a chosen page. A directory wider than the screen's row budget
+// is not cut short: the reader is shown a page and given a control that continues the listing (row 2.2 of
+// files-travel-between-the-chat-and-the-project), and the page control names its directory by the key this
+// bridge issued for it, the way a directory control does - so a press lands on the directory whose listing the
+// reader is walking, and a directory no listing ever showed is refused rather than read.
+func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string, page int, cb *telegram.TelegramCallbackQuery) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return b.Send(ctx, chatID, Failure(FailedReadDirectory, err.Error()))
@@ -38,8 +47,26 @@ func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb 
 	sortDirs(dirs)
 	sortDirs(files)
 
+	// The two halves of a directory are one list before any page is cut: directories in name order, then
+	// files. The page size is the screen rule's (pagination.go), not a number invented here, and the page break
+	// falls between entries rather than through a category, so what the reader walks is the directory in one
+	// order across its listings.
+	all := []string{}
+	all = append(all, dirs...)
+	all = append(all, files...)
+	p, perPage := FileListingPagination(len(all), page)
+	start := min((p.Page-1)*perPage, len(all))
+	end := min(start+perPage, len(all))
+	onPage := map[string]bool{}
+	for _, entry := range all[start:end] {
+		onPage[entry] = true
+	}
+
 	rows := []Row{}
 	for _, d := range dirs {
+		if !onPage[d] {
+			continue
+		}
 		rows = append(rows, Row{Button{
 			Text:         Folder(filepath.Base(d)),
 			CallbackData: FileDirActionCallback(b.dirKeys().KeyFor(d)),
@@ -47,6 +74,9 @@ func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb 
 		}})
 	}
 	for _, f := range files {
+		if !onPage[f] {
+			continue
+		}
 		size := int64(-1)
 		if info, statErr := os.Stat(f); statErr == nil {
 			size = info.Size()
@@ -57,7 +87,16 @@ func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb 
 			StylePrimary: false,
 		}})
 	}
-	return b.drawMenuScreen(ctx, cb, chatID, Sentence(FileListing), rows)
+	text := Sentence(FileListing)
+	if p.HasPagination() {
+		// The heading names which entries of the directory this listing carries and how many it holds in all. A
+		// listing that names no total cannot be told apart from one that lost a tail.
+		text = fmt.Sprintf("%s %d-%d of %d", text, start+1, end, len(all))
+		rows = append(rows, PaginationRows(p, func(pg int) string {
+			return PageCallback(ScreenFileListing, b.dirKeys().KeyFor(dir), pg)
+		}, nil)...)
+	}
+	return b.drawMenuScreen(ctx, cb, chatID, text, rows)
 }
 
 // fileSizeWords names a size the way the reader reads it in a listing: bytes under one kibibyte, one decimal

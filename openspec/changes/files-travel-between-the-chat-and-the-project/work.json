@@ -70,7 +70,10 @@
         "internal/ui/telegram/file_listing_test.go"
       ],
       "notes": [
-        "Requirement 52 Render project list with pagination is the pattern this copies, keys and all."
+        "Requirement 52 Render project list with pagination is the pattern this copies, keys and all.",
+        "«More entries than one keyboard carries» is this project's own screen rule, MaxRows in layout.go: ten rows, one control each. It is not a Telegram limit: the InlineKeyboardMarkup page states no row count. The two page sizes the listing uses are stated once in pagination.go, 10 on a screen that fits and 8 once it paginates, because Prev and Next take two rows.",
+        "The paging control carries the directory's own DirKeys key under the nav:page:file-listing: grammar, so the press route in HandleNavCallback resolves it back and answers a key no listing ever handed out with refuseUnofferedDirKey, the refusal row 12.5 built. No new refusal wording was needed.",
+        "screen_inventory_test.go's rule made SendFileListingPage a view the centre has to name: it is mapped to the file-listing identity row 2.1 had already put in ScreenIDs."
       ]
     },
     "2.3": {

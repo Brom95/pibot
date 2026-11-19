@@ -87,6 +87,28 @@ func PaginateSessions(total int, page int, perPage int) Pagination {
 	return Pagination{Page: page, TotalPages: pages}
 }
 
+// FilesPerPageUnpaginated and FilesPerPagePaginated are the two page sizes of the file listing, derived from
+// the same screen rule as the sessions screen: ten rows, one control each (layout.go). The file listing spends
+// no row on anything of its own - no New, no Manage, no Back - so a listing that fits the budget is 10 entries
+// on one page; past that the listing pays Prev and Next two rows more and shows 8. Row 2.2 of
+// files-travel-between-the-chat-and-the-project, and the numbers a test quotes.
+const (
+	FilesPerPageUnpaginated = MaxRows
+	FilesPerPagePaginated   = MaxRows - 2
+)
+
+// FileListingPagination paginates a file listing at the number of rows its screen has left for entries, and
+// answers that number with it: a directory that fits the budget is one page, a wider one paginates. The rows the
+// screen spends on its own controls are stated above, so the arithmetic lives in one place rather than as a
+// number copied into the listing.
+func FileListingPagination(total int, page int) (Pagination, int) {
+	perPage := FilesPerPageUnpaginated
+	if total > perPage {
+		perPage = FilesPerPagePaginated
+	}
+	return PaginateSessions(total, page, perPage), perPage
+}
+
 // SessionListRows answers how many rows the sessions screen carries: New session, the sessions it shows, the
 // paging controls when the list runs over, Manage, and the way back. It is the arithmetic behind the two page
 // sizes above, stated where a test can check a screen against the budget without building one.

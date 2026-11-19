@@ -2335,6 +2335,16 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 			return b.SendDetailMenu(ctx, cb.Message.Chat.ID, cb)
 		}
 	case NavPage:
+		if n.Screen == ScreenFileListing {
+			// The page control of a file listing names its directory by the key this bridge issued for it, the same
+			// mapping a directory control of that listing carries: a page of a directory no listing ever showed is
+			// refused, not read.
+			dir, ok := b.dirKeys().Resolve(n.ID)
+			if !ok {
+				return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+			}
+			return b.SendFileListingPage(ctx, cb.Message.Chat.ID, dir, n.Page, cb)
+		}
 		if n.Screen == ScreenProjects {
 			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, n.Page, cb)
 		}
