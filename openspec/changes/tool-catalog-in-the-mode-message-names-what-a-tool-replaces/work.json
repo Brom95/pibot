@@ -1,0 +1,46 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "modeNoticeText (tools/agent-extensions/workbench.ts:2384) composes the message: 467 characters for 11 registered names, plus 115 characters for the rule that a ready-made tool comes before the shell; the whole message is near 1 300 characters and goes with every request of a script-only session.",
+        "deps.sessionToolInventory() answers the declared, registered and hidden names of the session, which is how the catalog is built rather than kept by hand.",
+        "Measured 2026-11-19 in one session file, 573 script runs with every call going through the script tool: a shell call in 396 runs, grep in 246, sed in 149, git in 59, while symbol_search and project_report answered 2 calls between them and ast_grep_search, read_symbol, read_enclosing and module_report answered none."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "Open question the row settles by probing, not by assumption: does deps.sessionToolInventory() list tools of other extensions, or only this one's? Measured 2026-11-19: agent_surface counts reports 11 registered by this extension and 0 declared, while ALL_TOOLS read inside one script run named 27 tools, including effective_config, project_report, module_report, symbol_search, read_symbol, read_enclosing, vcc_recall and web_search, and the ask tool of the user-ask extension under the name ask_user_question.",
+        "The message must not claim a tool a script cannot call: calling tools.arrival_read in that same run was refused with \"tools.arrival_read does not exist. Did you mean tools.read?\", and that name is registered nowhere on this machine, though the census over 48 session files names it in runs elsewhere."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/measure/tool-surface.mjs",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "The tags follow the commands the shell carries today: grep and sed over the source lead to symbol_search and ast_grep_search; journalctl and systemctl lead to service_journal; git together with the OpenSpec command line leads to openspec_work and openspec_query; reading a whole file whole leads to read_symbol and module_report.",
+        "Cost, written as the trade: eight category lines are about 700 characters per request, against the 8 994 characters of standing rules every request already carries. Listing 27 names separately would be near 1 600 characters."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/measure/shell-versus-tool.mjs"
+      ],
+      "notes": [
+        "Baseline quoted from tools/measure/shell-versus-tool.mjs written in this change, reading /home/brom/.pi/agent/sessions/2026-11-18T23-06-29-513Z_01a1f0e9-6308-72f1-a349-31705f495b03.jsonl on 2026-11-19: 573 script runs, 396 carrying a shell call, 246 carrying grep, 149 sed, 59 git, against 2 calls to code-navigation tools.",
+        "The session file holds only the calls a run made, not their results, so this reading counts what a run asked for and cannot say whether the tool answered usefully."
+      ]
+    }
+  }
+}

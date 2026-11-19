@@ -2381,6 +2381,43 @@ function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: 
 // 2026-11-18 in one session of this bridge, a single call to it declared all eleven doors, and the counts of that
 // process then answered "declared to this session 11" and "hidden 0" - 37432 characters back where the deferral had
 // put them out of the request, while a script in the same session reached doors that had never been declared at all.
+export type CatalogGroup = { work: string; tools: string[]; replaces: string };
+
+// Row 1.1 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: the catalog the mode message carries, one
+// group per kind of work, each tag naming the shell work that group takes over. Measured 2026-11-19 over one session
+// file of 573 script runs: a shell call stood in 396 of them, grep in 246 and sed in 149, while the tools that answer
+// the same work answered 2 calls between them. A tool the process reports that no group carries is named in the
+// message, and the check in mode-notice-catalog.test.mjs refuses it, so adding a tool pays for its line in the change
+// that adds it.
+export const TOOL_CATALOG: CatalogGroup[] = [
+	{ work: "what a change holds and where it stands", tools: ["openspec_query"], replaces: "grep over openspec/ and the reading of tasks.md and specs/" },
+	{ work: "which row is next, and the preflight before the first edit", tools: ["openspec_work"], replaces: "the openspec command line, and a guess read off tasks.md" },
+	{ work: "a change's artifacts, its checklist rows and their close", tools: ["openspec_write", "openspec_row_close", "openspec_change"], replaces: "editing proposal.md and tasks.md by hand, and git add of what they write" },
+	{ work: "the project root, its stores and the OpenSpec install", tools: ["openspec_project", "openspec_install_state", "openspec_install_update"], replaces: "ls over openspec/ and the install files read by hand" },
+	{ work: "the machine's own service: its log and its process state", tools: ["service_journal"], replaces: "journalctl and systemctl in a shell" },
+	{ work: "the process that runs this session", tools: ["restart_own_host"], replaces: "a kill of the bridge, or a restart typed by hand" },
+	{ work: "where this machine's extension, skills and rules file came from", tools: ["agent_surface"], replaces: "diffing the installed copies against the checkout by hand" },
+];
+
+// The catalog lines for the tools one process reports, and the untagged tail: a name the process reports that no
+// group carries arrives in the message named as such, so a run never mistakes it for a tool that answers the work.
+export function toolCatalog(names: string[]): string[] {
+	const reported = new Set(names);
+	const lines: string[] = [];
+	const covered = new Set<string>();
+	for (const group of TOOL_CATALOG) {
+		const present = group.tools.filter((n) => reported.has(n));
+		if (!present.length) continue;
+		present.forEach((n) => covered.add(n));
+		lines.push(`- ${group.work}: ${present.join(", ")} - replaces ${group.replaces}`);
+	}
+	const untagged = names.filter((n) => !covered.has(n));
+	if (untagged.length) {
+		lines.push(`- no tag covers: ${untagged.join(", ")} - a check over the catalog fails for these names until a line says what they take over`);
+	}
+	return lines;
+}
+
 function modeNoticeText(
 	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[] },
 	findingCallWithdrawn: boolean,
@@ -2388,7 +2425,11 @@ function modeNoticeText(
 	return [
 		`This session runs in pi's ${SCRIPT_ONLY_MODE} tool mode (codemode.mode "only"): every tool call this agent makes goes through a codemode script, and a tool call written as a call of its own is not executed.`,
 		`Surface of this repository as this process reports it: registered ${reading.ours.length}, declared to the model ${reading.shown.length}, hidden ${reading.hidden.length}.`,
-		`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }): ${reading.ours.map((t) => t.name).join(", ")}. describeTool("<name>") answers the arguments of one, ALL_TOOLS lists every tool a script can call, and searchTools("<question>") ranks them; all three answer from inside the script and declare nothing to the model.`,
+		[
+			`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }); the catalog groups them by the work each answers, and a tag names the shell work it takes over:`,
+			...toolCatalog(reading.ours.map((t) => t.name)),
+			`describeTool("<name>") answers the arguments of one, ALL_TOOLS lists every tool a script can call, and searchTools("<question>") ranks them; all three answer from inside the script and declare nothing to the model.`,
+		].join("\n"),
 		"A ready-made tool comes before redoing its work in bash: the shell is the last resort, not the first call of a run.",
 		findingCallWithdrawn
 			? `The model-side finding call ${MODEL_SIDE_FINDING_CALL} was withdrawn from this session's declared tools, because every tool it would load is already callable from a script.`
