@@ -3442,6 +3442,10 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// Row 3.1: the declared set is read and, when the process reports the code-pattern tools, widened - before
 		// the model is asked anything in the run. No message is handed with it: the widened set is the whole statement.
 		pi.on("before_agent_start", async () => { declareCodePatternTools(deps); });
+		// Row 4.1 of enforced-drafts-and-mechanical-tool-choice: one entry per compaction, naming the recall door and the
+		// arguments that make it travel. Its own subscription, because a compaction is an event of its own and a failed
+		// entry write must not reach into the run-start handlers.
+		pi.on("session_compact", async (event: any, ctx?: any) => { stateCompactionRecallPointer(pi, deps, event, ctx); });
 		// Rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run: the boundary where pi still decides
 		// whether a run continues. These subscriptions are made for every host, and each handler asks the harness its
 		// mode when the event arrives. Gating the registration itself on the activation-time mode read was measured
@@ -3646,4 +3650,70 @@ function sourceSearchGuard(deps: Deps) {
 				" A search of logs, configuration or work records is not refused, and the shell stays available when it is really wanted: send the same command again and it runs, with a line in the journal.",
 		};
 	};
+}
+
+// Row 4.1 of enforced-drafts-and-mechanical-tool-choice: a compaction takes text out of what the next run reads, and
+// the door back is the session's own recall call. One entry per compaction names that door, the arguments that make it
+// travel, the session and work tree it reads, and the instruments this repository ships for measuring its own sessions
+// - so the run after a compaction does not spend its first turns rediscovering the way back. The argument shapes are
+// the ones the door's own description answers with today (keyword query, entry range, expand, touched files, page,
+// scope); they are written out here because the door belongs to another extension and a run may need the reminder
+// before it reads that description again.
+export const COMPACTION_RECALL_POINTER_ENTRY_TYPE = "compaction-recall-pointer";
+const RECALL_DOOR = "vcc_recall";
+const RECALL_ARGUMENT_SHAPES = [
+	"query \"<words or a regex>\" - keyword search, five results per page",
+	"range [from, to] - the entries #from..#to in order, twenty per page",
+	"expand [N, ...] - the full text of those entries",
+	"mode \"touched\" - the files worked on, with their entry indices",
+	"query \"#N:<path>\" and \"#N:<path>:full\" - the content of a path as of entry N",
+	"page <n> - the next page of a query, a range or a touched list",
+	"scope \"lineage\" (the default) or \"all\" (edited and retried branches too)",
+];
+
+// What one entry carries. Nothing here is remembered from an earlier run: the session name is what the harness answers
+// now, the instrument list is read from the work tree now, and the compaction fields come from the event being
+// answered - which is what keeps a second compaction from repeating the first one's record.
+function stateCompactionRecallPointer(pi: PiHost, deps: Deps, event: any, ctx?: any) {
+	if (typeof pi.appendEntry !== "function") {
+		deps.log(COMPACTION_RECALL_POINTER_ENTRY_TYPE + ": not written - this harness gives the extension no appendEntry, so a compaction leaves no way back in the agent's own record");
+		return;
+	}
+	const workTree = String((ctx && typeof ctx.cwd === "string" && ctx.cwd) || (event && typeof event.cwd === "string" && event.cwd) || "");
+	let instrumentsDir = "";
+	let instruments: string[] = [];
+	if (workTree) {
+		const dir = join(workTree, "tools", "agent-measure");
+		try {
+			if (existsSync(dir)) {
+				instrumentsDir = dir;
+				instruments = readdirSync(dir).filter((name) => /\.(mjs|py|js)$/.test(name)).sort();
+			}
+		}
+		catch (e: unknown) {
+			deps.log(COMPACTION_RECALL_POINTER_ENTRY_TYPE + ": the instruments of " + dir + " could not be read - " + (e instanceof Error ? e.message : String(e)) + "; the entry is written without them");
+		}
+	}
+	const statement = {
+		compaction: {
+			reason: String((event && event.reason) || ""),
+			fromExtension: Boolean(event && event.fromExtension),
+			willRetry: Boolean(event && event.willRetry),
+			id: String((event && event.compactionEntry && event.compactionEntry.id) || ""),
+		},
+		recallDoor: RECALL_DOOR,
+		recallArguments: RECALL_ARGUMENT_SHAPES,
+		session: { id: sessionName(deps, ctx), file: ctx && ctx.sessionManager && typeof ctx.sessionManager.getSessionFile === "function" ? String(ctx.sessionManager.getSessionFile() || "") : "" },
+		workTree: workTree,
+		instrumentsDir: instrumentsDir,
+		instruments: instruments,
+	};
+	try {
+		pi.appendEntry(COMPACTION_RECALL_POINTER_ENTRY_TYPE, statement);
+	}
+	catch (e: unknown) {
+		deps.log(COMPACTION_RECALL_POINTER_ENTRY_TYPE + ": not written - the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
+		return;
+	}
+	deps.log(COMPACTION_RECALL_POINTER_ENTRY_TYPE + ": one entry appended for a compaction of reason " + statement.compaction.reason + ", naming " + RECALL_DOOR + ", session " + statement.session.id.slice(0, 12) + ", the work tree " + workTree + " and " + instruments.length + " instrument(s)");
 }

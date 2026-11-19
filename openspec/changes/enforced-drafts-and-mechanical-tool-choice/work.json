@@ -1,9 +1,9 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Row 3.1 landed: the run start now declares the code-pattern tools the process reports, or says in the journal that the process reports none. What is left: 3.2 (a shell text search aimed at source files is refused, naming the code-pattern tool and the matched pattern, while logs, configuration and work records run unchanged), 4.1 (one pointer entry per compaction), 5.2 (retarget the scanner's prose count at the language rule), and 5.1 (whole-change check, which now also reads the journal line row 3.1 writes). The archive waits on the reader's test of the new bridge and his named word.",
+    "reason": "Rows 3.1 and 3.2 of the tool-choice half are in: the code-pattern tools are declared at run start, and a shell text search aimed at a source file or glob is refused with the tool and the pattern named. What is left: 4.1 (one entry per compaction naming the recall door and the arguments that make it travel), 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written), and 5.1 (the whole-change check: the installed copy against the repository, the test counts, and the code-pattern-tools journal line of a fresh process). The archive waits on the reader's test of the new bridge and his named word.",
     "at": "2026-11-19",
-    "set_at": "2026-11-19T19:36:38Z",
+    "set_at": "2026-11-19T19:44:11Z",
     "set_by": "agent",
     "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
@@ -31,6 +31,15 @@
         "reason": "The prose half is closed out: the reader's nod came on 2026-11-19 (rows 5.3 and 5.4 took the answer-language clause and the draft workflow out of the standing rules; the one line in the user-level AGENTS.md is the whole rule), and the draft-gate requirement left the spec delta. What remains is the tool-choice half and the compaction pointer: row 3.1 declares the code-pattern tools at session start, 3.2 refuses shell searches aimed at source files, 4.1 appends the recall pointer after a compaction, 5.2 retargets the scanner's prose count at the language rule, 5.1 checks the change whole. The archive waits on the reader's test of the new bridge and his named word.",
         "at": "2026-11-19",
         "set_at": "2026-11-19T19:23:27Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Row 3.1 landed: the run start now declares the code-pattern tools the process reports, or says in the journal that the process reports none. What is left: 3.2 (a shell text search aimed at source files is refused, naming the code-pattern tool and the matched pattern, while logs, configuration and work records run unchanged), 4.1 (one pointer entry per compaction), 5.2 (retarget the scanner's prose count at the language rule), and 5.1 (whole-change check, which now also reads the journal line row 3.1 writes). The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:36:38Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
@@ -108,6 +117,13 @@
       "notes": [
         "what this row does not yet prove: that pi-lens lets another extension put its names in the declared set. The fixture proves the extension's reading and writing of the declared set; whether pi-lens keeps its own gate over the two names it hides behind pi_lens_activate_tools is read from the journal of the next pi process, where the line reads code-pattern-tools: declared <names> for this run ... or the absence line. Row 5.1 re-reads both the installed copy and that journal line.",
         "the names the extension acts on stand in export const CODE_PATTERN_TOOLS in tools/agent-extensions/workbench.ts, and the work table that describes the same work for a reader repeats them; the wiring test ties the extension's list to the names the test expects, so a drift between the two fails the test."
+      ]
+    },
+    "3.2": {
+      "files": [],
+      "notes": [
+        "what the guard leaves alone, on purpose: a search over a bare tree (grep -rn x internal/ with no file or glob naming a source suffix). No path rule tells a source tree from a tree of records, and the requirement asks that readings of logs, configuration and work records keep running - so the rule is carried by the name of the file or glob, and a tree search is left to the pointer of row 3.1 and to the model.",
+        "SOURCE_SUFFIXES in tools/agent-extensions/workbench.ts repeats the scanner's --source-glob default of tools/agent-measure/session-scan.mjs (go, ts, tsx, mjs, js, py) because an installed extension carries no module from that directory. No test ties the two; a drift between them is read by comparing the two files."
       ]
     }
   }
