@@ -466,9 +466,10 @@ test("openspec_query refuses an argument that arrived at the top level", async (
 	assert.equal(f.calls.cli[0].indexOf("--all"), -1, "and the whole tree is not what was asked for");
 });
 
-// --- the shell pointer (change the-openspec-skills-call-the-tools-not-the-shell, row 1.2): the hook blocks
-// the first shell attempt of a covered question and lets the same command through a second time.
-test("the shell pointer blocks the first run of a covered question and passes the repeat", async () => {
+// --- the shell pointer (change the-openspec-skills-call-the-tools-not-the-shell, row 1.2, and row 1.4 of
+// guards-declare-instead-of-refusing): the hook runs a covered shell question and carries the call to make with
+// its result.
+test("the shell pointer runs a covered question and carries the call to make with its result", async () => {
 	const handlers = {};
 	const lines = [];
 	const cli = [];
@@ -486,25 +487,23 @@ test("the shell pointer blocks the first run of a covered question and passes th
 	const attempt = { toolName: "bash", toolCallId: "t1", input: { command: "cd /repo && openspec validate some-change --type change --strict --json" } };
 
 	const first = await handle(attempt);
-	assert.equal(first && first.block, true, "the first attempt is blocked: " + JSON.stringify(first));
-	assert.ok(String(first.reason).indexOf('openspec_query({ action: "validate", args: { item: "some-change" } })') >= 0, "the reason carries the exact call: " + first.reason);
-	assert.equal(cli.length, 0, "the CLI is not reached on a blocked attempt");
+	assert.equal(first, undefined, "the first attempt is blocked instead of run: " + JSON.stringify(first));
 
-	const second = await handle(attempt);
-	assert.equal(second, undefined, "the repeat of the same command runs");
+	// Row 1.4 of guards-declare-instead-of-refusing moved this pointer from the blocking half of tool_call to the
+	// channel beside a call that ran: tool_result can modify the result (docs/extensions.md), and the exact call
+	// to make instead travels with it.
+	const carried = await handlers["tool_result"]({ toolName: "bash", toolCallId: "t1", input: attempt.input, content: [{ type: "text", text: "the shell answered" }], isError: false });
+	const text = ((carried && carried.content) || []).map((part) => (part && part.text) || "").join(" ");
+	assert.ok(text.indexOf('openspec_query({ action: "validate", args: { item: "some-change" } })') >= 0, "the result carries no call to make instead: " + text);
+	assert.equal(cli.length, 0, "the extension ran no command of its own");
 
-	// The whole line is refused, and the refusal has to say so. Measured 2026-11-18 at call 3167 of this
-	// session: a shell line asked a covered question and chained a `git commit` behind it; the block stopped the
-	// line, and the commit was lost without a word - the next command's log is what showed it missing.
-	const chained = await handle({ toolName: "bash", input: { command: "cd /repo && openspec status another-change --json && git commit -q -F /tmp/msg.txt" } });
-	assert.ok(chained && chained.block, "a covered question chained to other commands is blocked: " + JSON.stringify(chained));
-	assert.ok(/did not run/.test(String(chained.reason)), "the refusal says what did not run: " + chained.reason);
-	assert.ok(String(chained.reason).includes("git commit -q -F /tmp/msg.txt"), "and names the part of the line that was lost with it: " + chained.reason);
-	assert.ok(!/«cd \/repo»/.test(String(chained.reason)), "a directory change is not a lost command: " + chained.reason);
-	const passed = lines.filter((l) => l.indexOf("openspec-pointer: the shell ran") === 0);
-	assert.equal(passed.length, 1, "the pass is logged once: " + lines.join(" | "));
-	assert.ok(passed[0].indexOf("openspec_query({ action: \"validate\"") >= 0, "the pass names the action that was offered first: " + passed[0]);
-	assert.equal(lines.filter((l) => l.indexOf("openspec-pointer: a shell run of openspec validate was blocked") === 0).length, 1, "the block is logged too: " + lines.join(" | "));
+	// The chained case is the reason the block is gone rather than a rule to keep: measured 2026-11-18 at call
+	// 3167 of one session, a covered question chained to a `git commit` was refused and the commit went with the
+	// line without a word - the next command's log is what showed it missing. A line that runs loses nothing.
+	const chained = await handle({ toolName: "bash", toolCallId: "t2", input: { command: "cd /repo && openspec status another-change --json && git commit -q -F /tmp/msg.txt" } });
+	assert.equal(chained, undefined, "a covered question chained to other commands stopped the whole line: " + JSON.stringify(chained));
+	assert.equal(lines.filter((l) => l.indexOf("openspec-pointer: a shell run of openspec status ran") === 0).length, 1, "the run is logged with the call that answers the same question: " + lines.join(" | "));
+	assert.equal(lines.filter((l) => l.indexOf("openspec-pointer:") === 0 && /was blocked/.test(l)).length, 0, "a line still refuses somewhere: " + lines.join(" | "));
 
 	// what the pointer has no opinion about (init, store list and templates were the tool's own
 	// answers before the evening was out - see the covered assertions below)
@@ -514,10 +513,14 @@ test("the shell pointer blocks the first run of a covered question and passes th
 	assert.equal(await handle({ toolName: "read", input: { path: "tools/agent-extensions/workbench.ts" } }), undefined, "another tool is not bash");
 	assert.equal(await handle({ toolName: "bash", input: {} }), undefined, "a bash call with no command is nobody's business");
 
-	// a different command is a different first attempt
-	const other = await handle({ toolName: "bash", input: { command: "openspec archive done-change --json --yes" } });
-	assert.equal(other && other.block, true, "another command blocks on its own first attempt");
-	assert.ok(String(other.reason).indexOf('openspec_change({ action: "archive", change: "done-change", confirm: "done-change" })') >= 0, "the archive pointer carries the confirm the tool asks for: " + other.reason);
+	// a different command is a different question, and it is answered the same way: it runs, its result carries
+	// its own call.
+	const otherEvent = { toolName: "bash", toolCallId: "t3", input: { command: "openspec archive done-change --json --yes" } };
+	const other = await handle(otherEvent);
+	assert.equal(other, undefined, "another command was blocked on its own first attempt: " + JSON.stringify(other));
+	const otherText = (((await handlers["tool_result"]({ toolName: "bash", toolCallId: "t3", input: otherEvent.input, content: [{ type: "text", text: "the shell answered" }], isError: false }) || {}).content) || []).map((part) => (part && part.text) || "").join(" ");
+	assert.ok(otherText.indexOf("openspec_change(") >= 0, "its result carries no call to make instead: " + otherText);
+	assert.ok(otherText.indexOf('openspec_change({ action: "archive", change: "done-change", confirm: "done-change" })') >= 0, "the archive pointer carries the confirm the tool asks for: " + otherText);
 
 	// the three verbs that became answers this evening
 	const nowOurs = [
@@ -525,10 +528,12 @@ test("the shell pointer blocks the first run of a covered question and passes th
 		["openspec templates --json", 'openspec_project({ action: "templates" })'],
 		['openspec init /srv/project --tools pi', 'openspec_project({ action: "init", project: "/srv/project", confirm: "/srv/project" })'],
 	];
-	for (const pair of nowOurs) {
-		const r = await handle({ toolName: "bash", input: { command: pair[0] } });
-		assert.equal(r && r.block, true, "covered now, so blocked once: " + pair[0]);
-		assert.ok(String(r.reason).indexOf(pair[1]) >= 0, "the pointer names the call for " + pair[0] + ": " + r.reason);
+	for (const [index, pair] of nowOurs.entries()) {
+		const command = { toolName: "bash", toolCallId: "ours-" + index, input: { command: pair[0] } };
+		const ran = await handle(command);
+		assert.equal(ran, undefined, "covered now, so run rather than blocked: " + pair[0]);
+		const carried = (((await handlers["tool_result"]({ toolName: "bash", toolCallId: "ours-" + index, input: command.input, content: [{ type: "text", text: "the shell answered" }], isError: false }) || {}).content) || []).map((part) => (part && part.text) || "").join(" ");
+		assert.ok(carried.indexOf(pair[1]) >= 0, "the pointer names the call for " + pair[0] + ": " + carried);
 	}
 	// and the CLI's own help stays somebody's reading matter
 	assert.equal(await handle({ toolName: "bash", input: { command: "openspec validate --help" } }), undefined, "the CLI's own help is not a question");
@@ -904,7 +909,7 @@ test("openspec_query refuses a write action and runs nothing, whoever asks", asy
 // --- the hand tick (change the-tool-surface-pays-for-itself, rows 7.1 and 7.2): a call that closes a row's box
 // without carrying its evidence is met by the tool that writes the evidence. Measured 2026-11-12 over three
 // transcripts: 16 rows ticked this way, 9 closed by the closer.
-test("a row ticked by hand meets the closer first, and the repeat of the same call runs", async () => {
+test("a row ticked by hand meets the closer first, and the repeat is met the same way", async () => {
 	const root = mkdtempSync(join(tmpdir(), "openspec-rowtick-"));
 	const changeDir = join(root, "openspec", "changes", "one-change");
 	mkdirSync(changeDir, { recursive: true });
@@ -950,13 +955,17 @@ test("a row ticked by hand meets the closer first, and the repeat of the same ca
 	const other = { toolName: "edit", toolCallId: "t4", input: { path: join(root, "notes.md"), edits: [{ oldText: "- [ ] 9.9 Elsewhere.", newText: "- [x] 9.9 Elsewhere." }] } };
 	assert.equal(await handle(other), undefined, "a checkbox outside openspec/changes is not a task row");
 
+	// Row 1.4 of guards-declare-instead-of-refusing retired the byte-identical second chance here: a repeat of a
+	// tick with no evidence under it is the same defect asked twice, and what this guard demands - the evidence -
+	// is something the very same call can carry through openspec_row_close.
 	const again = await handle(flip);
-	assert.equal(again, undefined, "the same call a second time runs: the guard is a pointer with a memory, not a lock");
-	assert.ok(lines.some((l) => l.indexOf("openspec-rowtick: allowed the second time") === 0), "and the pass says what it let through without evidence: " + lines.join(" | "));
-	assert.equal(lines.filter((l) => l.indexOf("openspec-rowtick: a hand tick") === 0).length, 1, "the refusal is logged once: " + lines.join(" | "));
+	assert.equal(again && again.block, true, "the same hand tick ran on the second ask: " + JSON.stringify(again));
+	assert.ok(again && /openspec_row_close/.test(String(again.reason)), "and the repeat is answered with the same closer: " + JSON.stringify(again));
+	assert.equal(lines.filter((l) => l.indexOf("openspec-rowtick: a hand tick") === 0).length, 2, "both asks are logged as refusals: " + lines.join(" | "));
 
-	// A whole-file write that reticks an open row is met the same way - on a row nobody has been refused about
-	// yet, because the guard refuses a row once per session whatever tool it arrives in.
+	// A whole-file write that reticks an open row is met the same way, and so is the second ask of the same row:
+	// row 1.4 of guards-declare-instead-of-refusing took the per-session memory out of this guard, so the refusal is
+	// the answer a hand tick gets every time it is brought, in whatever tool it arrives.
 	const second = join(root, "openspec", "changes", "second-change");
 	mkdirSync(second, { recursive: true });
 	writeFileSync(join(second, "tasks.md"), text);
@@ -966,7 +975,8 @@ test("a row ticked by hand meets the closer first, and the repeat of the same ca
 	assert.ok(fifth.reason.indexOf("1.1") >= 0, "and it names which row it came to tick: " + fifth.reason.slice(0, 200));
 
 	const rewriteAgain = { toolName: "write", toolCallId: "t6", input: { path: join(second, "tasks.md"), content: text.replace("- [ ] 1.1", "- [x] 1.1") } };
-	assert.equal(await handle(rewriteAgain), undefined, "a row is refused once, no matter which tool brings it the second time");
+	const sixth = await handle(rewriteAgain);
+	assert.equal(sixth && sixth.block, true, "a row is refused every time it is brought, whatever tool carries it: " + JSON.stringify(sixth));
 
 	rmSync(root, { recursive: true, force: true });
 });
