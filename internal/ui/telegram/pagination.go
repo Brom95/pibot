@@ -97,16 +97,18 @@ const (
 	FilesPerPagePaginated   = DirectoryMaxRows - 2
 )
 
-// projectListOwnRows is how many rows the projects screen spends on controls of its own: add-project, and the way
-// back to the start menu. Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is adds the row back to
-// the directory one level up, and this number moves with it.
-const projectListOwnRows = 2
+// projectListOwnRows is how many rows the projects screen spends on controls of its own: add-project, the way up
+// to the parent of the root it browses from (row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is),
+// and the way back to the start menu. A screen browsing the filesystem root spends one less: there is no parent to
+// go up to.
+const projectListOwnRows = 3
 
 // ProjectListPagination paginates the projects screen at the rows its own controls leave it, which is what the
 // screen rule of telegram-ui-menu says the bound must come from. It used to take its page size from
-// GeneralPagination's hardcoded five (the same file), a number no screen was measured against.
-func ProjectListPagination(total, page int) (Pagination, int) {
-	return DirectoryPagination(total, page, projectListOwnRows)
+// GeneralPagination's hardcoded five (the same file), a number no screen was measured against. ownRows is the count
+// of the screen's own rows for the root it browses from.
+func ProjectListPagination(total, page, ownRows int) (Pagination, int) {
+	return DirectoryPagination(total, page, ownRows)
 }
 
 // DirectoryPageSizes answers how many entries a directory screen carries on one keyboard, given the rows that

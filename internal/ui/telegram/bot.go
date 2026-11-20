@@ -2100,7 +2100,15 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 	// Every directory this browser offers is named by a key first (row 12.5): the button carries the key,
 	// and the press resolves back through the same mapping to the directory the menu was rendered from.
 	keys := b.dirKeys()
-	p, perPage := DirectoryPagination(len(dirs), page, dirBrowserOwnRows)
+	// The way up is offered only where a parent directory exists, and the page is cut with the rows the screen
+	// really spends: at the filesystem root there is no parent, so no row is spent on one (row 1.4 of
+	// the-directory-picker-walks-deeper-and-names-where-it-is).
+	parent := filepath.Dir(root)
+	ownRows := dirBrowserOwnRows
+	if parent == root {
+		ownRows = dirBrowserOwnRows - 1
+	}
+	p, perPage := DirectoryPagination(len(dirs), page, ownRows)
 	start := min((p.Page-1)*perPage, len(dirs))
 	end := min(start+perPage, len(dirs))
 	rows := []Row{}
@@ -2110,8 +2118,13 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 	}
 	rows = append(rows, Row{Button{Text: Sentence(DirChoose), CallbackData: ChooseDirActionCallback(keys.KeyFor(root)), StylePrimary: true}})
 	rows = append(rows, Row{Button{Text: Sentence(DirCreate), CallbackData: CreateNewDirActionCallback(keys.KeyFor(root)), StylePrimary: true}})
-	parent := filepath.Dir(root)
-	rows = append(rows, Row{Button{Text: Sentence(DirUp), CallbackData: UpDirActionCallback(keys.KeyFor(parent)), StylePrimary: true}})
+	if parent != root {
+		// Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is: the way up is offered where a parent
+		// directory exists, and nowhere else. At the filesystem root filepath.Dir("/") is "/", so the control the
+		// picker carried there answered the directory the reader was already on - a dead button wearing the label of
+		// a way out.
+		rows = append(rows, Row{Button{Text: Sentence(DirUp), CallbackData: UpDirActionCallback(keys.KeyFor(parent)), StylePrimary: true}})
+	}
 	rows = append(rows, Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenProjects), StylePrimary: true}})
 	text := selectDirText
 	if p.HasPagination() {
@@ -2142,9 +2155,15 @@ func sortDirs(dirs []string) {
 // row, an "Add project" row and a "back" row that returns to the start menu.
 func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
 	// The page size comes from the rows this screen's own controls leave it (pagination.go), not from a number
-	// written into the pagination code. Row 1.2 of
-	// the-directory-picker-walks-deeper-and-names-where-it-is: the reader's page was too small.
-	p, perPage := ProjectListPagination(len(dirs), page)
+	// written into the pagination code. Row 1.2 of the-directory-picker-walks-deeper-and-names-where-it-is: the
+	// reader's page was too small. Row 1.4 of the same change adds the way up to this screen, and the count moves
+	// with it: at the filesystem root there is no parent, so no row is spent on one.
+	parent := filepath.Dir(root)
+	ownRows := projectListOwnRows
+	if parent == root {
+		ownRows = projectListOwnRows - 1
+	}
+	p, perPage := ProjectListPagination(len(dirs), page, ownRows)
 	start := 0
 	end := len(dirs)
 	if p.TotalPages > 1 {
@@ -2157,6 +2176,13 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
 		rows = append(rows, Row{Button{Text: Folder(name), CallbackData: ProjectSessionsCallback(start + i), StylePrimary: false}})
 	}
 	rows = append(rows, Row{Button{Text: Sentence(ProjectAdd), CallbackData: AddActionCallback(b.dirKeys().KeyFor(root)), StylePrimary: true}})
+	if parent != root {
+		// Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is, the reader's «не везде есть кнопка
+		// возврата на директорию выше»: the projects screen browses a directory and carried no way out of it. Its
+		// way up draws the picker over the parent of the root it browses from, which is the screen that can keep
+		// walking.
+		rows = append(rows, Row{Button{Text: Sentence(DirUp), CallbackData: UpDirActionCallback(b.dirKeys().KeyFor(parent)), StylePrimary: true}})
+	}
 	if p.HasPagination() {
 		pageCb := func(pg int) string { return PageCallback(ScreenProjects, "", pg) }
 		rows = append(rows, PaginationRows(p, pageCb, nil)...)

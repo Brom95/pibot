@@ -23,11 +23,11 @@ import (
 
 // The page sizes row 1.2 asks for: the thirty-row directory budget spent by each screen's own controls first.
 // The picker carries choose, create, up and back; a file listing below its project root carries the row back to
-// its parent and nothing else; the projects screen carries add-project and back.
+// its parent and nothing else; the projects screen carries add-project, the way up and back.
 const (
 	pickerEntriesPaginated      = 24
 	fileListingEntriesPaginated = 27
-	projectsEntriesPaginated    = 26
+	projectsEntriesPaginated    = 25
 	directoryRowsBudget         = 30
 )
 
@@ -159,7 +159,7 @@ func TestTheProjectsScreenPaginatesAtItsOwnRowBudget(t *testing.T) {
 	rows := sentListingKeyboard(t, ft)
 	carried := projectControlCount(rows)
 	if carried != projectsEntriesPaginated {
-		t.Fatalf("the projects screen carries %d of %d projects on a page, want %d (the %d-row directory budget less add-project, back and the two paging controls)",
+		t.Fatalf("the projects screen carries %d of %d projects on a page, want %d (the %d-row directory budget less add-project, the way up, back and the two paging controls)",
 			carried, total, projectsEntriesPaginated, directoryRowsBudget)
 	}
 	if len(rows) > directoryRowsBudget {
