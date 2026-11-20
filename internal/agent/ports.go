@@ -89,6 +89,23 @@ type SessionCatalog interface {
 // What a record has to do with a running conversation is not here: only the centre knows which
 // conversations are live, so the centre marks "current" itself and this side answers with no opinion
 // about it.
+// SessionHandoffOrder is one run's order for the session that comes after it, read out of the record the
+// agent keeps about its own conversation. It carries no decision: ending one conversation's host and raising
+// a fresh one is the centre's act, and this is the fact that act is made from.
+type SessionHandoffOrder struct {
+	// Ordered says the record holds an order placed after that turn's last message entry.
+	Ordered bool
+	// Command is what the ordered session is to begin with, carried whole.
+	Command string
+	// Reason is why the work belongs to a session that did not exist when the order was written. Nothing
+	// branches on it; it is there for whoever reads the order after the run is gone.
+	Reason string
+	// AtMs is the moment the order was written, in milliseconds, read from whichever stamp shape the writer
+	// used. Zero means the order names no moment, and a centre treats an order of unknown age as one it is not
+	// looking at - the rule the ending statement's age already follows.
+	AtMs int64
+}
+
 type SessionRecords interface {
 	// ProjectsWithRecords reports the project directories this agent holds session records in.
 	ProjectsWithRecords(ctx context.Context) ([]ProjectMeta, error)
@@ -116,6 +133,14 @@ type SessionRecords interface {
 	// cannot answer out of its own memory - the first is TurnEnding - and it is asked because the answer
 	// outlives the process that wrote it (row 2.2 of run-ending-policy-belongs-to-the-extension).
 	EndingStatement(ctx context.Context, ref SessionRef) (RunEndingStatement, bool, error)
+
+	// HandoffOrder reports the order one record's run placed for its own next session: the command that session
+	// is to begin with, the reason it belongs to a session that did not exist when the order was written, and
+	// the moment it was written. The second answer says whether this agent holds the record at all; a held
+	// record whose run placed no order is answered as a held record with no order - the difference a centre
+	// needs before it ends one host and raises another (row 4.1 of bridge-doors-and-session-handoff). Only an
+	// order standing after the record's last message entry is that turn's order.
+	HandoffOrder(ctx context.Context, ref SessionRef) (SessionHandoffOrder, bool, error)
 
 	// TurnEnding reports what one record's final turn reached. The second answer says whether this
 	// agent holds the record at all, so a record that is not there is never answered as a turn that

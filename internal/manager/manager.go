@@ -800,6 +800,13 @@ func (noRecords) EndingStatement(context.Context, agent.SessionRef) (agent.RunEn
 	return agent.RunEndingStatement{}, false, errNoSessionRecords
 }
 
+// An order for a later session is a fact about a record, so a centre holding no reading of the agent's records
+// says that rather than answering "no order was placed" - the two are different facts and only the first is
+// true here.
+func (noRecords) HandoffOrder(context.Context, agent.SessionRef) (agent.SessionHandoffOrder, bool, error) {
+	return agent.SessionHandoffOrder{}, false, errNoSessionRecords
+}
+
 func (noRecords) RecordsIn(context.Context, string) ([]agent.SessionMeta, error) {
 	return nil, errNoSessionRecords
 }

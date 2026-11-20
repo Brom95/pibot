@@ -212,6 +212,13 @@ func (c *countRecordReads) snapshot() map[string]int {
 
 func (c *countRecordReads) called(method string) int { return c.snapshot()[method] }
 
+// The order a run placed for its next session is counted like every other ask, against a reading that really
+// answers.
+func (c *countRecordReads) HandoffOrder(ctx context.Context, ref agent.SessionRef) (agent.SessionHandoffOrder, bool, error) {
+	c.call("HandoffOrder")
+	return c.inner.HandoffOrder(ctx, ref)
+}
+
 func (c *countRecordReads) ProjectsWithRecords(ctx context.Context) ([]agent.ProjectMeta, error) {
 	c.call("ProjectsWithRecords")
 	return c.inner.ProjectsWithRecords(ctx)

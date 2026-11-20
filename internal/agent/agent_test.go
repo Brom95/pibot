@@ -379,7 +379,10 @@ var portShape = map[string][]string{
 	// keeps, and that read joins this port rather than becoming a second way a centre reaches an agent's
 	// files - the same reason TurnEnding is here. Row 5.2 of the same change carries the same sentence into
 	// ARCHITECTURE.md and the two package notes.
-	"SessionRecords": {"ClearUnheld", "EndingStatement", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
+	// The seventh ask arrives with change bridge-doors-and-session-handoff, row 4.1: the order one run placed
+	// for its own next session is a fact about a record, so it is read through this port rather than by a centre
+	// opening the agent's file - the same reason EndingStatement and TurnEnding are here.
+	"SessionRecords": {"ClearUnheld", "EndingStatement", "HandoffOrder", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
 	"ProjectSource":  {"MergedProjects", "Projects"},
 	"CommandSource":  {"Commands", "RefreshCommands"},
 	// RuntimeFacts embeds LiveFigures: the figures are declared once, in LiveFigures, which a centre can
