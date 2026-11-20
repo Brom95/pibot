@@ -28,7 +28,12 @@ const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
 const SOURCES = ["workbench.ts", "openspec-core.js", "journal-core.js", "user-ask.ts", "user-ask-core.js"];
-const LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js", "workbench/journal-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js"];
+// The sources of the units the installer currently declares: the flat-layout sweep below can only answer for
+// those, because a leftover of a retired unit is a file this run declares nothing about (row 1.2 is its row).
+// Row 1.1 of bridge-doors-and-session-handoff: two units, each its own directory. The bridge unit's bytes are
+// still the workbench's bytes until row 2.1 moves the doors whose act belongs to the bridge.
+const LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js", "workbench/journal-core.js",
+	"pibot-integration/index.ts", "pibot-integration/openspec-core.js", "pibot-integration/journal-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js", "workbench/journal-core.js"];
 
@@ -134,9 +139,14 @@ test("a source that moved on is installed over the copy the installer wrote, wit
 	writeFileSync(target, readFileSync(target, "utf8") + "\n// a line the repository added later\n");
 	const again = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
 	assert.equal(again.status, 0, `a re-run over an installed machine must succeed: ${again.stderr}`);
-	assert.match(again.stdout, new RegExp(`0 installed, 1 updated, ${LAYOUT.length - 1} unchanged`), again.stdout);
+	// One source, two destinations: the bridge unit carries the same bytes as its own copy (design decision 2),
+	// so one repository edit is two installed updates.
+	assert.match(again.stdout, new RegExp(`0 installed, 2 updated, ${LAYOUT.length - 2} unchanged`), again.stdout);
 	assert.match(again.stdout, /updated .*workbench\/openspec-core\.js - the bytes here were the ones this installer left/, again.stdout);
-	assert.equal(readFileSync(join(dest, "workbench/openspec-core.js"), "utf8"), readFileSync(target, "utf8"));
+	assert.match(again.stdout, /updated .*pibot-integration\/openspec-core\.js - the bytes here were the ones this installer left/, again.stdout);
+	for (const rel of ["workbench/openspec-core.js", "pibot-integration/openspec-core.js"]) {
+		assert.equal(readFileSync(join(dest, rel), "utf8"), readFileSync(target, "utf8"), rel + " is not the bytes of the one source");
+	}
 });
 
 test("bytes that are not the installer's are refused without --force, named by both hashes, and kept", () => {
@@ -145,7 +155,7 @@ test("bytes that are not the installer's are refused without --force, named by b
 	const dest = join(where, "extensions");
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
-	const installed = join(dest, "user-ask/user-ask-core.js");
+	const installed = join(dest, "pibot-integration/journal-core.js");
 	writeFileSync(installed, readFileSync(installed, "utf8") + "\n// somebody else wrote this\n");
 	const refused = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
 	assert.notEqual(refused.status, 0, "a file whose bytes are not the record's must still stop the run");
@@ -249,7 +259,7 @@ test("a leftover file from the old flat layout is cleared away when it is the sh
 	// The reader's bug: the first installer wrote the module next to the tool at the top of the
 	// directory, and pi refused to start. The same install must clean up after that layout.
 	const dest = scratch();
-	for (const file of SOURCES) writeFileSync(join(dest, file), readFileSync(join(HERE, file)));
+	for (const file of ["workbench.ts", "openspec-core.js", "journal-core.js"]) writeFileSync(join(dest, file), readFileSync(join(HERE, file)));
 	const ran = runExt(["--dest", dest]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.match(ran.stdout, /removed stale flat install/);
@@ -310,7 +320,8 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// session and any codemode script will - measured 2026-11-18, one script call reached the deferred stores
 		// door with no search at all.
 		workbench: ["agent_surface", "openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"],
-		"user-ask": ["ask_user_question"],
+		// Until row 2.1 splits the doors, both units hold the same bytes, so both register the same names.
+		"pibot-integration": ["agent_surface", "openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");
@@ -325,6 +336,92 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	}
 	rmSync(dest, { recursive: true, force: true });
 });
+// Row 1.1 of bridge-doors-and-session-handoff: the reader's word of 2026-11-20 is that every extension of this
+// machine stands on its own. Two units are declared, each with its own directory and its own entry point, and the
+// retired name is refused rather than quietly installed from the old mapping.
+test("the installer knows two units: the workbench and the bridge integration (1.1)", () => {
+	const listed = runExt(["--list"]);
+	assert.equal(listed.status, 0, listed.stderr);
+	assert.deepEqual(listed.stdout.trim().split("\n").sort(), ["pibot-integration", "workbench"], "--list names the units this repository ships: " + listed.stdout);
+
+	// The bridge unit installs as its own extension: a directory with index.ts, exactly the layout pi loads.
+	const dest = join(scratch(), "extensions");
+	const bridge = runExt(["--dest", dest, "--extension=pibot-integration"]);
+	assert.equal(bridge.status, 0, bridge.stderr);
+	assert.deepEqual(tree(dest), ["pibot-integration/index.ts", "pibot-integration/journal-core.js", "pibot-integration/openspec-core.js"].sort(), "the bridge unit lands under its own directory: " + bridge.stdout);
+
+	// The retired unit: named on the command line, it is refused by name, with the known units named back.
+	const retired = runExt(["--dest", join(scratch(), "extensions"), "--extension=user-ask"]);
+	assert.notEqual(retired.status, 0, "user-ask is no longer a unit this repository ships");
+	assert.match(retired.stderr, /unknown extension: user-ask/, retired.stderr);
+	assert.ok(retired.stderr.includes("pibot-integration"), "the refusal names the units it does know: " + retired.stderr);
+});
+
+// Row 1.2 of bridge-doors-and-session-handoff: a unit this repository stopped shipping does not stay on an
+// installed machine as a phantom extension. The record of what the installer wrote is what makes it the
+// installer's to remove, and a directory the record never named is not its to touch.
+function recordLine(dest, rel, sourceRel) {
+	const where = join(dest, rel);
+	const sha = spawnSync("sha256sum", [where], { encoding: "utf8" }).stdout.split(" ")[0];
+	return where + "\t" + sha + "\t" + join(HERE, sourceRel);
+}
+
+// The same line, hashing the shipped source instead of the bytes on disk: the record of a machine whose file
+// was edited under it.
+function recordSourceLine(dest, rel, sourceRel) {
+	const sha = spawnSync("sha256sum", [join(HERE, sourceRel)], { encoding: "utf8" }).stdout.split(" ")[0];
+	return join(dest, rel) + "\t" + sha + "\t" + join(HERE, sourceRel);
+}
+
+test("a unit this installer wrote and no longer declares is retired; one it never wrote is named and kept (1.2)", () => {
+	// The machine of the earlier release: an install that carried the `user-ask` unit, with its two record lines.
+	const dest = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest]).status, 0);
+	const recPath = join(dest, ".pibot-installed");
+	mkdirSync(join(dest, "user-ask"), { recursive: true });
+	copyFileSync(join(HERE, "user-ask.ts"), join(dest, "user-ask", "index.ts"));
+	copyFileSync(join(HERE, "user-ask-core.js"), join(dest, "user-ask", "user-ask-core.js"));
+	const extra = recordLine(dest, "user-ask/index.ts", "user-ask.ts") + "\n" + recordLine(dest, "user-ask/user-ask-core.js", "user-ask-core.js");
+	writeFileSync(recPath, readFileSync(recPath, "utf8") + extra + "\n");
+
+	const ran = runExt(["--dest", dest]);
+	assert.equal(ran.status, 0, ran.stderr);
+	assert.match(ran.stdout, /retired .*user-ask\/index\.ts/, "the retirement is said, with the path: " + ran.stdout);
+	assert.equal(existsSync(join(dest, "user-ask")), false, "the retired unit leaves no directory behind");
+	assert.deepEqual(tree(dest), LAYOUT.slice().sort(), ran.stdout);
+	const rows = readFileSync(recPath, "utf8").trim().split("\n");
+	assert.equal(rows.length, LAYOUT.length, "the record loses the retired lines and keeps the rest: " + rows.join(" | "));
+	const clean = runExt(["--dest", dest, "--check"]);
+	assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+	assert.match(clean.stdout, /agent extensions check: \d+ same, 0 differ, 0 missing/, clean.stdout);
+
+	// A directory no line of the record names belongs to somebody else: named in the answer, untouched.
+	const dest2 = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest2]).status, 0);
+	mkdirSync(join(dest2, "somebody-else"), { recursive: true });
+	writeFileSync(join(dest2, "somebody-else", "index.ts"), "not this installer's\n");
+	const kept = runExt(["--dest", dest2]);
+	assert.equal(kept.status, 0, kept.stderr);
+	assert.equal(readFileSync(join(dest2, "somebody-else", "index.ts"), "utf8"), "not this installer's\n", "left where it stands");
+	assert.ok(kept.stdout.includes("somebody-else/index.ts"), "and named, so nobody reads it as installed by this run: " + kept.stdout);
+
+	// Bytes the record never left are refused, not removed; --force says the reader means it.
+	const dest3 = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest3]).status, 0);
+	mkdirSync(join(dest3, "user-ask"), { recursive: true });
+	const victim = join(dest3, "user-ask", "index.ts");
+	// The record says the shipped bytes stand there; the machine holds other bytes. That is the case the
+	// refusal is for, so the line hashes the source, not what the test just wrote.
+	writeFileSync(join(dest3, ".pibot-installed"), readFileSync(join(dest3, ".pibot-installed"), "utf8") + recordSourceLine(dest3, "user-ask/index.ts", "user-ask.ts") + "\n");
+	writeFileSync(victim, "edited on the machine\n");
+	const refused = runExt(["--dest", dest3]);
+	assert.notEqual(refused.status, 0, "bytes that are not the record's must stop the run: " + refused.stdout);
+	assert.ok(existsSync(victim), "and keep the file");
+	const forced = runExt(["--dest", dest3, "--force"]);
+	assert.equal(forced.status, 0, forced.stderr);
+	assert.equal(existsSync(victim), false, "--force retires it");
+});
+
 // Row 4.1 of drop-the-speaking-guidance: the reader''s word of 2026-11-20 takes the Russian out of the installers,
 // and the rule of this repository is that code and documentation are written in English. The guard reads the whole
 // answer - help, the per-declaration state lines, the summary and a refusal - because the mixed text sat in all

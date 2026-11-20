@@ -1,0 +1,215 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Carrying the split and the hand-off order end to end in this session.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T08:50:42Z",
+    "set_by": "agent",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "files_for() is where the destination layout is declared; pi reads every top-level .ts/.js as an extension, so each unit is a directory with index.ts.",
+        "Do not move any door in this row - the declared set and the installed bytes must stay byte-identical until row 2.1."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "The record is the only proof a directory is this installer's; the stale-flat-layout block already holds the same shape of decision, mirror its refusal wording.",
+        "This row lands before row 2.1 so no machine ever carries two claimants of `ask_user_question`."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/user-ask.ts"
+      ],
+      "notes": [
+        "Move, do not rewrite: the description text and the bounds of each door keep their bytes, so the surface-budget test measures the same cost after the move.",
+        "The two cores travel as sources installed into the new directory: user-ask-core.js and journal-core.js."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The classifier of the ending kind moves with the writer; the four contract spellings stay byte-identical or the bridge answers an unrecognised cause.",
+        "Only the writer moves: no Go file changes in this row."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs"
+      ],
+      "notes": [
+        "Name it `start_next_session`: a script reaches it as tools.start_next_session({...}), and the mode-message catalog needs a line for it (row 6.1).",
+        "The answer must not promise an act this process performs - restart_own_host is the precedent for those refusal words."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs"
+      ],
+      "notes": [
+        "Write at agent_end beside the run-ending entry: a tool-call write would sit before the run's messages and break the positional read the bridge uses.",
+        "Bound the command length in the core, with the bound as an argument, so the wiring test can cross it without a 10-minute wait."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs",
+        "internal/agent/pi/session_handoff.go"
+      ],
+      "notes": [
+        "The spelling is `pibot:session-handoff`; the Go constant is declared in the row-4.1 file, so this row lands together with it or expects red."
+      ]
+    },
+    "3.4": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs"
+      ],
+      "notes": [
+        "In-memory for the second-ask refusal is enough: the spend fact is the bridge's (row 4.4), not this process's."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/agent/pi/session_handoff.go",
+        "internal/agent/pi/session_handoff_test.go",
+        "internal/agent/ports.go",
+        "internal/agent/live.go"
+      ],
+      "notes": [
+        "Reuse recordTailLines and the stamp reading of EndingStatement - one tail read answers both questions.",
+        "A hand-off entry written before the last message entry of a turn is not that turn's order: the positional rule of statedEndingName is the model."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/session_handoff.go",
+        "internal/manager/manager_session_handoff_test.go",
+        "internal/manager/chatstate.go"
+      ],
+      "notes": [
+        "Reuse endHostForSelfRestartAsk's shape, not its marker: the cause here is the entry read in row 4.1.",
+        "captureSession must run after the fresh raise, or the overlay keeps naming the ended session and attachPersisted would switch the next process back onto it."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "internal/agent/pi/protocol.go",
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/session_handoff_test.go",
+        "internal/agent/live.go"
+      ],
+      "notes": [
+        "New PromptPurpose: start_the_next_session.",
+        "The sentence names the session that ordered the act; the tag alone is what tells the extension on the other side whose hand opened the run."
+      ]
+    },
+    "4.4": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/manager/manager_session_handoff_test.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "The spend rides the chat overlay with a key of the entry id, not a cache file (design decision 7).",
+        "selfWakeUnitNames already answers the unit and the control a refusal may name - do not spell a command in the centre."
+      ]
+    },
+    "4.5": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/manager/manager_session_handoff_test.go",
+        "internal/manager/announce_reboot_test.go"
+      ],
+      "notes": [
+        "The pattern is oweFromTheWakeFile: read the record before the memory, spend at the act.",
+        "A record read at wake-up must not re-open a session already opened by this bridge - the entry id spent in row 4.4 is the guard."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "internal/contract/events.go",
+        "internal/manager/session_handoff.go",
+        "internal/manager/manager_session_handoff_test.go"
+      ],
+      "notes": [
+        "EmitAgentReport is the path already used for the self-restart reports; the centre spells no sentence."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/wording_refusals.go",
+        "internal/ui/telegram/session_handoff_wording_test.go"
+      ],
+      "notes": [
+        "The age of the order travels as a measured interval, as the self-restart reports already do.",
+        "A refused order names the bound and the reader's control, never a mechanism the centre invented."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "deps.surfaceRecords already reads .pibot-installed: derive the set of installed extension directories from its destination paths.",
+        "Keep exactly one mode notice per process - a second registration would tell the run its mode twice."
+      ]
+    },
+    "6.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's words of 2026-11-20: every extension stands on its own, and self-improvement may override their self-definition.",
+        "Rewrite one sentence, keep the rule's other sentences byte-identical, and check the long-sentence share the same test measures."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "tools/agent-measure/tool-surface.mjs"
+      ],
+      "notes": [
+        "It imports buildTools and TOOL_CATALOG from workbench.ts today - the moved doors must not silently drop out of the count.",
+        "Quote the number the script printed, in its own words."
+      ]
+    },
+    "6.4": {
+      "files": [
+        "ARCHITECTURE.md",
+        "openspec/specs/agent-host-restart/spec.md"
+      ],
+      "notes": [
+        "The current sentence cites workbench.ts line numbers measured in 2026; re-read them, do not adjust them by hand.",
+        "A main spec's Purpose is edited in the live spec, not in a delta - the CLI's own guidance for specs says so."
+      ]
+    }
+  }
+}

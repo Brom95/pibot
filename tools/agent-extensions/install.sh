@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # pibot agent extensions installer
 #
-# Installs the tools this repository ships for pi processes - the workbench and the ask door, from
-# tools/agent-extensions/ - into a pi extensions directory, and reports what it did.
+# Installs the tools this repository ships for pi processes - the workbench and the bridge integration,
+# from tools/agent-extensions/ - into a pi extensions directory, and reports what it did.
 #
 # THE LAYOUT IS NOT COSMETICS. pi takes EVERY .ts and .js file sitting at the top of the extensions
 # directory for an extension (docs/extensions.md, "Extension Locations"), so a plain module there
@@ -46,7 +46,8 @@ Usage: tools/agent-extensions/install.sh [--dest DIR] [--extension NAME[,NAME...
                                                 [--force] [--list] [-h|--help]
 
   --dest DIR        pi's extensions directory (default ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Install only the named extensions, comma-separated (known: workbench, user-ask).
+  --extension NAME  Install only the named extensions, comma-separated (known: workbench,
+                    pibot-integration).
   --force           Replace the files in the destination even when they differ from the repository copies.
   --list            List the known extensions and exit.
   --check           Report the state of each declaration only: same, differs, missing. Writes nothing.
@@ -60,7 +61,7 @@ knew nothing of this repository's files: a missing tool named by a rules table r
 EOF
 }
 
-known_names() { printf "workbench\nuser-ask\n"; }
+known_names() { printf "workbench\npibot-integration\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
@@ -75,9 +76,14 @@ files_for() {
       printf "openspec-core.js=workbench/openspec-core.js\n"
       printf "journal-core.js=workbench/journal-core.js\n"
       ;;
-    user-ask|user_ask|user-ask.ts)
-      printf "user-ask.ts=user-ask/index.ts\n"
-      printf "user-ask-core.js=user-ask/user-ask-core.js\n"
+    # Row 1.1 of bridge-doors-and-session-handoff: the bridge unit is declared here as its own directory.
+    # Its bytes are still the workbench's bytes - the doors whose act belongs to the bridge move into this
+    # directory in row 2.1 of the same change, and their sources move with them. Two units are declared, and
+    # `user-ask` is no longer one of them: the question door is a bridge capability, so it lands here.
+    pibot-integration|pibot_integration|integration)
+      printf "workbench.ts=pibot-integration/index.ts\n"
+      printf "openspec-core.js=pibot-integration/openspec-core.js\n"
+      printf "journal-core.js=pibot-integration/journal-core.js\n"
       ;;
     *) return 1 ;;
   esac
@@ -274,7 +280,77 @@ for entry in ${entries}; do
   fi
 done
 
-printf "agent extensions: %d installed, %d updated, %d unchanged -> %s\n" "${installed}" "${updated}" "${unchanged}" "${DEST_DIR}"
+# Row 1.2 of bridge-doors-and-session-handoff: a unit this repository stopped shipping must not stay on an
+# installed machine, where pi keeps reading it as an extension of its own and a reader has no way to tell that
+# the question door is standing twice. The record of the bytes this installer wrote is what makes a leftover its
+# own to remove; bytes the record never left there are refused, exactly as an overwrite of a live file is refused,
+# and --force says the reader means it.
+declared_paths=""
+for entry in ${entries}; do
+  declared_paths="${declared_paths}${declared_paths:+ }${DEST_DIR}/${entry#*=}"
+done
+
+claim_declared() {
+  local want="$1" one
+  for one in ${declared_paths}; do
+    [[ "${one}" == "${want}" ]] && return 0
+  done
+  return 1
+}
+
+claim_recorded() {
+  [[ -n "$(record_get "$1")" ]]
+}
+
+retired=0
+if [[ -f "${RECORD}" ]]; then
+  while IFS=$'\t' read -r rec_path rec_sha rec_src; do
+    [[ -n "${rec_path}" ]] || continue
+    claim_declared "${rec_path}" && continue
+    if [[ ! -f "${rec_path}" ]]; then
+      record_drop "${rec_path}"
+      continue
+    fi
+    if { [[ -n "${rec_sha}" ]] && [[ "${rec_sha}" == "$(sha_of "${rec_path}")" ]]; } || [[ "${FORCE}" == "1" ]]; then
+      rm -f "${rec_path}"
+      record_drop "${rec_path}"
+      rmdir --ignore-fail-on-non-empty "$(dirname "${rec_path}")" 2>/dev/null || true
+      if [[ -f "${rec_src}" ]]; then
+        log "retired ${rec_path} - a unit this repository no longer declares, and these were its bytes"
+      else
+        log "retired ${rec_path} - a unit this repository no longer declares"
+      fi
+      retired=$((retired + 1))
+    else
+      printf "ERROR: %s stands where a unit this installer no longer declares wrote it, and its bytes are not the bytes the record says were left there.\n" "${rec_path}" >&2
+      if [[ -f "${rec_src}" ]]; then
+        diff -u "${rec_path}" "${rec_src}" >&2 || true
+      fi
+      fail "pi would still read it as an extension of its own; remove it yourself, or run with --force to retire it"
+    fi
+  done < "${RECORD}"
+fi
+
+# A directory the record never named is somebody else's, and pi reads it as an extension just the same. It is
+# left exactly where it stands and named in the answer, so a count of "unchanged" is never read as "this run owns
+# everything in this directory".
+for dir in "${DEST_DIR}"/*/; do
+  [[ -d "${dir}" ]] || continue
+  base="${dir%/}"
+  stray=""
+  stray_count=0
+  while IFS= read -r one; do
+    [[ -n "${one}" ]] || continue
+    claim_declared "${one}" && continue
+    claim_recorded "${one}" && continue
+    stray_count=$((stray_count + 1))
+    [[ -n "${stray}" ]] || stray="${one}"
+  done < <(find "${base}" -maxdepth 2 -type f \( -name '*.ts' -o -name '*.js' -o -name '*.mjs' -o -name '*.mts' -o -name '*.cjs' \) | sort)
+  [[ "${stray_count}" -gt 0 ]] || continue
+  log "left alone, not installed by this tool: ${base:"${#DEST_DIR}"+1}/${stray:"${#base}"+1} (${stray_count} code file(s) here pi reads as an extension of its own)"
+done
+
+printf "agent extensions: %d installed, %d updated, %d unchanged, %d retired -> %s\n" "${installed}" "${updated}" "${unchanged}" "${retired}" "${DEST_DIR}"
 
 printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
 printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"
