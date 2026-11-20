@@ -112,4 +112,3 @@ func HandoffOrderOf(ev map[string]any) (agent.SessionHandoffOrder, bool) {
 	order.AtMs = statementStamp(data["at"])
 	return order, true
 }
-

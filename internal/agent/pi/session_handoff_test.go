@@ -88,7 +88,6 @@ func TestAnOrderWrittenBeforeTheLastMessageOfATurnIsNotThatTurnsOrder(t *testing
 	}
 }
 
-
 // The frame row 4.3 adds: the ordered command reaches the fresh session as a prompt this bridge wrote, and the only
 // thing the extension on the other side has to tell it from the reader's word is the tag at its start
 // (agent.HarnessPromptTag, row 3.4 of work-resumes-on-the-readers-word). The command is not reworded - it is what the

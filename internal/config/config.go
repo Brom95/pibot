@@ -28,10 +28,10 @@ type Config struct {
 	// HandoffWindowMs is PIBOT_HANDOFF_WINDOW_MS: how long an act of ending one host and raising another stands
 	// against the next order read for the same conversation. It is read from the environment and written to the
 	// document only when the reader stated it; zero leaves the centre default (manager.defaultHandoffWindow).
-	HandoffWindowMs int `json:"handoffWindowMs,omitempty"`
-	StateFile             string   `json:"stateFile"`
-	TempDir               string   `json:"tempDir"`
-	LogFile               string   `json:"logFile"`
+	HandoffWindowMs int    `json:"handoffWindowMs,omitempty"`
+	StateFile       string `json:"stateFile"`
+	TempDir         string `json:"tempDir"`
+	LogFile         string `json:"logFile"`
 
 	configPath string
 }

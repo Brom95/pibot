@@ -125,7 +125,7 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 		Purpose: agent.PurposeStartNextSession,
 		// The reason the frame names is the session the order stands in: the fresh process is told where its first
 		// instruction came from, and the ordering reason itself stays in that record.
-		Reason:  ordering,
+		Reason: ordering,
 	}); err != nil {
 		log.Printf("pibot: session hand-off chat=%d: the fresh process is up but the ordered command did not reach it: %v", chatID, err)
 		return false

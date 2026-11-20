@@ -59,7 +59,6 @@ func TestTheCentreEndsTheHostAndRaisesAFreshProcessForAnOrderTheRunPlaced(t *tes
 	}
 }
 
-
 // Row 4.4 of bridge-doors-and-session-handoff: one order ends one host, and a chain of orders stands under a
 // window the refusal names. The window and the clock are arguments of the act, so these cases move a clock rather
 // than sleep, and the window is the one PIBOT_HANDOFF_WINDOW_MS names for the running centre.
@@ -140,7 +139,6 @@ func TestAnOrderInsideAStandingHandOffWindowIsRefusedNamingTheWindowItsAgeAndThe
 		t.Fatalf("an order past the window was still refused: revives=%d journal:\n%s", fake.revives, journal)
 	}
 }
-
 
 // Row 4.5 of bridge-doors-and-session-handoff: a bridge that died between the order and the act does not take the
 // order with it. The order stands in the record the agent keeps, and the centre that comes after reads the record
