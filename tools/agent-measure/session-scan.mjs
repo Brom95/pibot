@@ -17,7 +17,8 @@
 // a class named for planning files that matched any path under the planning directory (2026-11-18).
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The tools of this machine that answer with a refusal by contract, each scoped to the tool whose name its
 // refusal begins with. Matching the word "refused" in any tool's output was one of the two sighted failures:
@@ -511,20 +512,46 @@ export const PLANNING_DOORS = [
 	"openspec_install_update",
 ];
 
+/** The registry every door of this machine is declared in, found beside this script rather than by the
+ * working directory a caller happens to run from.
+ */
+export const REGISTRY_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "..", "agent-extensions", "workbench.ts");
+
+/** The planning doors out of the registry the extension declares: a door of this machine's planning capability
+ * is named by the capability, so the set is read rather than remembered. Row 1.5 of wrapper-aware-session-counts
+ * is why: the hand-written PLANNING_DOORS below left out `openspec_write`, a door this repository registers, and
+ * one live record named 59 of its calls to the deeper reading while this script never named the door at all.
+ */
+export function planningDoorsOf(registry) {
+	return (registry && registry.names ? registry.names : []).filter((name) => name.startsWith("openspec_"));
+}
+
+/** The registry read from the source above, with its failure carried in the answer rather than swallowed: the
+ * report prints which door list it counted from, and a fallback that says so is honest in a way a silent one is not.
+ */
+export function readPlanningRegistry() {
+	try {
+		return registeredFromSource(REGISTRY_SOURCE, readFileSync(REGISTRY_SOURCE, "utf8"));
+	} catch (failure) {
+		return { names: [], deferred: [], source: REGISTRY_SOURCE, error: failure.message };
+	}
+}
+
 /**
  * The pair a cost claim needs on one line: how many calls went to a planning door, and how many readings of
  * the planning files the shell still did. Before this, the script counted only the second half, so the claim
  * that a door took a shell reading away was argued from two separate runs. Counted for a window and for the
  * session, the numbers say where the reading still happens.
  */
-export function planningPair(calls, results) {
+export function planningPair(calls, results, registeredDoors) {
+	const doorList = Array.isArray(registeredDoors) && registeredDoors.length ? registeredDoors : PLANNING_DOORS;
 	let doors = 0;
 	let shellReads = 0;
 	let planningFiles = 0;
 	let cliVerbs = 0;
 	let otherDocs = 0;
 	for (const call of calls) {
-		if (PLANNING_DOORS.indexOf(call.name) !== -1) {
+		if (doorList.indexOf(call.name) !== -1) {
 			doors += 1;
 			continue;
 		}
@@ -570,7 +597,8 @@ export function wrapperShare(calls) {
  * reading - the one naming each dead script and the error it died on - is
  * tools/agent-measure/wrapper-call-scan.py, and the report points at it rather than repeating it.
  */
-export function innerPlanningPair(calls, results) {
+export function innerPlanningPair(calls, results, registeredDoors) {
+	const doorList = Array.isArray(registeredDoors) && registeredDoors.length ? registeredDoors : PLANNING_DOORS;
 	let doors = 0;
 	let deadDoors = 0;
 	let shellReads = 0;
@@ -585,7 +613,7 @@ export function innerPlanningPair(calls, results) {
 		const died = Boolean(results.get(call.id) && results.get(call.id).isError);
 		for (const match of String(code).matchAll(INNER_DOOR_CALL)) {
 			const door = match[1];
-			if (PLANNING_DOORS.indexOf(door) === -1) continue;
+			if (doorList.indexOf(door) === -1) continue;
 			doors += 1;
 			byDoor.set(door, (byDoor.get(door) || 0) + 1);
 			if (died) deadDoors += 1;
@@ -799,9 +827,20 @@ export function report(walked, depth, rule) {
 	const sent = (list) => list.filter((call) => String(classify(call, walked.results.get(call.id)) || "").startsWith(SENT_BACK_CLASS + ":")).length;
 	lines.push(`  ${SENT_BACK_CLASS}: ${sent(flat)} in the session, ${sent(tail)} in the window (the call was asked for again, and the next one usually did the work)`);
 
-	const pairWindow = planningPair(tail, walked.results);
-	const pairSession = planningPair(flat, walked.results);
+	// Row 1.5 of wrapper-aware-session-counts: the doors are named by the registry the extension declares, read
+	// beside this script - not remembered in a list here. The hand-written PLANNING_DOORS left out openspec_write
+	// (59 calls in one live record, named by the deeper reading and never by this one), so the list it falls back to
+	// is printed as what it is when the registry cannot be read.
+	const registry = readPlanningRegistry();
+	const countedDoors = planningDoorsOf(registry);
+	const pairWindow = planningPair(tail, walked.results, countedDoors);
+	const pairSession = planningPair(flat, walked.results, countedDoors);
 	lines.push("\n=== the planning pair: the doors called, and the shell readings of planning files they were to replace ===");
+	lines.push(
+		countedDoors.length
+			? `  door list: ${countedDoors.length} planning doors read from ${registry.source}: ${countedDoors.join(", ")}`
+			: `  door list: the built-in ${PLANNING_DOORS.length} names (${PLANNING_DOORS.join(", ")}); the registry at ${REGISTRY_SOURCE} was not readable (${registry.error})`
+	);
 	lines.push(`  window (the last ${tail.length} calls): ${plural(pairWindow.doors, "door call")}, ${plural(pairWindow.shellReads, "shell reading")} of planning files`);
 	lines.push(`  session (${flat.length} calls): ${plural(pairSession.doors, "door call")}, ${plural(pairSession.shellReads, "shell reading")} of planning files`);
 	// The pair split out, because one number over three classes cannot be quoted honestly: it used to gather
@@ -815,7 +854,7 @@ export function report(walked, depth, rule) {
 	// naming every dead script and its error - is pointed at, not repeated here.
 	const share = wrapperShare(flat);
 	if (share.wrapper > 0) {
-		const inside = innerPlanningPair(flat, walked.results);
+		const inside = innerPlanningPair(flat, walked.results, countedDoors);
 		const named = inside.byDoor.map(([name, count]) => `${name} ${count}`).join(", ");
 		lines.push(
 			`  wrapper-only session: ${share.wrapper} of ${share.total} calls are the wrapper tool (${WRAPPER_TOOL}), so the two lines above count the wrapper and cannot see the doors; ` +
@@ -845,8 +884,8 @@ export function report(walked, depth, rule) {
 	lines.push("\n=== the last 12 windows, split at every message the reader sent ===");
 	walked.windows.slice(-12).forEach((window) => {
 		const bad = window.calls.filter((call) => wastedReason(call, walked.results.get(call.id), walked.inFlight)).length;
-		const pair = planningPair(window.calls, walked.results);
-		const insideWindow = share.wrapper > 0 ? innerPlanningPair(window.calls, walked.results) : null;
+		const pair = planningPair(window.calls, walked.results, countedDoors);
+		const insideWindow = share.wrapper > 0 ? innerPlanningPair(window.calls, walked.results, countedDoors) : null;
 		const pairWords = insideWindow
 			? `doors ${pair.doors} outer / ${insideWindow.doors} inside the wrapper, shell ${pair.shellReads} outer / ${insideWindow.shellReads} inside`
 			: `doors ${pair.doors}, shell ${pair.shellReads}`;

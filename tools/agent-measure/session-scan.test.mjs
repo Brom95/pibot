@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { callAt, classify, innerPlanningPair, loadoutOf, nestedRuns, proseLanguageCount, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk, wrapperShare } from "./session-scan.mjs";
+import { callAt, classify, innerPlanningPair, loadoutOf, nestedRuns, planningDoorsOf, proseLanguageCount, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk, wrapperShare } from "./session-scan.mjs";
 
 const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
 
@@ -643,3 +643,27 @@ test("every pointer to the inside reading names a script that is there (1.2)", (
 	assert(pointer, "the report points at the deeper reading by path: " + out);
 	assert(existsSync(join(repoRoot, pointer[1])), "the report points at " + pointer[1] + ", which does not open from the repository root");
 });
+
+// Row 1.5 of wrapper-aware-session-counts. The doors both readings count are drawn from a list one hand wrote
+// down, and that list left out a door this repository registers: measured on this machine's session record 2026-11-20,
+// wrapper-call-scan.py names `openspec_write 59 in scripts that died: 7` while the JS reading's line names 195 planning
+// door calls and never names openspec_write at all. The authority is the registry the extension declares, which
+// registeredFromSource already reads for the reach question.
+test("the planning door set comes from the registry the extension declares (1.5)", () => {
+	const registry = { names: ["openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "service_journal", "agent_surface"], deferred: ["agent_surface"], source: "fixture" };
+	assert.deepEqual(planningDoorsOf(registry), ["openspec_query", "openspec_row_close", "openspec_write", "openspec_work"], "the registered planning doors, openspec_write among them");
+});
+
+test("a door the repository registers is counted by the JS reading, and one it does not is not (1.5)", () => {
+	const registered = call("codemode", { code: 'await tools.openspec_write({ action: "artifact", change: "c", kind: "tasks" });' });
+	const ghost = call("codemode", { code: 'await tools.openspec_ghost({ action: "rows" });' });
+	const walked = walk([sessionHead, user("count the doors"), registered.line, resultOf(registered.id, "codemode", "wrote", false), ghost.line, resultOf(ghost.id, "codemode", "wrote", false)]);
+	const flat = walked.windows.reduce((all, one) => all.concat(one.calls), []);
+	const inside = innerPlanningPair(flat, walked.results, planningDoorsOf(registryOf("fixture-registry")));
+	assert.equal(inside.doors, 1, "openspec_write is counted once: " + JSON.stringify(inside.byDoor));
+	assert.deepEqual(inside.byDoor, [["openspec_write", 1]], "the door a made-up name does not join the count: " + JSON.stringify(inside.byDoor));
+});
+
+function registryOf(tag) {
+	return { names: ["openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "service_journal"], deferred: [], source: tag };
+}
