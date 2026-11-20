@@ -342,6 +342,10 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// told, in two kinds.
 		"ReportSessionHandoffOpened": true, "ReportSessionHandoffRefused": true,
 		"ReportSelfRestartWakeOwed": true,
+		// ReportSelfRestartWakeBlocked and the control it carries arrive with row 2.2 of
+		// the-self-restart-wake-up-opens-its-session: a wake-up whose raise gave up is a fact the conversation
+		// is told, with the control its reader can pull travelling as a value.
+		"ReportSelfRestartWakeBlocked": true,
 		// The three kinds of a long operation's own stages, and the interval the centre measured while
 		// waiting for it, arrive with the-bridge-waits-out-a-compaction row 4.1: a reader of a wait that
 		// ran into minutes was told the wait had finished, because the shared vocabulary had one word for
@@ -351,6 +355,7 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"ReportContextCompacting": true, "ReportContextCompactionCancelled": true,
 		"ReportContextCompactionFailed": true, "ReportInfo.Elapsed": true,
 		"Block.Report": true, "ReportInfo.Kind": true, "ReportInfo.Attempt": true, "ReportInfo.Detail": true,
+		"ReportInfo.Control": true,
 		// The two run-ending kinds arrive with row 1.2 of carry-agent-questions-to-the-interface: the
 		// agent side measures which ending happened, the centre reads only the kind, and the interface
 		// owns the words. Added 2026-11-05, the day the Master set the rule that the kernel decides what

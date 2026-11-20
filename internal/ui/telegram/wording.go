@@ -134,6 +134,10 @@ const (
 	// ReportSelfRestartWakeOwed words the opposite fact: a wake-up is owed and no run has brought it. The age of
 	// the ask rides the same interval slot the delivered wake-up uses.
 	ReportSelfRestartWakeOwed Code = "report-self-restart-wake-owed"
+	// ReportSelfRestartWakeBlocked words the harder fact of the same act: the wake-up never reached a
+	// session, because the raise gave up. The control the reader can pull rides its own slot, and the
+	// reason the harness gave arrives through the values ReportLine already passes through.
+	ReportSelfRestartWakeBlocked Code = "report-self-restart-wake-blocked"
 	// The two halves of what the centre did with the order one run placed for its own next session: the session it
 	// opened, and the order it refused because another such act still stands inside the window. The refused line
 	// exists in a timed form only - a bound with no age in it is not a bound the reader can act on.
@@ -542,6 +546,7 @@ var sentences = map[Code]string{
 	ReportSelfRestartWakeUp:     "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeUpAgo:  "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeOwed:   "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
+	ReportSelfRestartWakeBlocked: "🔁 Пробуждение по твоей заявке не открыло сессию. Контрол, которым можно вернуть сервис: " + ControlSlot + ".",
 	ReportSessionHandoffOpened:  "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
 	ReportSessionHandoffRefused: "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
@@ -580,6 +585,11 @@ var sentences = map[Code]string{
 // in ReportLine rather than in the code that measured the interval, which has no business knowing
 // that «мин» is how this interface says it.
 const IntervalSlot = "{interval}"
+
+// ControlSlot carries the control the centre read from the deployment record for a wake-up that could
+// not open its session. Like every slot here it is a marker in the table sentence, and fill decides
+// whether a value reaches it.
+const ControlSlot = "{control}"
 
 // OmittedSlot, TotalSlot and CallSlot mark the places the sentence of a cut tool block gives to the
 // characters this block left out, the characters the text runs to, and the handle of the call it came
@@ -636,6 +646,11 @@ func ReportLine(info contract.ReportInfo) string {
 		code = ReportSelfRestartEnded
 	case contract.ReportSelfRestartWakeOwed:
 		code = ReportSelfRestartWakeOwed
+	case contract.ReportSelfRestartWakeBlocked:
+		// A wake-up whose raise gave up: the reader is owed the control he can pull, not only the fact
+		// that something is owed. The reason the harness gave rides the values this function already
+		// passes through below.
+		code = ReportSelfRestartWakeBlocked
 	case contract.ReportSelfRestartWakeUp:
 		// The age of the window is what the reader asked to see beside the wake-up, and it is a measured
 		// interval rather than a value the agent handed over - so the interval picks the sentence, the way
@@ -662,6 +677,9 @@ func ReportLine(info contract.ReportInfo) string {
 		return ""
 	}
 	line := sentences[code]
+	if slot := strings.Index(line, ControlSlot); slot >= 0 {
+		line = line[:slot] + strings.TrimSpace(info.Control) + line[slot+len(ControlSlot):]
+	}
 	if slot := strings.Index(line, IntervalSlot); slot >= 0 {
 		line = line[:slot] + interval + line[slot+len(IntervalSlot):]
 	}

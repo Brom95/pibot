@@ -515,7 +515,9 @@ func (m *Manager) driveSelfWake(chatID int64) {
 	if _, err := m.GetOrCreate(ctx, chatID, dir); err != nil {
 		cancel()
 		m.noteSelfWake(conv, wake)
-		log.Printf("pibot: self-restart wake-up for chat=%d could not open its session (%v); the wake-up stays owed to the next wake-up of that session", chatID, err)
+		unit, control := selfWakeUnitNames()
+		m.emitSelfWakeBlockedReport(conv, wake, err.Error(), control)
+		log.Printf("pibot: self-restart wake-up for chat=%d could not open its session (%v); the wake-up stays owed to the next wake-up of that session; unit %s, the control is %s", chatID, err, unit, control)
 		return
 	}
 	cancel()
@@ -548,6 +550,14 @@ func (m *Manager) emitSelfWakeReport(conv contract.ConversationID, wake owedSelf
 func (m *Manager) emitSelfWakeOwedReport(conv contract.ConversationID, wake owedSelfWake) {
 	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
 		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: time.Since(wake.At)}}, "")
+}
+
+// emitSelfWakeBlockedReport says in the conversation that the wake-up could not open its session at all,
+// carrying the reason the raise gave and the control the reader can pull. Both are values the centre was
+// handed or read from the unit record; the sentence is the interface to write.
+func (m *Manager) emitSelfWakeBlockedReport(conv contract.ConversationID, wake owedSelfWake, reason string, control string) {
+	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
+		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeBlocked, Detail: reason, Control: control, Elapsed: time.Since(wake.At)}}, "")
 }
 
 // selfWakeUnitNames answers what the reader can pull when he decides the wait has run long enough: the unit

@@ -96,6 +96,11 @@ const (
 	// from it to a delivered ending. Row 3.2 of restart-ends-the-host-and-stop-ends-the-bridge: the wait is a
 	// fact the reader is entitled to see, not something he has to notice by the absence of an answer.
 	ReportSelfRestartWakeOwed ReportKind = "self_restart_wake_owed"
+	// ReportSelfRestartWakeBlocked says the harder fact: the wake-up never reached a session at all - the
+	// raise gave up. It carries the reason the harness gave in Detail and the control the reader can pull
+	// in Control, because a failure the chat never hears is a failure the reader discovers by noticing
+	// that nothing answers him (row 2.2 of the-self-restart-wake-up-opens-its-session).
+	ReportSelfRestartWakeBlocked ReportKind = "self_restart_wake_blocked"
 )
 
 // RunStopOutcome is what a reader's stop request turned out to be. The bridge asks its agent for a
@@ -156,6 +161,10 @@ type ReportInfo struct {
 	// interface renders it in its own words - and omitempty keeps every report that measured
 	// nothing encoding exactly as it did before this field existed.
 	Elapsed time.Duration `json:"elapsed,omitempty"`
+	// Control names, as data read from the deployment, the control that can bring the service back when a
+	// wake-up will not open a session. It is a value the centre read from the unit record, never a command
+	// the centre composed, and the interface decides whether it reaches its reader.
+	Control string `json:"control,omitempty"`
 }
 
 // Block is one unit of run content on its way from the centre to an interface.
