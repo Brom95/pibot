@@ -27,10 +27,12 @@ const DOORS = [
 	"openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal",
 ];
 
-function hostFixture(mode, extraDoors, foreign) {
+function hostFixture(mode, extraDoors, foreign, installedDir) {
 	const handlers = {};
 	let declared = ["codemode", "tool_search"];
-	const registered = DOORS.concat(extraDoors || []).map((name) => ({ name, exposure: "deferred", sourceInfo: { path: SRC } })).concat([
+	// Row 6.1: with a second extension directory named, the extra doors are the units installed there - the
+	// bridge unit of this repository, not another extension's tools.
+	const registered = DOORS.concat(installedDir ? [] : (extraDoors || [])).map((name) => ({ name, exposure: "deferred", sourceInfo: { path: SRC } })).concat([
 		{ name: "codemode", exposure: "model-only", sourceInfo: { path: "builtin:codemode" } },
 		{ name: "tool_search", exposure: "direct", sourceInfo: { path: "builtin:tool-search" } },
 	]);
@@ -38,6 +40,11 @@ function hostFixture(mode, extraDoors, foreign) {
 	// to the model - which is how this machine's pi-lens, reader-question and recall tools reach the reading.
 	for (const name of foreign || []) {
 		registered.push({ name, exposure: "deferred", sourceInfo: { path: join(FOREIGN_DIR, "index.ts") } });
+	}
+	if (installedDir) {
+		for (const name of extraDoors || []) {
+			registered.push({ name, exposure: "deferred", sourceInfo: { path: join(installedDir, "pibot-integration.ts") } });
+		}
 	}
 	const pi = {
 		registerTool: () => undefined,
@@ -50,8 +57,8 @@ function hostFixture(mode, extraDoors, foreign) {
 	return { pi, handlers, outside: mkdtempSync(join(tmpdir(), "no-openspec-root-")) };
 }
 
-async function modeMessage(f) {
-	activate(f.pi, makeDeps({ log: () => {} }));
+async function modeMessage(f, overrides) {
+	activate(f.pi, makeDeps(Object.assign({ log: () => {} }, overrides || {})));
 	for (const handler of f.handlers.before_agent_start || []) {
 		const out = await handler({ messageType: "user", prompt: "run 1" }, { cwd: f.outside });
 		if (out && out.message && String(out.message.customType || "").indexOf("mode") >= 0) return String(out.message.content);
@@ -78,6 +85,32 @@ test("the mode message prices the ways a script finds a tool and sends the run t
 	assert.ok(route.indexOf("searchTools") < route.indexOf("ALL_TOOLS"), "ALL_TOOLS is offered before searchTools, so the whole-list route reads as the ordinary one: " + JSON.stringify(route));
 	assert.ok(content.length < 2900, "the mode message grew to " + content.length + " characters; the point of this row is that the compact lever is the one installed, and tools/agent-measure/tool-surface.mjs quotes the figure the file composes today");
 });
+
+
+// Row 6.1 of bridge-doors-and-session-handoff: the run-start message counts the doors of BOTH extensions this bridge
+// installs, and it reads that set from the installers' own record (.pibot-installed, the destinations install.sh
+// writes) rather than from the one file the surface door happens to live in. On this machine the bridge unit is
+// installed beside the workbench unit, so a door of that unit is a door of this repository: it belongs in the counts,
+// not in the tail of other extensions' tools. Red first the door is answered as uncounted and the message prints the
+// counts of one directory only.
+test("the run-start message counts the doors installed under a second extension directory", async () => {
+	const unitDir = join(mkdtempSync(join(tmpdir(), "pibot-units-")), "pibot-integration");
+	const f = hostFixture("only", ["start_next_session"], [], unitDir);
+	const content = await modeMessage(f, { surfaceRecords: () => [{ surface: "agent-extension", path: join(unitDir, "pibot-integration.ts") }] });
+	assert.ok(content, "no mode message was handed to a script-only run");
+	const counts = (content.match(/registered (\d+), declared to the model (\d+), hidden (\d+)/) || [])[0];
+	assert.ok(counts, "the mode message carries no surface counts line: " + JSON.stringify(content.split("\n").slice(0, 4)));
+	const want = "registered " + (DOORS.length + 1);
+	if (counts.indexOf(want) < 0) {
+		t_fail(counts, want, unitDir);
+	}
+	const line = linesNaming(content, "start_next_session").find((l) => /replaces/.test(l));
+	assert.ok(line, "the door installed under a second extension directory reaches the run with no catalog line of its own: " + JSON.stringify(linesNaming(content, "start_next_session")));
+});
+
+function t_fail(counts, want, unitDir) {
+	assert.fail("the door installed under " + unitDir + " is not counted: the mode message prints \"" + counts + "\" - the counts of one extension directory only, and " + want + " is what the installers' record says this process holds");
+}
 
 function linesNaming(content, name) {
 	return content.split("\n").filter((line) => line.indexOf(name) >= 0);

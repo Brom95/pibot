@@ -2196,18 +2196,46 @@ function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
 // The surface of this repository inside this process: the doors this extension registered, which of them the model was
 // declared, and which are hidden. One reading for both answers that speak about it - the surface-counts door and the
 // mode notice below - so the two can never hand a session different numbers about one and the same process.
+// The directories this bridge installs its extension units into, read from the installers' own record - the
+// `.pibot-installed` files `deps.surfaceRecords` already reads, whose lines are `installedPath<TAB>sha256<TAB>
+// sourcePath`. A repository surface is not one file: this repository installs a workbench unit and a bridge unit
+// (row 1.1 and 2.1 of bridge-doors-and-session-handoff), and a door of either is a door of this repository. Only
+// destinations that are code count - the same records also hold the skills and the rules file, and a door is never
+// installed at a markdown path, so a rules record must not sweep every tool under the agent home into this
+// repository's counts.
+function extensionDirs(deps: Deps, primary: string): string[] {
+	const dirs: string[] = primary ? [primary] : [];
+	let records: { surface: string; path: string }[] = [];
+	try {
+		records = deps.surfaceRecords() || [];
+	} catch {
+		return dirs;
+	}
+	for (const rec of records) {
+		const installed = String((rec && rec.path) || "");
+		if (!installed || !/\.(ts|js|mjs)$/.test(installed)) continue;
+		const dirOf = installed.replace(/[/\\][^/\\]*$/, "");
+		if (dirOf && dirs.indexOf(dirOf) < 0) dirs.push(dirOf);
+	}
+	return dirs;
+}
+
 function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign: { name: string }[]; dir: string } | null {
 	const inv = deps.sessionToolInventory();
 	if (!inv || !inv.registered || !inv.declared) return null;
 	const dir = agentSurfaceInfo().dir;
-	const ours = dir ? inv.registered.filter((t) => String(t.source || "").startsWith(dir)) : inv.registered;
+	// Row 6.1: the doors of this repository are the doors installed under ANY of its extension units, and which
+	// units there are comes from the installers' record rather than from a guess about where this file sits.
+	const dirs = extensionDirs(deps, dir);
+	const underOurs = (t: any): boolean => dirs.some((d) => String(t.source || "").startsWith(d));
+	const ours = dirs.length ? inv.registered.filter(underOurs) : inv.registered;
 	const shownSet = new Set(inv.declared.map((n) => String(n)));
 	// Row 1.2 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: a tool another extension registers is
 	// still a ready-made call a script can make. pi's own built-ins (source "builtin:...") are left out of the
 	// catalog on purpose: the shell sentence below already names the shell, and a tag line for pi's own read and
 	// edit would teach the run nothing it does not already have.
 	const foreign = inv.registered.filter((t) => !shownSet.has(t.name) && !String(t.source || "").startsWith("builtin:")
-		&& !(dir && String(t.source || "").startsWith(dir)));
+		&& !underOurs(t));
 	return {
 		ours,
 		shown: ours.filter((t) => shownSet.has(t.name)),
@@ -2245,6 +2273,10 @@ export const TOOL_CATALOG: CatalogGroup[] = [
 	{ work: "the project root, its stores and the OpenSpec install", tools: ["openspec_project", "openspec_install_state", "openspec_install_update"], replaces: "ls over openspec/ and the install files read by hand" },
 	{ work: "the machine's own service: its log and its process state", tools: ["service_journal"], replaces: "journalctl and systemctl in a shell" },
 	{ work: "the process that runs this session", tools: ["restart_own_host"], replaces: "a kill of the bridge, or a restart typed by hand" },
+	// Row 6.1/6.2 of bridge-doors-and-session-handoff: the door the bridge unit installs. Its tag names no shell
+	// command because the work it takes over is not a command - it is the next session being started by hand, and
+	// the reader carrying what this run left unfinished.
+	{ work: "the session this run orders for the work it did not finish", tools: ["start_next_session"], replaces: "starting the next session by hand, and the reader holding what this run left undone" },
 	{ work: "where this machine's extension, skills and rules file came from", tools: ["agent_surface"], replaces: "diffing the installed copies against the checkout by hand" },
 	// Row 1.2: the tools another extension registers. These are the ones that answer the shell work the
 	// baseline counts: over one session file, grep stood in 246 script runs and sed in 149, while these names were

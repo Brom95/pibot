@@ -1,42 +1,15 @@
 {
   "goal": {
     "state": "active",
-    "reason": "14 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4, 4.1-4.5, 5.1); tree green at 7459a2b: go build clean, go vet ./... silent, go test ./... no FAIL. Two report kinds now reach the conversation door - session_handoff_opened and session_handoff_refused (the refusal carries Elapsed, the centre spells no sentence) - and the contract vocabulary guard was grown with them. Still open, stated: (a) the interface has no word for either kind yet - internal/ui/telegram words the self-restart pair only; (b) the reader has not answered whether the wake-up may ask the records two bounded questions (row 4.5 re-measurement of TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone) or whether that must be folded into one port question. Next: the rest of 5.x (the remaining spec deltas and the README/agent.md word), 6.x surface counts across both units plus the catalog line for start_next_session, 7.x install both units, restart, read the live counts.",
+    "reason": "15 of 19 closed; tree green at 6e0f5f2. Row 6.1 still open, and the mechanism is now found, so the next run writes code first: - workbench.ts surfaceReading (2196-2218) classifies tools against ONE directory: dir = agentSurfaceInfo().dir; ours = registered whose source startsWith(dir); foreign = the rest (builtins excluded). codemodeModeNotice (2558-2577) logs ours/shown/hidden plus foreign counts and calls modeNoticeText(reading, withdrawn); modeNoticeText (2278-2303) passes hidden + foreign names into toolCatalog (2259-2276). So a door installed under a second extension directory lands in foreign: its catalog line exists but the registered/hidden counts are those of one directory - exactly the red the row names. - deps.surfaceRecords: () => { surface: string; path: string }[]; each record file holds installedPath<TAB>sha256<TAB>sourcePath lines (install.sh, agent-skills/install.sh, agent-env.sh). A test points it at a fixture. - Fix to write: a helper extensionDirs(deps, primary) = primary plus the directory of every surfaceRecords path (no new import needed for dirname: strip the last path segment); ours = registered under ANY of those directories, foreign = the rest minus builtin:. Keep one mode notice per process: work.modeNoticed already gates codemodeModeNotice, and the notice stays composed once - the change is only which directories count as this repository. - Test to write first in mode-notice-catalog.test.mjs: extend the fixture so deps.surfaceRecords returns a record whose installedPath sits under a second extension directory, register a door (e.g. start_next_session) with source under that directory, and assert (a) the surface-counts line counts it in registered/hidden and (b) its catalog line is present. Red first it answers the door as uncounted and prints counts of one directory only. Check how hostFixture ends and what modeMessage() takes before writing the case - that is the one thing still unread. Then 6.2 (catalog line for start_next_session), the rest of 5.x (spec deltas, README/agent.md word), 7.x (install both units, restart, live counts). Owed by the reader: the row 4.5 two-questions-at-wake-up decision.",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T13:19:25Z",
+    "set_at": "2026-11-20T13:27:43Z",
     "set_by": "agent",
     "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "left_row": "",
     "unfinished_at": "",
     "unfinished_row": "",
     "history": [
-      {
-        "state": "active",
-        "reason": "8 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4), tree green: 360 tests 0 fail, `npx tsc -p tsconfig.json` exits 0, go build/vet/test clean; HEAD 62280d2. The hand-off order is now armed by the door, refused twice in one session, written at agent_end as one pibot:session-handoff entry, and pinned byte-for-byte against internal/agent/pi/session_handoff.go - nothing on the Go side reads it yet. Next in order: 4.1 (the adapter reads a run's order out of the record - red first on agent.SessionRecords with no HandoffAsk), 4.2 (the centre ends that conversation's host and raises a fresh one), 4.3 (the command arrives as a prompt tagged agent.HarnessPromptTag, covered by TestEveryPromptThisBridgeWritesNamesItself), 4.4 (the spend fact belongs to the bridge), 5.x spec deltas, 6.x counts and the catalog line for start_next_session, 7.x install/restart/live counts. A toolchain now stands here (package.json + tsconfig.json, `npm run typecheck`); its first run caught a real defect from row 2.1: pibot-integration.ts used statSync without importing it, and the try/catch around the read hid the ReferenceError, so the journal door's artifact stamp read answered \"no stamp\". Import fixed; the coverage gap it exposed stays named - no wiring case drives the journal door's `state` action against a real artifact file, so the stat path is guarded only by tsc today.",
-        "at": "2026-11-20",
-        "set_at": "2026-11-20T12:06:20Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
-      },
-      {
-        "state": "active",
-        "reason": "8 of 19 closed; tree green at 75ff1d2 (go test ./internal/agent/ ./internal/agent/pi/ ./internal/manager/ all ok, 360 extension tests 0 fail, tsc exits 0). Extension side finished: the order is armed by the door, refused twice in one session, written at agent_end as one pibot:session-handoff entry, pinned against internal/agent/pi/session_handoff.go; nothing reads it on the Go side yet. Row 4.1 was attempted and reverted rather than left half-done, and the attempt is what the next session should start from: the red test and the adapter read worked (undefined: agent.SessionHandoffOrder / store.HandoffOrder undefined, then compiling with recordTailLines + the positional rule), but a new question on agent.SessionRecords also requires HandoffOrder on every fake standing in for that port - noRecords in internal/manager/manager.go and countRecordReads in internal/manager/boot_closing_ask_test.go - and the port's method set is mirrored as a declaration inside internal/agent/agent_test.go (TestPortsHaveTheMethodSetsTheDesignDeclares fails when the port grows and the declaration does not). Write those four together with internal/agent/pi/session_handoff.go and its test, in one continuous stretch: red first, then green, then close. After 4.1: 4.2 (the centre ends that conversation's host and raises a fresh one), 4.3 (the command arrives tagged agent.HarnessPromptTag), 4.4 (the spend fact belongs to the bridge), 5.x spec deltas, 6.x counts and the catalog line for start_next_session, 7.x install/restart/live counts.",
-        "at": "2026-11-20",
-        "set_at": "2026-11-20T12:15:22Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
-      },
-      {
-        "state": "active",
-        "reason": "9 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4, 4.1); tree green at 6f89a21: go vet ./... silent, go test ./... no FAIL, 360 extension tests / 0 fail, tsc exits 0. Now readable from Go: agent.SessionRecords.HandoffOrder answers whether a record holds an order, its command, its reason and its moment (either stamp shape), with the positional rule - an order before the record's last message entry is not that turn's order. Nothing acts on it yet. Next: 4.2 (the centre ends that conversation's host and raises a fresh one - the consumer of HandoffOrder), 4.3 (the command arrives as a prompt tagged agent.HarnessPromptTag, covered by TestEveryPromptThisBridgeWritesNamesItself), 4.4 (the spend fact belongs to the bridge), 5.x spec deltas plus the README/agent.md word, 6.x surface counts across both units and the catalog line for start_next_session, 7.x install both units, restart, read live counts. Working rule now in /home/brom/.pi/agent/AGENTS.md: the agent's context is not a limit on the work - carry state in files and continue; never name \"context ended\" as a goal-pause reason; the only thing it justifies is not leaving a tree broken.",
-        "at": "2026-11-20",
-        "set_at": "2026-11-20T12:22:22Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
-      },
       {
         "state": "active",
         "reason": "10 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4, 4.1, 4.2); tree green: go build/vet clean, go test ./... no FAIL. The order is now acted on: driveSessionHandoff reads the bound record, and when an order stands the harness replaces the live agent, captureSession runs after the raise so the conversation is bound to the fresh session, and the command arrives as one prompt of PurposeHandOffSession. Driven from the NoticeEnds branch of Session.handleNotice on a goroutine. Next: 4.3 (the ordered command must arrive carrying HarnessPromptTag \"[pibot]\", and TestEveryPromptThisBridgeWritesNamesItself has to name this purpose - it does not speak it today), 4.4 (the spend fact of an act belongs to the bridge: where the fresh host reports no session the binding does not move and a later drive answers the same order), 5.x spec deltas plus the README/agent.md word, 6.x surface counts across both units and the catalog line for start_next_session, 7.x install both units, restart, read the live counts.",
@@ -78,6 +51,33 @@
         "reason": "13 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4, 4.1-4.5); tree green at e56f685: go vet ./... silent, go test ./... no FAIL (every package, the wake-up cost case included), 360 extension tests, tsc 0. The hand-off survives a bridge restart: announceReboot asks the record before it brings the session up (handOffStandingOrder), carries a standing order out once, and the entry id spent in ChatState.HandoffSpentAt - persisted with the chat - is what stops a fresh centre from opening a second session for an order already answered. OPEN QUESTION FOR THE READER, stated not smuggled: the wake-up now asks the records two questions of the same bounded tail (what the last turn reached, and whether that run ordered a successor). TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone was re-measured rather than removed - one of each asserted, stop path still reads nothing - but the start path is one bounded read heavier; that is his call to confirm or to have folded back into one question. Next in order: 5.x the spec deltas (bridge doors, session hand-off) and the README/agent.md word; 6.x surface counts across both units plus the catalog line for start_next_session; 7.x install both units, restart, read the live counts.",
         "at": "2026-11-20",
         "set_at": "2026-11-20T13:10:55Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "14 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4, 4.1-4.5, 5.1); tree green at 7459a2b: go build clean, go vet ./... silent, go test ./... no FAIL. Two report kinds now reach the conversation door - session_handoff_opened and session_handoff_refused (the refusal carries Elapsed, the centre spells no sentence) - and the contract vocabulary guard was grown with them. Still open, stated: (a) the interface has no word for either kind yet - internal/ui/telegram words the self-restart pair only; (b) the reader has not answered whether the wake-up may ask the records two bounded questions (row 4.5 re-measurement of TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone) or whether that must be folded into one port question. Next: the rest of 5.x (the remaining spec deltas and the README/agent.md word), 6.x surface counts across both units plus the catalog line for start_next_session, 7.x install both units, restart, read the live counts.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T13:19:25Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "15 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4, 4.1-4.5, 5.1, 5.2); tree green at 6e0f5f2: go build clean, go vet ./... silent, go test ./... no FAIL. The chat now reads one line for each hand-off fact (session_handoff_opened; session_handoff_refused carrying the bound as a measured interval and pointing at the unit-manager control), and the empty answer for an unworded kind stays deliberate. Still open: the reader has not answered whether the wake-up may ask the records two bounded questions (row 4.5) or that must fold into one port question. Next: the rest of 5.x (spec deltas for the doors and the hand-off, and the README/agent.md word), 6.x surface counts across both units plus the catalog line for start_next_session, 7.x install both units, restart, read the live counts.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T13:23:54Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "15 of 19 closed; tree green at 6e0f5f2 (go build/vet clean, go test ./... no FAIL). Row 6.1 is not started; the exploration is recorded so the next run starts from it. workbench.ts carries export const TOOL_CATALOG: CatalogGroup[] (groups of work/tools/replaces), CODE_PATTERN_TOOLS, toolCatalog(names) and modeNoticeText(...) in the region between TOOL_CATALOG and declareCodePatternTools; tool-catalog tests already refuse a reported name no group carries. mode-notice-catalog.test.mjs builds the host with hostFixture(mode, extraDoors, foreign): foreign tools are registered with sourceInfo.path under a second directory (tmpdir/pi-lens-fixture), and DOORS lists the 11 doors of this unit. What 6.1 asks: a case where a door installed under a second extension directory (the bridge unit pibot-integration.ts, added by row 2.1) is counted and carries its catalog line. Red first it answers that door as uncounted and prints counts of one directory only; green with the door counted. Per the work note, derive the installed extension directories from deps.surfaceRecords destination paths (.pibot-installed), and keep exactly one mode notice per process: the counting unions both directories, the notice is composed once. Then 6.2 (the catalog line for start_next_session), the rest of 5.x (spec deltas and the README/agent.md word), then 7.x (install both units, restart, read live counts). Owed by the reader: whether the wake-up may ask the records two bounded questions (the row 4.5 re-measurement) or that must fold into one port question.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T13:25:48Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
