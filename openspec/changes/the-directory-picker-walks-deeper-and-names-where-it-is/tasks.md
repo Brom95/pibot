@@ -1,0 +1,12 @@
+# Tasks
+
+## 1. A picker that walks, carries a longer column, and says where it stands
+
+- [ ] 1.1 A press on a directory control of the project picker walks into that directory
+  Verify: Verify: a bot test presses a directory control of the picker over a fixture holding a nested directory and reads the picker drawn over it — its own controls (choose, create, up, back) present, no session list drawn, the chat's project unchanged; then the control that makes a project, pressed after walking two levels down, registers the directory the walk reached. Read it fail first at today's picker, whose directory press registers the directory and draws a session list.
+- [ ] 1.2 A directory walk carries the longer column: thirty rows, and page sizes derived from it
+  Verify: Verify: a test over a fixture of 40 directories shows the picker carrying 24 of them on its first page and all 40 across its own pages; the same arithmetic is read on the file listing below a project root (28 entries) and on the projects screen (25 projects), and no list screen quotes a page size written into the pagination code. Read it fail first at today's screens, which paginate at 6/4 for the picker, 10/8 for the listing and a hardcoded 5 for the projects list.
+- [ ] 1.3 Every directory screen names the directory it lists, and the projects screen names the root it browses from
+  Verify: Verify: a test reads the body text drawn for the picker, for a file listing and for the projects screen and asserts the full path of the listed directory (of the browsed root, for the projects screen) appears in it, beside the page range the paginated screens already name. Read it fail first at today's bodies, which name no path: the picker says only that a directory is to be selected and the listing says only "Files in this project:".
+- [ ] 1.4 The way up is carried wherever a parent directory exists, and nowhere else
+  Verify: Verify: a test reads the picker over a nested fixture and finds the row whose press draws the picker over its parent, at the root it opened on and after a press walked it; the projects screen carries a row whose press draws the picker over the parent of the root it browses from; the picker over the filesystem root carries no way-up row. Read it fail first at today's screens: the projects screen carries none, and the picker at the filesystem root carries one whose press answers the directory it is already on (filepath.Dir("/") is "/").
