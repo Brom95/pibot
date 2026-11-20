@@ -20,7 +20,7 @@ function host() {
 		registerTool: () => undefined,
 		on: (name, handler) => { (handlers[name] = handlers[name] || []).push(handler); },
 		getSettings: () => ({ codemode: { mode: "only" } }),
-		getAllTools: () => [],
+		getAllTools: () => [{ name: "codemode", exposure: "model-only" }, { name: "symbol_search", exposure: "codemode" }, { name: "ast_grep_search", exposure: "codemode" }],
 		getActiveTools: () => ["codemode"],
 	};
 	activate(pi, makeDeps({ log: (m) => logs.push(String(m)) }));
@@ -47,7 +47,7 @@ test("a text search aimed at source files runs, and the pointer to the ready-mad
 	const f = host();
 	const run = await ask(f, 'grep -rn "DocumentSendMaxBytes" internal/telegram/*.go');
 	assert(run.blocked === undefined, "the call was blocked instead of run: " + JSON.stringify(run.blocked));
-	assert(/ast_grep_search/.test(run.result), "the result carries no pointer to the tool that answers the same work: " + run.result);
+	assert(/symbol_search \{[^}]+\}/.test(run.result), "the result carries no pointer to the door that reads names, with the shape a script writes: " + run.result);
 	assert(/DocumentSendMaxBytes/.test(run.result), "the pointer does not quote the pattern that matched: " + run.result);
 	assert(f.logs.some((l) => /source-search/.test(l)), "the pointer was not said in the journal either: " + f.logs.join(" | "));
 });
@@ -57,7 +57,7 @@ test("the next call of any other command carries no refusal and no second pointe
 	const first = await ask(f, 'grep -rn "DocumentSendMaxBytes" internal/telegram/*.go', "call-1");
 	const second = await ask(f, "sed -n 10,40p internal/manager/manager.go", "call-2");
 	assert(first.blocked === undefined && second.blocked === undefined, "a call was held back: " + JSON.stringify([first.blocked, second.blocked]));
-	assert(!/ast_grep_search/.test(second.result), "a command that is not a text search was given a pointer anyway: " + second.result);
+	assert(!/symbol_search \{|ast_grep_search \{/.test(second.result), "a command that is not a text search was given a pointer anyway: " + second.result);
 });
 
 test("a search over a log, a configuration file or a work record runs and is left alone", async () => {
@@ -72,7 +72,7 @@ test("a search over a log, a configuration file or a work record runs and is lef
 	for (const [index, command] of reads.entries()) {
 		const run = await ask(f, command, "read-" + index);
 		if (run.blocked !== undefined) pointed.push(command + " -> blocked: " + JSON.stringify(run.blocked));
-		else if (/ast_grep_search/.test(run.result)) pointed.push(command + " -> pointed");
+		else if (/symbol_search|ast_grep_search/.test(run.result)) pointed.push(command + " -> pointed");
 	}
 	assert(pointed.length === 0, "a reading of a log, a config file or a work record was interfered with: " + pointed.join(" | ") + ". Journal lines: " + f.logs.join(" | "));
 });
@@ -82,6 +82,6 @@ test("the advice is said once for the same search, not on every repetition of it
 	const first = await ask(f, 'grep -rn "budget" internal/telegram/*.go', "same-1");
 	const again = await ask(f, 'grep -rn "budget" internal/telegram/*.go', "same-2");
 	assert(first.blocked === undefined && again.blocked === undefined, "a search was held back: " + JSON.stringify([first.blocked, again.blocked]));
-	assert(/ast_grep_search/.test(first.result), "the first search carried no pointer: " + first.result);
-	assert(!/ast_grep_search/.test(again.result), "the same search was advised a second time: " + again.result);
+	assert(/symbol_search \{/.test(first.result), "the first search carried no pointer: " + first.result);
+	assert(!/symbol_search \{/.test(again.result), "the same search was advised a second time: " + again.result);
 });

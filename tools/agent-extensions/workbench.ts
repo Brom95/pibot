@@ -2270,6 +2270,38 @@ function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: 
 // put them out of the request, while a script in the same session reached doors that had never been declared at all.
 export type CatalogGroup = { work: string; tools: string[]; replaces: string };
 
+// Row 1.3 of guards-declare-instead-of-refusing: a door named in the catalog is named with the shape a script
+// writes for it, so a run does not have to guess the arguments of a door it was pointed to. Read from the
+// declarations these tools answer (describeTool of each, 2026-11-20); the one tool that answers no declaration
+// until it is activated (lens_diagnostic_mark) carries the activation call as its shape.
+export const TOOL_SHAPES: Record<string, string> = {
+	openspec_query: "{ action, change, args }",
+	openspec_work: "{ action, change, args }",
+	openspec_write: "{ action, change, row, files, notes }",
+	openspec_row_close: "{ change, row, evidence }",
+	openspec_change: "{ action, change, confirm }",
+	openspec_project: "{ action, confirm }",
+	openspec_install_state: "{ no required arguments }",
+	openspec_install_update: "{ confirm }",
+	service_journal: "{ action, unit, pattern, since }",
+	restart_own_host: "{ note }",
+	start_next_session: "{ chat_id, command, reason }",
+	agent_surface: "{ action, surface }",
+	symbol_search: "{ query, limit, paths }",
+	ast_grep_search: "{ pattern, lang, paths }",
+	ast_grep_outline: "{ paths, items, lang }",
+	ast_grep_replace: "{ pattern, rewrite, apply }",
+	read_symbol: "{ path, symbol, kind }",
+	read_enclosing: "{ path, line, kinds }",
+	module_report: "{ path, preset, focus }",
+	project_report: "{ focus, limit, view }",
+	effective_config: "{ path }",
+	lsp_navigation: "{ operation, path, line }",
+	lens_diagnostic_mark: "activated by pi_lens_activate_tools { tools }",
+	vcc_recall: "{ mode, query, page, expand }",
+	ask_user_question: "{ question, options }",
+};
+
 // Row 1.1 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: the catalog the mode message carries, one
 // group per kind of work, each tag naming the shell work that group takes over. Measured 2026-11-19 over one session
 // file of 573 script runs: a shell call stood in 396 of them, grep in 246 and sed in 149, while the tools that answer
@@ -2308,7 +2340,7 @@ export function toolCatalog(names: string[]): string[] {
 		const present = group.tools.filter((n) => reported.has(n));
 		if (!present.length) continue;
 		present.forEach((n) => covered.add(n));
-		lines.push(`- ${group.work}: ${present.join(", ")} - replaces ${group.replaces}`);
+		lines.push(`- ${group.work}: ${present.map((n) => (TOOL_SHAPES[n] ? n + " " + TOOL_SHAPES[n] : n)).join(", ")} - replaces ${group.replaces}`);
 	}
 	const untagged = names.filter((n) => !covered.has(n));
 	if (untagged.length) {
@@ -3210,23 +3242,41 @@ function sourceSearchGuard(deps: Deps, pointers: Map<string, string>, advised: S
 			if (hit) break;
 		}
 		if (!hit) return undefined;
-		const replacement = deps.sessionMode() === "only" ? "ast_grep_search, called from a codemode script" : "ast_grep_search";
 		const key = command.trim();
 		// Once per search: the same command again is the writer's own reading, not a question to answer twice.
 		if (advised.has(key)) return undefined;
 		if (advised.size >= 256) advised.clear();
 		advised.add(key);
+		const door = pointerDoor(deps, hit.pattern);
 		const advice =
-			hit.verb + " over " + hit.target + " searches the text of files of a source kind (*." + hit.suffix + "), and that question answers more directly from " + replacement + "." +
+			hit.verb + " over " + hit.target + " searches the text of files of a source kind (*." + hit.suffix + ")." +
+			(door
+				? " That question answers more directly from " + door + ", called from a codemode script."
+				: " No ready-made door is reported by this process for that question; the catalog of the mode notice names what this process does carry.") +
 			(hit.pattern ? " The pattern you were looking for stands in the call: " + hit.pattern.slice(0, 120) + "." : "") +
 			" This search ran; the shell is not held back here.";
 		if (event && typeof event.toolCallId === "string" && event.toolCallId) {
 			if (pointers.size >= 256) pointers.clear();
 			pointers.set(event.toolCallId, advice);
 		}
-		deps.log("source-search: " + hit.verb + " over " + hit.target + " (suffix ." + hit.suffix + ") ran; the pointer to " + replacement + " is carried with its result");
+		deps.log("source-search: " + hit.verb + " over " + hit.target + " (suffix ." + hit.suffix + ") ran; the pointer names " + (pointerDoor(deps, hit.pattern) || "no door this process reports") + " and travels with the result");
 		return undefined;
 	};
+}
+
+function pointerDoor(deps: Deps, pattern: string): string {
+	const inventory = typeof deps.sessionToolInventory === "function" ? deps.sessionToolInventory() : null;
+	const reported = new Set<string>();
+	if (inventory) {
+		for (const tool of (inventory.registered || [])) reported.add(String(tool.name));
+		for (const name of (inventory.declared || [])) reported.add(String(name));
+	}
+	// A question put by NAME is answered by the door that reads names; a question put as a SHAPE is the shape
+	// door's own work. Naming ast_grep_search for a symbol was measured wrong in the session that opened this
+	// change: three calls ended on Go method patterns the tool never matches.
+	const door = /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(pattern || "")) ? "symbol_search" : "ast_grep_search";
+	if (!reported.has(door)) return "";
+	return door + " " + (TOOL_SHAPES[door] || "");
 }
 
 // The second half of the same guard, on the channel that can speak beside a call: the call ran, and the pointer to

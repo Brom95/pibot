@@ -67,3 +67,35 @@ test("a session whose lens offers nothing keeps its declared set and says so in 
 	assert(f.seen.setActiveTools === 0, "the declared set was changed for a session with no lens in the process: calls recorded " + JSON.stringify(f.seen.declared));
 	assert(f.logs.some((l) => /code-pattern/.test(String(l)) && /no |none|offers nothing|absent/i.test(String(l))), "no journal line says the lens offered nothing; lines: " + f.logs.join(" | "));
 });
+
+// Row 1.3 of guards-declare-instead-of-refusing: a pointer may name only a door this process really carries. The
+// session that opened the change was sent by a pointer to ast_grep_search for Go method patterns the tool never
+// matches, and the doors that answer a question by name were never named at all.
+async function searchResult(f, command, callId) {
+	for (const handler of f.handlers["tool_call"] || []) {
+		const answer = await handler({ toolName: "bash", toolCallId: callId, toolInput: { command }, input: { command } }, { cwd: f.outside });
+		if (answer !== undefined) return { blocked: answer, result: "" };
+	}
+	let content = [{ type: "text", text: "the shell answered 2 line(s)" }];
+	for (const handler of f.handlers["tool_result"] || []) {
+		const patch = await handler({ toolName: "bash", toolCallId: callId, input: { command }, content, isError: false }, { cwd: f.outside });
+		if (patch && patch.content) content = patch.content;
+	}
+	return { blocked: undefined, result: content.map((p) => (p && p.text) || "").join(" ") };
+}
+
+test("a search for a name is answered by the door that reads names, and only when the process carries it", async () => {
+	const f = hostFixture(["codemode", "read", "bash", "symbol_search", "ast_grep_search"]);
+	await startRun(f);
+	const run = await searchResult(f, 'grep -rn "DocumentSendMaxBytes" internal/telegram/*.go', "name-1");
+	assert(run.blocked === undefined, "the call was held back: " + JSON.stringify(run.blocked));
+	assert(/symbol_search \{[^}]+\}/.test(run.result), "a search for a name was pointed at a shape tool only: " + run.result);
+});
+
+test("a process that carries neither door is told nothing about doors", async () => {
+	const f = hostFixture(["codemode", "read", "bash"]);
+	await startRun(f);
+	const run = await searchResult(f, 'grep -rn "DocumentSendMaxBytes" internal/telegram/*.go', "none-1");
+	assert(run.blocked === undefined, "the call was held back: " + JSON.stringify(run.blocked));
+	assert(!/ast_grep_search|symbol_search/.test(run.result), "the pointer named a door this process does not carry: " + run.result);
+});

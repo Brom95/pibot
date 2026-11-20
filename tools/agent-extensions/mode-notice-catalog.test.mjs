@@ -15,7 +15,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeDeps, default as activate } from "./workbench.ts";
+import { makeDeps, default as activate, toolCatalog, TOOL_CATALOG, TOOL_SHAPES } from "./workbench.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "workbench.ts");
@@ -211,4 +211,70 @@ test("the catalog check names a ready-made tool that arrives with no tag", async
 	const lines = linesNaming(content, "service_census").filter((line) => /no tag/i.test(line));
 	assert.deepEqual(lines.length ? [] : ["service_census"], [], "the mode message names service_census without saying that no catalog tag covers it: " + JSON.stringify(linesNaming(content, "service_census")));
 	assert.match(content, /a check over this catalog fails|check over the catalog/, "no line says that a check fails for an untagged tool");
+});
+
+// Row 1.3 of guards-declare-instead-of-refusing. Two things the change says a pointer may not do: name a door the
+// surface does not carry, and name a door without saying the shape a script writes for it. Measured in the session
+// that opened this change: the source-search pointer sent the writer to ast_grep_search three times over Go method
+// patterns (a method definition, a method call, a member selection) that the tool never matches, while the doors
+// that answer a question by NAME - symbol_search, read_symbol - were named nowhere in the mode message.
+test("a catalog line states, for every door it names, the arguments a script writes for it", () => {
+	const lines = toolCatalog(["symbol_search", "ast_grep_search", "read_symbol", "service_journal", "openspec_query"]);
+	for (const group of TOOL_CATALOG) {
+		for (const name of group.tools) {
+			assert(TOOL_SHAPES[name], "the catalog carries " + name + " with no shape written for it: " + group.work);
+		}
+	}
+	assert(lines.length >= 4, "the catalog printed too few lines to cover the doors reported: " + JSON.stringify(lines));
+	for (const line of lines) {
+		if (/no tag covers/.test(line)) continue;
+		const listed = line.replace(/^.*: /, "").split(" - replaces ")[0];
+		const entries = listed.match(/[a-z_][a-z0-9_]*(?: \{[^}]*\})?/g) || [];
+		assert(entries.length, "the catalog line names no door: " + line);
+		for (const entry of entries) {
+			const name = entry.replace(/ \{[^}]*\}$/, "");
+			assert(/ \{[^}]+\}$/.test(entry), "the catalog names " + name + " without stating the shape a script writes: " + line);
+		}
+	}
+});
+
+// The same guard fixture as tools/agent-extensions/source-search-guard.test.mjs: one shell call, its tool_call
+// handlers, then its tool_result handlers.
+function guardHost(mode) {
+	const handlers = {};
+	const logs = [];
+	const pi = {
+		registerTool: () => undefined,
+		on: (name, handler) => { (handlers[name] = handlers[name] || []).push(handler); },
+		getSettings: () => ({ codemode: { mode: mode || "only" } }),
+		getAllTools: () => [{ name: "codemode", exposure: "model-only" }, { name: "symbol_search", exposure: "codemode" }, { name: "ast_grep_search", exposure: "codemode" }],
+		getActiveTools: () => ["codemode"],
+	};
+	activate(pi, makeDeps({ log: (m) => logs.push(String(m)) }));
+	return { handlers, logs, outside: mkdtempSync(join(tmpdir(), "catalog-guard-")) };
+}
+
+async function runSearch(f, command, callId) {
+	for (const handler of f.handlers["tool_call"] || []) {
+		const answer = await handler({ toolName: "bash", toolCallId: callId, toolInput: { command }, input: { command } }, { cwd: f.outside });
+		if (answer !== undefined) return { blocked: answer, result: "" };
+	}
+	let content = [{ type: "text", text: "the shell answered 2 line(s)" }];
+	for (const handler of f.handlers["tool_result"] || []) {
+		const patch = await handler({ toolName: "bash", toolCallId: callId, input: { command }, content, isError: false }, { cwd: f.outside });
+		if (patch && patch.content) content = patch.content;
+	}
+	return { blocked: undefined, result: content.map((p) => (p && p.text) || "").join(" ") };
+}
+
+test("the doors a pointer names are doors the catalog carries, each stated with its shape", async () => {
+	const f = guardHost();
+	const run = await runSearch(f, 'grep -rn "DocumentSendMaxBytes" internal/telegram/*.go', "cat-1");
+	assert(run.blocked === undefined && run.result, "the search was held back or carried nothing: " + JSON.stringify(run));
+	const lines = toolCatalog(["symbol_search", "ast_grep_search", "read_symbol", "service_journal", "openspec_query"]);
+	const carried = lines.join(" | ");
+	for (const name of ["ast_grep_search", "symbol_search", "read_symbol"]) {
+		if (!new RegExp("\\b" + name + "\\b").test(run.result)) continue;
+		assert(new RegExp(name + " \\{[^}]+\\}").test(carried), "the pointer names " + name + " while the catalog states no shape for it: " + carried);
+	}
 });
