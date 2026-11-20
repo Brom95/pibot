@@ -109,7 +109,7 @@ func TestASuccessorThatOpenedItsOwnRecordIsBoundToItAndReportedByName(t *testing
 	if got := m.LastSession(12); got != fresh {
 		t.Fatalf("after the act the conversation is bound to %q, want the record the fresh process opened (%q); the ordering record was %q\nlogs:\n%s", got, fresh, ordering, logs.String())
 	}
-	if countLines(logs, "the successor works in " + fresh + " rather than in the record that ordered it") == 0 {
+	if countLines(logs, "the successor works in "+fresh+" rather than in the record that ordered it") == 0 {
 		t.Fatalf("the journal does not name the two records apart: %s -> %s\nlogs:\n%s", fresh, ordering, logs.String())
 	}
 	if countLines(logs, "session_handoff_continued") != 0 {

@@ -47,6 +47,16 @@
         "The fallback must be measured, not assumed: a host that answers no new-session command (an older harness, a probe host with no live client) keeps the continuation it has today.",
         "Row 4.4 of bridge-doors-and-session-handoff (one order ends one host, keyed by the entry id) and the chain window stand unchanged; the test re-runs them so the new ask cannot spend one order twice."
       ]
+    },
+    "1.4": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/client.go"
+      ],
+      "notes": [
+        "The act is installed but not yet running: the binary the live daemon started from answers 0 hits for the string \"was asked for a session of its own\", the binary built from this tree answers 1 hit for each of the four lines the act writes (measured with strings/grep -c over ~/.local/bin/pibot and the rehearsal binary at /tmp/tmp.i1zlyI1BQB/.local/bin/pibot). The harness half is already measured live: a throwaway probe (tmp/rpcprobe/main.go in the checkout, copy at /tmp/handoff-new-session-probe.go.txt, re-run as `go run ./tmp/rpcprobe <scratch-project-dir> <parent record>`) raised pi --mode rpc in a scratch directory and got sessionFile .../2026-11-20T18-24-24-264Z_01a1fa33-....jsonl before the new_session command, {\"cancelled\":false} as its answer, and sessionFile .../2026-11-20T18-24-59-169Z_01a1fa34-....jsonl after it - a different record. The answer carries no session reference, which is why the manager reads the identity afterwards with get_state. Carrying the act out here means: a session arms start_next_session, its host ends, the daemon asks the fresh process for a record of its own before handing it the ordered command. The line to look for is «the fresh process was asked for a session of its own, with <path> named as its parent»."
+      ]
     }
   }
 }
