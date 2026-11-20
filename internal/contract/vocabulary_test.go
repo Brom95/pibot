@@ -342,7 +342,7 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// told, in two kinds.
 		"ReportSessionHandoffOpened": true, "ReportSessionHandoffRefused": true,
 		"ReportSessionHandoffContinued": true,
-		"ReportSelfRestartWakeOwed": true,
+		"ReportSelfRestartWakeOwed":     true,
 		// ReportSelfRestartWakeBlocked and the control it carries arrive with row 2.2 of
 		// the-self-restart-wake-up-opens-its-session: a wake-up whose raise gave up is a fact the conversation
 		// is told, with the control its reader can pull travelling as a value.

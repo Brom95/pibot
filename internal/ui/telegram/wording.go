@@ -547,14 +547,14 @@ var sentences = map[Code]string{
 	// moment the host ends, so the chat is not left holding nothing while its agent process is gone; the
 	// second is said at the wake-up, and names who woke the agent and whose ask it was - a run that starts
 	// with no reader message has to say why it exists.
-	ReportSelfRestartEnded:      "🔁 Хост этой сессии завершился по твоей заявке. Следующее сообщение прочитает уже свежий процесс.",
-	ReportSelfRestartWakeUp:     "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
-	ReportSelfRestartWakeUpAgo:  "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
-	ReportSelfRestartWakeOwed:   "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
-	ReportSelfRestartWakeBlocked: "🔁 Пробуждение по твоей заявке не открыло сессию. Контрол, которым можно вернуть сервис: " + ControlSlot + ".",
-	ReportSessionHandoffOpened:  "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
+	ReportSelfRestartEnded:        "🔁 Хост этой сессии завершился по твоей заявке. Следующее сообщение прочитает уже свежий процесс.",
+	ReportSelfRestartWakeUp:       "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
+	ReportSelfRestartWakeUpAgo:    "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
+	ReportSelfRestartWakeOwed:     "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
+	ReportSelfRestartWakeBlocked:  "🔁 Пробуждение по твоей заявке не открыло сессию. Контрол, которым можно вернуть сервис: " + ControlSlot + ".",
+	ReportSessionHandoffOpened:    "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
 	ReportSessionHandoffContinued: "🔁 Прогон приказал продолжить эту работу: свежий процесс читает ту же запись сессии, что приказала смену.",
-	ReportSessionHandoffRefused: "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
+	ReportSessionHandoffRefused:   "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
 	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран",
 	StopRunAcknowledged:      "🛑 Останавливаю. Агент принял остановку.",

@@ -16,7 +16,8 @@ import (
 // error, and the first interval at which a freshly raised host answers at all.
 //
 // It raises real harness processes, so it runs only when asked for:
-//   PIBOT_RAISE_PROBE=1 go test ./internal/agent/pi -run TestRaiseStateReadTimings -v -count=1
+//
+//	PIBOT_RAISE_PROBE=1 go test ./internal/agent/pi -run TestRaiseStateReadTimings -v -count=1
 func TestRaiseStateReadTimings(t *testing.T) {
 	if os.Getenv("PIBOT_RAISE_PROBE") == "" {
 		t.Skip("measures a real pi raise and the state read it answers; set PIBOT_RAISE_PROBE=1 to run it")

@@ -219,7 +219,6 @@ type stateReadAttempt struct {
 	outcome string
 }
 
-
 func (a stateReadAttempt) String() string {
 	return fmt.Sprintf("probe asked at +%s and answered in %s: %s",
 		a.asked.Round(time.Millisecond), a.took.Round(time.Millisecond), a.outcome)
