@@ -67,23 +67,27 @@ known_names() { printf "workbench\npibot-integration\n"; }
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
 files_for() {
   case "$1" in
-    # One extension, one directory. The workbench registers the verbs this repository adds to a session -
-    # today the OpenSpec ones - and it is where a measured habit of the runs is allowed to turn into a tool,
-    # or into a rewrite of a tool description that already exists. Its core keeps the name of the CLI it
-    # wraps, because that is the fact the file holds.
+    # One extension, one directory. The workbench registers what a run asks about its own planning - the OpenSpec
+    # doors, the guards, the prompt composition - and it is where a measured habit of the runs is allowed to turn
+    # into a tool, or into a rewrite of a tool description that already exists. Its core keeps the name of the CLI
+    # it wraps, because that is the fact the file holds.
     workbench|workbench.ts|openspec|openspec.ts)
       printf "workbench.ts=workbench/index.ts\n"
       printf "openspec-core.js=workbench/openspec-core.js\n"
-      printf "journal-core.js=workbench/journal-core.js\n"
+      printf "unit-support-core.js=workbench/unit-support-core.js\n"
       ;;
-    # Row 1.1 of bridge-doors-and-session-handoff: the bridge unit is declared here as its own directory.
-    # Its bytes are still the workbench's bytes - the doors whose act belongs to the bridge move into this
-    # directory in row 2.1 of the same change, and their sources move with them. Two units are declared, and
-    # `user-ask` is no longer one of them: the question door is a bridge capability, so it lands here.
+    # The bridge unit: the doors whose act is the bridge's, or whose subject is the process and the service that
+    # carry this conversation - the question door for the reader, the one host restart a run may reach, the
+    # journal reader (row 2.1 of bridge-doors-and-session-handoff moved them out of the workbench; row 1.1
+    # declared the directory). `user-ask` is no longer a unit of its own: the question door is a bridge
+    # capability, and one claimant of ask_user_question is what row 1.2's retirement exists to keep true.
+    # unit-support-core.js stands in BOTH directories as a byte-identical copy: no import crosses an extension
+    # directory, because pi reads every top-level .ts or .js there as an extension of its own.
     pibot-integration|pibot_integration|integration)
-      printf "workbench.ts=pibot-integration/index.ts\n"
-      printf "openspec-core.js=pibot-integration/openspec-core.js\n"
+      printf "pibot-integration.ts=pibot-integration/index.ts\n"
+      printf "user-ask-core.js=pibot-integration/user-ask-core.js\n"
       printf "journal-core.js=pibot-integration/journal-core.js\n"
+      printf "unit-support-core.js=pibot-integration/unit-support-core.js\n"
       ;;
     *) return 1 ;;
   esac

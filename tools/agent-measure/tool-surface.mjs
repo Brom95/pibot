@@ -3,9 +3,9 @@
 // tool-surface-budget.test.mjs counts them, so a number quoted in a note can be re-taken by either.
 //
 // Run: node tools/agent-measure/tool-surface.mjs
-import { buildTools, makeDeps, makeHostRestartState, makeWorkState, modeNoticeText, TOOL_CATALOG } from "../agent-extensions/workbench.ts";
+import { buildTools, makeDeps, makeWorkState, modeNoticeText, TOOL_CATALOG } from "../agent-extensions/workbench.ts";
 
-const tools = buildTools(makeDeps({}), makeHostRestartState(), makeWorkState());
+const tools = buildTools(makeDeps({}), makeWorkState());
 const parts = (t) => ({
 	description: String(t.description || "").length,
 	params: Object.values((t.parameters && t.parameters.properties) || {}).reduce((all, p) => all + String((p && p.description) || "").length, 0),

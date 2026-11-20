@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTools, makeDeps, makeHostRestartState, makeWorkState, modeNoticeText } from "../agent-extensions/workbench.ts";
+import { buildTools, makeDeps, makeWorkState, modeNoticeText } from "../agent-extensions/workbench.ts";
 
 const NAV_LINE = "When the task is about code you have not read, look at its structure before its text: symbol_search and ast_grep_search read the source by what it is, read_symbol and module_report answer what one symbol or a module holds, effective_config says what a setting resolves to. A grep over the tree is the last resort, not the first move.";
 const NAV_TOOLS = ["symbol_search", "ast_grep_search", "ast_grep_outline", "read_symbol", "read_enclosing", "module_report", "project_report", "effective_config", "lsp_navigation"];
@@ -43,7 +43,7 @@ function probeDump(piBin) {
 }
 
 const a = args(process.argv.slice(2));
-const tools = buildTools(makeDeps({}), makeHostRestartState(), makeWorkState());
+const tools = buildTools(makeDeps({}), makeWorkState());
 const names = tools.map((t) => ({ name: t.name }));
 const asIs = modeNoticeText({ ours: names, shown: [], hidden: names, foreign: [] }, true);
 const wordsOnly = asIs + "\n\n" + NAV_LINE;

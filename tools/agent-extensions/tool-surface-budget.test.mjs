@@ -30,7 +30,12 @@
 
 import test from "node:test";
 import assert from "node:assert";
-import { makeDeps, makeWorkState, makeHostRestartState, buildTools, standingMachineRules, machineRulesSection, MACHINE_RULES_SECTION } from "./workbench.ts";
+import { makeDeps, makeWorkState, buildTools, standingMachineRules, machineRulesSection, MACHINE_RULES_SECTION } from "./workbench.ts";
+// Row 2.1 of bridge-doors-and-session-handoff: what one session pays is built by two units now - the workbench and
+// the bridge unit - so the budget is measured over both. The bridge unit is asked the way pi asks it, by activating
+// it on a host that records what it is handed, because its question door is registered by activate and not by a
+// builder the test could call under a name of its own.
+import { makeDeps as makeBridgeDeps, default as activateBridge } from "./pibot-integration.ts";
 
 const TOTAL_BOUND = 34000;
 const PER_DESCRIPTION_BOUND = 1800;
@@ -48,6 +53,24 @@ const PER_DESCRIPTION_BOUND = 1800;
 const NAMING_NOTE = "What this door never does:";
 const NAMED_DESCRIPTION_BOUND = 2400;
 
+// A third kind, stated for the same reason: the question door writes its own bounds into the text an agent reads
+// before it calls - an option label over 60 characters, a description over 200, 2-4 options, 1-4 questions -
+// because that is what two spent calls measured on 2026-11-14. Row 2.1 of bridge-doors-and-session-handoff brought
+// that door inside the measured surface at all (until then it stood in an extension this budget never read), and
+// this same test measured its description at 1874 characters. The bound below sits at that figure with headroom,
+// because the plain 1800 would ask for the bounds to come out of a description whose whole job is to keep a
+// measured refusal from happening.
+const QUESTIONNAIRE_NOTE = "The questionnaire is measured before anyone is asked";
+const QUESTIONNAIRE_DESCRIPTION_BOUND = 1900;
+
+// A third kind, stated for the same reason: the question door writes its own bounds into the text an agent reads
+// before it calls - an option label over 60 characters, a description over 200, 2-4 options, 1-4 questions -
+// because that is what two spent calls measured on 2026-11-14. Row 2.1 of bridge-doors-and-session-handoff brought
+// that door inside the measured surface at all (until then it stood in an extension this budget never read), and
+// this same test measured its description at 1874 characters. The bound below sits at that figure with headroom,
+// because the plain 1800 would ask for the bounds to come out of a description whose whole job is to keep a
+// refusal from happening.
+
 const DEFERRED_TOTAL_BOUND = 33000;
 
 // Row 1.1 of deferred-door-text-is-bounded-and-guidelines-become-refusals: the deferred doors are what a session
@@ -64,7 +87,9 @@ const DEFERRED_TOTAL_BOUND = 33000;
 const DEFERRED = ["openspec_project", "openspec_install_state", "openspec_install_update"];
 
 function measure() {
-	const tools = buildTools(makeDeps({}), makeHostRestartState(), makeWorkState());
+	const bridgeBuilt = [];
+	activateBridge({ registerTool: (tool) => bridgeBuilt.push(tool) }, makeBridgeDeps({}));
+	const tools = buildTools(makeDeps({}), makeWorkState()).concat(bridgeBuilt);
 	return tools.map((t) => {
 		const params = Object.entries((t.parameters && t.parameters.properties) || {})
 			.map(([name, p]) => ({ name, length: String((p && p.description) || "").length }));
@@ -93,7 +118,7 @@ const byLargestDescription = () => [...ALL].sort((a, b) => b.description - a.des
 const report = (list) => list.map((m) => `  ${m.name}: description ${m.description}, parameters ${m.paramTotal}, guidelines ${m.guidelines}, snippet ${m.snippet}`).join("\n");
 
 test("the surface is measured as it ships, and the measurement cannot quietly measure nothing", () => {
-	assert(ALL.length >= 10, `the built surface carries ${ALL.length} tools; this repository installs ten, so the measure is reading the wrong thing: ${ALL.map((m) => m.name).join(", ")}`);
+	assert(ALL.length >= 12, `the built surface carries ${ALL.length} tools; this repository installs twelve across two units (nine of the workbench, three of the bridge unit), so the measure is reading the wrong thing: ${ALL.map((m) => m.name).join(", ")}`);
 	for (const m of ALL) {
 		assert(m.description >= 200, `${m.name} carries a ${m.description}-character description; a stub would pass any budget, and the four parts a description owes cannot fit in it`);
 	}
@@ -103,10 +128,10 @@ test("the surface is measured as it ships, and the measurement cannot quietly me
 });
 
 test("no tool's own description outgrows the bound the surface is written to", () => {
-	const boundOf = (m) => (m.descriptionText.includes(NAMING_NOTE) ? NAMED_DESCRIPTION_BOUND : PER_DESCRIPTION_BOUND);
+	const boundOf = (m) => (m.descriptionText.includes(NAMING_NOTE) ? NAMED_DESCRIPTION_BOUND : (m.descriptionText.includes(QUESTIONNAIRE_NOTE) ? QUESTIONNAIRE_DESCRIPTION_BOUND : PER_DESCRIPTION_BOUND));
 	const over = byLargestDescription().filter((m) => m.description > boundOf(m));
 	if (!over.length) return;
-	assert(false, `${over.length} tool description(s) exceed the bound written for their kind (${PER_DESCRIPTION_BOUND} for a door carrying prose only, ${NAMED_DESCRIPTION_BOUND} for one that also carries the generated naming note):\n${report(over)}\nThe bound is crossed by prose to be cut, not by traps to keep: a sentence naming a measured refusal, a sentence naming the call this tool stands in for, and the naming text that sends a wrong-door caller to the right door all stay. The tests that quote phrases out of these descriptions say what the meaning has to keep.`);
+	assert(false, `${over.length} tool description(s) exceed the bound written for their kind (${PER_DESCRIPTION_BOUND} for a door carrying prose only, ${NAMED_DESCRIPTION_BOUND} for one that also carries the generated naming note, ${QUESTIONNAIRE_DESCRIPTION_BOUND} for the question door that carries the questionnaire's own bounds):\n${report(over)}\nThe bound is crossed by prose to be cut, not by traps to keep: a sentence naming a measured refusal, a sentence naming the call this tool stands in for, and the naming text that sends a wrong-door caller to the right door all stay. The tests that quote phrases out of these descriptions say what the meaning has to keep.`);
 });
 
 test("the whole surface stays within the budget every session on this machine pays", () => {

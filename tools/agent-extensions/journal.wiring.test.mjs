@@ -4,10 +4,14 @@
 // the-journal-tool-runs-journalctl-and-systemctl the journal readings start `journalctl` instead of being handed
 // to the OpenSpec CLI's argument line, so the override is runProgram: overriding runCli here would let a real
 // journalctl run and answer with the machine's journal instead of the fixture's one line.
+//
+// Row 2.1 of bridge-doors-and-session-handoff: the journal door is registered by the bridge unit
+// (pibot-integration.ts), not by the workbench - its subject is the machine's own service and journal, so the
+// reading, its core and its wiring test all stand on that side of the seam.
 
 import test from "node:test";
 import assert from "node:assert";
-import { makeDeps, makeWorkState, makeHostRestartState, buildTools } from "./workbench.ts";
+import { makeDeps, makeHostRestartState, buildTools } from "./pibot-integration.ts";
 
 function build(overrides) {
 	const deps = makeDeps(Object.assign({
@@ -18,7 +22,7 @@ function build(overrides) {
 			killed: false,
 		}),
 	}, overrides || {}));
-	const tools = buildTools(deps, makeHostRestartState(), makeWorkState());
+	const tools = buildTools(deps, makeHostRestartState());
 	return { tools, tool: tools.find((t) => t.name === "service_journal") };
 }
 
@@ -74,7 +78,7 @@ function buildWithStarted(overrides) {
 		// the OpenSpec CLI, which answers "unknown command" for journalctl and systemctl alike.
 		runCli: async (argv) => ({ code: 1, stdout: "", stderr: "error: unknown command '" + argv[0] + "'", killed: false }),
 	}, overrides || {}));
-	const tools = buildTools(deps, makeHostRestartState(), makeWorkState());
+	const tools = buildTools(deps, makeHostRestartState());
 	return { tool: tools.find((t) => t.name === "service_journal"), started };
 }
 
@@ -118,7 +122,7 @@ test("the surface's state answer carries both halves of the deploy question in o
 			return { code: 0, stderr: "", killed: false, stdout: "" };
 		},
 	});
-	const tools = buildTools(deps, makeHostRestartState(), makeWorkState());
+	const tools = buildTools(deps, makeHostRestartState());
 	const tool = tools.find((t) => t.name === "service_journal");
 	const res = await tool.execute("d1", { action: "state", unit: "pibot.service" }, undefined, undefined, {});
 	const text = res.content.map((c) => c.text).join(" ");

@@ -11,15 +11,17 @@
 //
 // pibot install.sh copies it to ~/.pi/agent/extensions/ ; a new pi process is what picks it up.
 
-import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
 import { homedir } from "node:os";
-import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import core from "./openspec-core.js";
-import { journalAnswer, JOURNAL_ACTIONS } from "./journal-core.js";
+// One source, installed as a byte-identical copy into each extension unit (decision 2 of
+// bridge-doors-and-session-handoff): the child process that answers a machine question, the key of the marker an
+// accepted host restart leaves behind, the mode word the exposure rule answers for, and the reading of which copy
+// of this surface the answering process loaded.
+import { DEFAULT_SELF_RESTART_WINDOW_MS, SCRIPT_ONLY_MODE, agentSurfaceInfo, envInt, modeFromHarness, restartMarkerFileOf, runProcess, runProgram, textResult } from "./unit-support-core.js";
 
 export type RunResult = {
 	code: number | null;
@@ -69,7 +71,8 @@ export type Deps = {
 	runInstall: (version: string) => RunResult;
 	callTimeoutMs: number;
 	maxAnswerChars: number;
-	/** Where the accepted ask of a host restart is remembered, outside this process (D4 of the change). */
+	/** Where the accepted ask of a host restart is remembered, outside this process (D4 of the change).
+	 * One derivation of this path, shared with the bridge unit and with the Go side's key. */
 	restartMarkerFile: () => string;
 	/** How long one accepted host restart keeps a second ask out of the way. */
 	selfRestartWindowMs: number;
@@ -109,13 +112,7 @@ const DEFAULT_MAX_ANSWER_CHARS = 24000;
 // Six hours: the state question is asked several times in a change, and a release does not move
 // faster than that. The answer always states the age it used.
 const DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
-// Ten minutes (change the-agent-restarts-its-own-host, D4). The loop this stands in is a process
-// restarting itself over and over, and one reload reads the code the deployment already installed;
-// measured the day the guard was written, six restarts of pibot.service were asked for one session's
-// extension reload, and three chats were being served.
-const DEFAULT_SELF_RESTART_WINDOW_MS = 10 * 60 * 1000;
-// What the accepted ask leaves in the journal, and what the reader can point an agent at afterwards.
-const SELF_RESTART_LOG = "self-restart:";
+
 const RELEASE_API = "https://api.github.com/repos/Fission-AI/openspec/releases/latest";
 
 // The tag every prompt this bridge writes for itself begins with, and the only thing that tells the extension a run
@@ -126,13 +123,6 @@ const RELEASE_API = "https://api.github.com/repos/Fission-AI/openspec/releases/l
 // agent had set on its own judgement at 13:09 - "openspec-work-cleared: work-resumes-on-the-readers-word - the goal
 // was blocked" - with no reader message between the two journal lines.
 const HARNESS_PROMPT_TAG = "[pibot]";
-
-function envInt(name: string, fallback: number): number {
-	const raw = process.env[name];
-	if (raw === undefined) return fallback;
-	const n = Number(raw);
-	return Number.isFinite(n) && n > 0 ? n : fallback;
-}
 
 export function defaultDeps(): Deps {
 	return {
@@ -222,9 +212,7 @@ export function defaultDeps(): Deps {
 		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
 		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
 		// working in one directory share one window, and the refusal says so.
-		restartMarkerFile: () =>
-			join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pibot", "self-restart",
-				createHash("sha256").update(process.cwd()).digest("hex").slice(0, 16) + ".json"),
+		restartMarkerFile: () => restartMarkerFileOf(process.env, process.cwd()),
 		selfRestartWindowMs: envInt("PIBOT_SELF_RESTART_WINDOW_MS", DEFAULT_SELF_RESTART_WINDOW_MS),
 	};
 }
@@ -255,43 +243,6 @@ function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: s
 	return runProcess(depsRef().binary, argv, timeoutMs, signal, cwd);
 }
 
-// runProgram starts the program named at the head of the vector, with the rest of the vector as its arguments.
-// This is how a machine command is asked a question: the answer is the program's own, and the tool can name it.
-function runProgram(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
-	if (!argv.length) return Promise.resolve({ code: null, stdout: "", stderr: "", killed: false, failedToStart: "no program named" });
-	return runProcess(argv[0], argv.slice(1), timeoutMs, signal, cwd);
-}
-
-function runProcess(program: string, argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
-	return new Promise((done) => {
-		// cwd is the root the call named. Without it the CLI answers the project this process sits in while
-		// the wrapper's own file reads answer the project the caller named - two roots in one reply (measured
-		// 2026-11-10: a status asked with path=/tmp/brace-live reported the pibot repository as its root).
-		const child = spawn(program, argv, { stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
-		let stdout = "";
-		let stderr = "";
-		let killed = false;
-		const timer = setTimeout(() => {
-			killed = true;
-			child.kill("SIGKILL");
-		}, timeoutMs);
-		signal?.addEventListener("abort", () => {
-			killed = true;
-			child.kill("SIGKILL");
-		});
-		child.stdout.on("data", (d: unknown) => (stdout += String(d)));
-		child.stderr.on("data", (d: unknown) => (stderr += String(d)));
-		child.on("error", (e: Error) => {
-			clearTimeout(timer);
-			done({ code: null, stdout: "", stderr: "", killed: false, failedToStart: String((e as Error).message) });
-		});
-		child.on("close", (code: number | null) => {
-			clearTimeout(timer);
-			done({ code: code, stdout: stdout, stderr: stderr, killed: killed, failedToStart: null });
-		});
-	});
-}
-
 // What the release API answers through: a stream that carries data and says when it is done. Named here
 // because this file declares no dependency on @types/node, so the http module's own type is not in reach.
 // The two events are one overloaded member, not two members of the same name.
@@ -319,10 +270,6 @@ function fetchUpstream(url: string): Promise<Upstream> {
 			done({ tag: null, date: null });
 		});
 	});
-}
-
-function textResult(text: string, details: Record<string, unknown>) {
-	return { content: [{ type: "text" as const, text: text }], details: details };
 }
 
 function clip(text: string, limit: number): string {
@@ -961,21 +908,10 @@ const openspecSetupNamespace = {
 		"A store is an argument (args.store), never a flag copied through prose; which stores exist is openspec_project action=stores. init runs only when confirm repeats the project's absolute path, and only when the reader wants a root there; it configures no agent instruction files, so the tool surface stays the surface. Never pass confirm on an update from your own judgement - the update replaces the binary a running agent may be using - and never on a version you did not read from the state answer. Quote the version pair from the answer, not from memory, and say whether the upstream facts were fresh or stale.",
 };
 
-// The mode a session of this machine runs in, and the only one the exposure rule below answers for today:
-// "codemode-only" is a session whose tool calls go through a codemode script, which is how the bridge starts
-// every pi process it owns. Passing any other word asks for the doors as their own definitions set them.
-// The mode name this repository's exposure rule answers for, and the map from pi's own setting onto it
-// (decision 1 of the-rules-name-the-way-to-a-tool-not-the-tools). pi spells the script-only mode "only" in
-// codemode.mode; a host that answers nothing keeps the surface written for that mode, which is what this machine
-// runs today. "plain-tools" is the mode the mode-visibility test already keeps: nothing here changes for it.
-export const SCRIPT_ONLY_MODE = "codemode-only";
 // pi's own model-side finding call, declared by `defaultTools: ["+tool_search"] on this machine.
 export const MODEL_SIDE_FINDING_CALL = "tool_search";
-export function modeFromHarness(raw: string): string {
-	return raw === "on" ? "plain-tools" : SCRIPT_ONLY_MODE;
-}
 
-export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), work: WorkState = makeWorkState(), mode: string = "codemode-only") {
+export function buildTools(deps: Deps, work: WorkState = makeWorkState(), mode: string = SCRIPT_ONLY_MODE) {
 	// The lines about the record itself that every answer reading it says in the same words: whether it is
 	// there, what it complains about, which of its entries name no row of the checklist.
 	const recordLines = (record: { present: boolean; problems: string[] }, stale: string[]) => {
@@ -1765,8 +1701,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 	};
 
-	const restartOwnHost = selfRestartTool(deps, host);
-
 	// The work door: one change's work in one call. It takes its counts and its rows from the same pure
 	// functions the wiring of the goal loop calls, so the task it hands a run and the task the loop would
 	// hand it again are the same row, and the progress it quotes is the progress the footer quotes.
@@ -2034,84 +1968,6 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 	};
 
-	// The journal reader. Everything in it is a question asked of the machine's own journal and unit files: it
-	// starts nothing, stops nothing, restarts nothing - the reading of a control is the operator's or the
-	// reader's named word, and this tool holds no such word. Its reason for existing is measured: 23 hand-built
-	// journalctl calls in one session (2026-11-16), one false positive where a phrase the agent had written into
-	// a log payload was counted as an event, and one restart armed on the belief that the unit rebuilt the binary
-	// it starts when it did not.
-	const serviceJournalTool = {
-		name: "service_journal",
-		label: "Read a unit's journal and its running artifact",
-		description:
-			"Ask one systemd unit what its journal says and what artifact its process" +
-			" actually runs. `state`: the unit's stamps - the artifact ExecStart names" +
-			" and when it was written, whether ExecStartPre or ExecStartPost builds" +
-			" anything as the unit starts, when the process became active, and the" +
-			" verdict on whether the artifact on disk is newer than the process started" +
-			" from it: the question a deploy must answer before anyone calls a fix live." +
-			" It also names the revision stamped into the artifact (read by `go version" +
-			" -m`), and the same pair on the agent side, which says which copy of this" +
-			" tool's own surface the answering process loaded. `units`: which units" +
-			" match a name or are not active. `find`: the lines matching a pattern in a" +
-			" window, and with `around=N` the lines either side of the match it found," +
-			" with the window named. `count`: how many matched, measured over the window" +
-			" read. `tail`: the window's last lines. `fold`: repetition collapsed - one" +
-			" group per distinct line shape, with its count and first and last time." +
-			" Every answer names the window it read and the number it measured. With" +
-			" `marker` the state reading counts that string in the bytes of the artifact" +
-			" on disk, never the running process, and says so when the artifact cannot" +
-			" be read. The reading anchors on the line's own text by default: a match" +
-			" inside quoted payload material is dropped, and the answer names how many" +
-			" it dropped - without that guard a grep once answered 1 for a closing that" +
-			" had never happened. Where the machine's own installed agent files - the" +
-			" extension, the skills, the rules file - come from is `agent_surface`, not" +
-			" this tool: that door names the source checkout and the installed-to-source" +
-			" map.",
-		promptSnippet: "Read a systemd unit's journal and running artifact: measured counts, bounded lines, folded repetition, and whether the restart would carry what is on disk.",
-		promptGuidelines: [
-			"Before reporting that a fix is live, ask state: the answer carries the artifact's build time, the unit's own start stamps, and whether the unit builds anything at start - a supervisor that runs a plain binary will keep running the old one across a restart.",
-			"Ask count before find, and read the answer's numbers rather than a list: a shown list is capped and its length is not the number of matches, and an answer that says \"at least\" means the ceiling was reached.",
-			"The anchored reading is the default, so read the answer's dropped count before doubting its matched count; ask with `unanchored` only when the payload quoted inside the line is itself the question.",
-		],
-		parameters: {
-			type: "object",
-			properties: {
-				action: { type: "string", enum: [...JOURNAL_ACTIONS], description: "What to ask: state (the unit and its artifact), units (which units match or are not active), find (matching lines, or the lines either side of a match when asked with around), count (how many matched), tail (the window's last lines), fold (repetition collapsed into counted groups)." },
-				unit: { type: "string", description: "The unit to ask about, for example pibot.service or nginx. For units it is an optional name filter." },
-				scope: { type: "string", enum: ["user", "system"], description: "Which journal to read: the user manager's (`--user`, the default here) or the system one, for a unit that runs under the system manager rather than this user's." },
-				since: { type: "string", description: "Window start, in journalctl's own words: '1h', '30min', '2026-11-16 11:40'. Default 1h; the answer names the window it read." },
-				until: { type: "string", description: "Window end, in the same journalctl words ('now' by leaving it out, or '2026-11-16 12:30'). The answer names the window it actually read." },
-				pattern: { type: "string", description: "What to look for, as a regular expression (journalctl --grep) unless fixedString is set. Required for find and count." },
-				fixedString: { type: "boolean", description: "Read pattern literally and match it in this tool rather than in journalctl; the answer says that it did." },
-				unanchored: { type: "boolean", description: "Ask for the reading that counts a match inside quoted payload material as a match. The anchored reading is the default: it drops those lines and names how many it dropped, because a payload the line quotes is not the event the line reports." },
-				exclude: { type: "string", description: "A regular expression for lines to leave out, reported as excluded rather than silently dropped." },
-				cap: { type: "number", description: "Lines to show (default 40, hard bound 200). The count of matches is stated separately and is not this number." },
-				maxChars: { type: "number", description: "Per-line bound (default 240, hard bound 2000). A longer line arrives cut, with its full length named." },
-				ceiling: { type: "number", description: "How many lines of the window are read at all (default 4000). Reaching it makes the answer say 'at least'." },
-				around: { type: "number", description: "For find only: how many lines to take on each side of the match it found (default 3, hard bound 20); the lines either side are what turn one match into a sequence the agent can read as a run, and the answer names the window it read them from." },
-				marker: { type: "string", description: "For `state` only: a string to count in the bytes of the artifact ExecStart names. The answer names the artifact path, its size and the count; the reading is of the file on disk and never of the running process, and an artifact that cannot be read says so." },
-			},
-		},
-		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal, _onUpdate?: unknown, _ctx?: any) {
-			const answer = await journalAnswer(String((params && params.action) || ""), params as Record<string, unknown>, {
-				// The journal readings start the programs they name - journalctl for a window, systemctl for a unit's
-			// stamps - instead of handing them to the OpenSpec binary's argument line (row 1.3).
-			runCli: (argv: string[], timeoutMs?: number, sig?: AbortSignal, cwd?: string) => deps.runProgram(argv, timeoutMs || 30000, signal || sig, cwd),
-				stat: async (p: string) => { try { const st = statSync(p); return { mtimeMs: st.mtimeMs, size: st.size }; } catch { return null; } },
-				// The marker reading counts bytes of the artifact ExecStart names (row 3.1). A Buffer arrives, not a
-				// string: a text read would lose the bytes a decoder refused and quietly change what was counted.
-				readBytes: async (p: string) => { try { return readFileSync(p); } catch { return null; } },
-				readFile: async (p: string) => readFileSync(p, "utf8"),
-				// Row 1.2: the state answer also carries the agent side of the deploy question - the copy of this
-				// surface the answering process loaded, with its digest and write time beside the process start.
-				agentSurface: agentSurfaceInfo(),
-			});
-			const refused = /^unknown action/.test(answer);
-			return textResult(answer, { action: String((params && params.action) || ""), unit: String((params && params.unit) || ""), scope: String((params && params.scope) || "user"), refused: refused });
-		},
-	};
-
 	// Where the machine's own installed agent files come from. Deferred on purpose (decision 6 of this change):
 	// the question is asked when a session is carrying a finding against an installed copy, not on every request,
 	// and a deferred door is reachable from a codemode script the moment it is registered - measured the same day,
@@ -2170,65 +2026,12 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	// calls of codemode in another window; the old split of 30593 characters over 7 declared doors against the bound
 	// of 34000, with 6839 more behind four deferred doors, is what this replaces for that mode). Any other mode
 	// keeps the reach the doors carry in their own definitions, which is the second fixture of row 2.3.
-	const doors = [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool, agentSurfaceDoor];
+	// Row 2.1 of bridge-doors-and-session-handoff: restart_own_host and service_journal are registered by
+	// the bridge unit (pibot-integration.ts), which carries the same mode rule for them. A door listed at both units
+	// would be claimed twice; the wiring test for the workbench asserts that neither name is here.
+	const doors = [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, agentSurfaceDoor];
 	if (mode !== "codemode-only") return doors;
 	return doors.map((door: Record<string, unknown>) => ({ ...door, exposure: "deferred" }));
-}
-
-/**
- * The one restart a run is allowed to reach (change the-agent-restarts-its-own-host).
- *
- * Two restarts exist in this project and the tool names the difference: the reader's command rebuilds the
- * binary and restarts `pibot.service`, which takes the bridge and every agent host in its control group
- * (`KillMode=mixed`, pinned at internal/app/unit_window_test.go:157); this one ends the host process that is
- * answering one chat, which is the reload a session needs when it changed its own extension code. Measured
- * 2026-11-14, the day this was written: six service restarts in one day (`journalctl --user -u pibot.service
- * --since today`) to get new extension text read by one session, while three chats were being served, and the
- * process answering this session began at 10:59:03 carrying the extension text of 10:59 while the installed
- * copy was rewritten at 16:36:20.
- *
- * The mechanism is pi's own `ctx.shutdown()` (docs/extensions.md), not a signal: in RPC mode - how the bridge
- * runs the host, `--mode rpc` at internal/agent/pi/client.go:272 - the request waits for the command being
- * handled or for the active run to settle. A kill from a shell would do the opposite: the bridge stops a host
- * by signalling its process group (internal/agent/pi/client.go:298), so a kill from inside a run would cut the
- * answer and reach the reader as `Agent process exited unexpectedly` (internal/pi/manager.go:986). So the ask
- * arms the act here, and `agent_settled` - pi's final, notification-only boundary - makes the one request.
- */
-export type HostRestartState = { armed: boolean; requested: boolean };
-
-/**
- * Which copy of this surface the answering process loaded, and when it started - row 1.2 of
- * agent-tool-surface-rework. Measured 2026-11-17 at 14:24:38, 14:25:20 and 14:26:24: the deploy question was
- * asked three times in fifteen minutes and every time as two calls, the second one a shell reading of the
- * installed copy's digest and of the process start. The digests here are read from the directory pi loaded this
- * module from, so the answer speaks of the copy that is running and not of a source tree that may be absent.
- */
-export function agentSurfaceInfo(): { dir: string; files: { path: string; md5: string; writtenMs: number }[]; pid: string; processStartMs: number | null } {
-	let dir = "";
-	try { dir = dirname(fileURLToPath(import.meta.url)); } catch { dir = ""; }
-	let files: { path: string; md5: string; writtenMs: number }[] = [];
-	if (dir) {
-		try {
-			files = readdirSync(dir)
-				.filter((f: string) => /\.(ts|js|mjs)$/.test(f))
-				.slice(0, 6)
-				.map((f: string) => {
-					const p = join(dir, f);
-					return { path: p, md5: createHash("md5").update(readFileSync(p)).digest("hex"), writtenMs: statSync(p).mtimeMs };
-				});
-		} catch { files = []; }
-	}
-	let processStartMs: number | null = null;
-	try {
-		const b = /btime\s+(\d+)/.exec(readFileSync("/proc/stat", "utf8"));
-		const fields = readFileSync("/proc/self/stat", "utf8").trim().split(/\s+/);
-		// /proc/self/stat field 2 is the command name in parentheses and may hold spaces, which shifts the rest:
-		// the start time is the 20th field after the closing parenthesis.
-		const close = fields.findIndex((x: string) => x.endsWith(")"));
-		const ticks = Number(close >= 0 ? fields[close + 20] : fields[21]);
-		if (b && Number.isFinite(ticks)) processStartMs = (Number(b[1]) + ticks / 100) * 1000;
-	} catch { processStartMs = null; }
-	return { dir, files, pid: String(process.pid), processStartMs };
 }
 
 // The installed-to-source map, read out of the installers' own records (row 3.1 of agent-tool-surface-rework).
@@ -2858,122 +2661,6 @@ function commonSourceDir(deps: Deps, paths: string[]): string | null {
 	return root === joined ? joined : `${root} (the recorded sources share ${joined})`;
 }
 
-export function makeHostRestartState(): HostRestartState {
-	return { armed: false, requested: false };
-}
-
-function clockWords(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000));
-	return s < 60 ? s + "s" : Math.floor(s / 60) + "m" + (s % 60) + "s";
-}
-
-function selfRestartTool(deps: Deps, host: HostRestartState) {
-	return {
-		name: "restart_own_host",
-		label: "End the host answering this session",
-		description:
-			"End the host process that is answering this session, so the reader's next" +
-			" message is read by a fresh process on the code the machine has already" +
-			" installed. The operator's restart command rebuilds the binary and restarts" +
-			" the service, taking the bridge, every other chat and every run in flight" +
-			" with it; this tool rebuilds nothing and reaches nothing outside the" +
-			" calling process: no build, no service manager, no signal to the bridge," +
-			" the daemon, or another chat's host. What this never reloads is the Go code" +
-			" of the bridge itself: that is the reader's restart command, and the" +
-			" description says so because the tool cannot. The reader's standing word of" +
-			" 2026-11-17 is that the session may restart itself as often as the work" +
-			" needs, so the ask is not one to beg for each time; the tool cannot check" +
-			" that the work needed it, so the guard it holds is a window - one accepted" +
-			" ask per project directory per ten-minute window, overridable by" +
-			" PIBOT_SELF_RESTART_WINDOW_MS - written to a marker outside this process," +
-			" because the process that restarted must not restart again in a loop. The" +
-			" host is not ended at the ask: the ask arms it, and pi's own settle" +
-			" boundary makes the single request, so the answer in flight reaches the" +
-			" reader first. That is not proof a process ended: pi waits for a moment" +
-			" when no command is in flight and the session is idle, so which copy the" +
-			" next process loaded is a reading, not an assumption - name the installed" +
-			" copy's md5 against the start time of the process now answering, and read" +
-			" back after the restart that it happened. Do not leave a question open in" +
-			" the chat when the host ends: the bridge closes it as a refusal the moment" +
-			" the process that asked it is gone.",
-		promptSnippet: "End the agent host answering this session so the next message runs on the code already installed; never the service, never another chat.",
-		promptGuidelines: [
-			"After any restart, read back that it happened: the installed copy's md5 against the start time of the process now answering, and say that pair in the report. Measured 2026-11-17: an ask armed at 11:11:06 asked pi to shut down at 11:11:35, and the host started at 10:03:52 was still answering the same chat at 11:26.",
-		],
-		parameters: {
-			type: "object",
-			properties: {
-				note: { type: "string", description: "Optional: the reader's ask in his own words, in one sentence. It is written into the marker and into the journal line so the restart has a reason attached that outlives this process; nothing branches on it, and leaving it out changes nothing about what the call does." },
-			},
-		},
-		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
-			const where = deps.restartMarkerFile();
-			const windowMs = deps.selfRestartWindowMs;
-			const now = deps.now();
-			const note = String((params && params.note) || "").replace(/\s+/g, " ").trim().slice(0, 200);
-			// A marker that cannot be read back is no guard, and an ask that cannot be guarded is not taken:
-			// the window is the whole of the machine-side bound, so a marker that failed to land refuses the ask
-			// instead of letting the next host restart again an instant later.
-			const marker = deps.readJson(where);
-			if (marker && typeof marker.at === "number" && now - marker.at < windowMs) {
-				const since = now - marker.at;
-				const clearsAt = marker.at + windowMs;
-				deps.log(SELF_RESTART_LOG + " refused: the accepted ask of this project directory is " + clockWords(since) + " old and the window is " + clockWords(windowMs) + "; the next ask runs after " + new Date(clearsAt).toISOString());
-				return textResult(
-					"restart_own_host: refused, and no process ended. The last accepted ask for this project directory is " + clockWords(since) + " old, and the window this machine holds is " + clockWords(windowMs) + ": the next ask runs after " + new Date(clearsAt).toISOString() + ". The marker is " + where + "; it lives outside this process because the process that restarted is the one that must not restart again, and it is keyed to the project directory, so a second session working in the same directory shares the same window.\n" +
-						"What you may do: finish the turn and tell the reader the reload is waiting on the window; or ask again once it clears. What this tool never does is reach the service - a change to the bridge's own Go code is the reader's restart command, because that restart takes the bridge and every other chat with it.",
-					{ refused: true, ended: false, marker: where, sinceMs: since, windowMs: windowMs },
-				);
-			}
-			if (!ctx || typeof ctx.shutdown !== "function") {
-				deps.log(SELF_RESTART_LOG + " refused: this harness hands the extension no shutdown request, so no process could be ended and no marker was written");
-				return textResult(
-					"restart_own_host: refused, and nothing was written or ended. This harness gives the extension no shutdown request to make (`ctx.shutdown` is absent), so there is no way for this process to end itself politely - which is the only way this tool ends a host. In a terminal session of pi the same act is Ctrl+C or the reader's /quit; under the bridge, ask again from a session pi runs for the chat.",
-					{ refused: true, ended: false, markerWritten: false },
-				);
-			}
-			deps.writeJson(where, { at: now, windowMs: windowMs, note: note });
-			const written = deps.readJson(where);
-			if (!written || written.at !== now) {
-				deps.log(SELF_RESTART_LOG + " refused: the window marker at " + where + " did not read back, so the guard would not hold and no process ended");
-				return textResult(
-					"restart_own_host: refused, and no process ended. The window marker for this project directory could not be written and read back at " + where + ", and the window is the only machine-side guard this act has: an unguarded restart is one a run could repeat until the machine stops. Nothing armed, nothing ended.",
-					{ refused: true, ended: false, markerWritten: false, marker: where },
-				);
-			}
-			host.armed = true;
-			deps.log(SELF_RESTART_LOG + " armed: the host ends at this run's settle, the marker is " + where + " at " + new Date(now).toISOString() + ", window " + clockWords(windowMs) + (note === "" ? "" : ", the ask named: " + note) + ", so the next ask for this project directory runs after " + new Date(now + windowMs).toISOString());
-			return textResult(
-				"restart_own_host: armed, nothing has ended yet. At this run's settle boundary pi will be asked to shut down - one request, made by the extension that armed it - so the answer you are writing reaches the reader before the process goes, and the session is not left marked running. The marker is at " + where + ", and the next ask for this project directory runs after " + new Date(now + windowMs).toISOString() + ".\n" +
-					"Before this turn ends, in English: say that this session's host is ending and why, and that a change to the bridge's Go code is still his restart command; ask nothing of him, because a question open when the host ends is closed as a refusal; end what matters now - commits, closed task rows - because the fresh process reads the code that is installed now, and the session record with it.",
-				{ refused: false, armed: true, ended: false, marker: where, at: new Date(now).toISOString(), windowMs: windowMs },
-			);
-		},
-	};
-}
-
-/**
- * The settle boundary: one shutdown request, and only for an ask this process armed (D3).
- *
- * `agent_settled` is pi's final, notification-only event: "use it for status integrations that need to know Pi
- * will not continue running automatically" (docs/extensions.md). Asking there rather than in the tool handler is
- * what keeps the reader's answer: a shutdown requested inside a tool call is deferred only until that call's
- * response, and the answer is the message that comes after it.
- */
-export function hostSettledGuard(deps: Deps, host: HostRestartState) {
-	return async function onSettled(_event: unknown, ctx: any): Promise<unknown> {
-		if (!host.armed || host.requested) return undefined;
-		if (!ctx || typeof ctx.shutdown !== "function") {
-			deps.log(SELF_RESTART_LOG + " the run settled with the ask armed, but this harness hands the extension no shutdown request: nothing ends");
-			return undefined;
-		}
-		host.requested = true;
-		deps.log(SELF_RESTART_LOG + " the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it");
-		ctx.shutdown();
-		return undefined;
-	};
-}
-
 /**
  * The run's own statement of how it ended (run-ending-policy-belongs-to-the-extension, decisions 1 and 2).
  *
@@ -3362,7 +3049,6 @@ function countsLine(change: string, c: { open: number; done: number; total: numb
 
 export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
-	const host = makeHostRestartState();
 	// One session's memory of which change it is working on: the work door writes it, the loop at the settle
 	// boundary reads it, and the two cannot disagree about which change a run concerns.
 	const work = makeWorkState();
@@ -3393,7 +3079,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	};
 	// Decision 1: the exposure rule follows the mode the harness reports, not a name this repository keeps to itself.
 	// On this machine codemode.mode is "only", the mode every door here is registered deferred under.
-	for (const tool of buildTools(deps, host, work, modeFromHarness(deps.sessionMode()))) pi.registerTool(tool);
+	for (const tool of buildTools(deps, work, modeFromHarness(deps.sessionMode()))) pi.registerTool(tool);
 	// Row 3.2: what this process was actually shown. A session resumed under its own transcript restores the tool
 	// loadout recorded there - measured 2026-11-18 in the process restarted for row 2.2, where all ten doors were
 	// still declared and `tool_search` answered "No matching tools found." to four queries including the exact tool
@@ -3551,9 +3237,6 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			// leaves one line and a pushing run leaves one line naming the row it handed.
 			return { entries: [...((event && event.entries) || []), got.entry], continue: true };
 		});
-		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
-		// pi's final boundary - after the answer this run wrote has been delivered.
-		const settled = hostSettledGuard(deps, host);
 		pi.on("agent_settled", async (event: any, ctx: any) => {
 			// The arrival line is written here too: agent_end reached, agent_before_settle not reached and
 			// agent_settled reached is the shape of a run pi ended as aborted, and it is only readable if all three
@@ -3562,7 +3245,9 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			// Row 7.3 of work-resumes-on-the-readers-word: this is where a run is known to have ended without the
 			// session naming a stop, so it is where the mark belongs. The restart ask below is untouched by it.
 			markUnannouncedEnd(deps, work, { project: (ctx && ctx.cwd) || "", aborted: !!(event && event.aborted) });
-			return settled(event, ctx);
+			// Row 2.1 of bridge-doors-and-session-handoff: the armed host-restart ask used to make its one shutdown
+			// request here. The ask and its request now stand together in the bridge unit, which subscribes its own
+			// agent_settled handler for it; this handler keeps only the mark of an end the session did not name.
 		});
 	}
 }

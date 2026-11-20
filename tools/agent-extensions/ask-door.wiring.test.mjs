@@ -1,11 +1,13 @@
-// Holds tools/agent-extensions/user-ask.ts - the glue over pi's dialogs.
+// Holds the question door - the glue over pi's dialogs - as it stands inside the bridge unit,
+// tools/agent-extensions/pibot-integration.ts (row 2.1 of bridge-doors-and-session-handoff took it out of the
+// separate `user-ask` extension, so one unit claims one ask_user_question).
 // The seam is pi's ui: a recording fake stands for the host, and every wait bound arrives as an
 // argument, so a timeout here is a millisecond and never an hour. Nothing here opens a terminal.
 //   node --test tools/agent-extensions/
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ask, makeDeps, default as activate } from "./user-ask.ts";
+import { ask, makeDeps, default as activate } from "./pibot-integration.ts";
 import core from "./user-ask-core.js";
 
 function question(overrides) {
@@ -54,10 +56,15 @@ function fakeHost(script) {
 	};
 }
 
+// The bridge unit registers three doors, so the fake host keeps every one it is handed and the case takes the
+// door it asks about by name - the last registered object is the journal door, and a test that read it as the
+// question door would be measuring the wrong tool.
 function glue(overrides) {
 	const deps = makeDeps(overrides || {});
-	let registered = null;
-	activate({ registerTool: (tool) => (registered = tool) }, overrides || {});
+	const built = [];
+	activate({ registerTool: (tool) => built.push(tool) }, overrides || {});
+	const registered = built.find((tool) => String(tool.name) === "ask_user_question");
+	assert.ok(registered, "the bridge unit registers no ask_user_question door: " + built.map((tool) => String(tool.name)).join(", "));
 	return { registered, deps };
 }
 
