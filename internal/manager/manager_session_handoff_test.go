@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +114,79 @@ func TestASuccessorThatOpenedItsOwnRecordIsBoundToItAndReportedByName(t *testing
 	}
 	if countLines(logs, "session_handoff_continued") != 0 {
 		t.Fatalf("a successor working in a record of its own was reported as a continuation:\n%s", logs.String())
+	}
+}
+
+// noFreshAskHarness is a harness that raises, lets go of and revives a conversation and answers nothing
+// about opening a session of its own - the shape of an older harness, or of a fresh process that cannot
+// be asked. It delegates on purpose rather than embedding: embedding would promote the method it must not
+// have.
+type noFreshAskHarness struct{ inner agent.HarnessLauncher }
+
+func (h noFreshAskHarness) Raise(ctx context.Context, conv contract.ConversationID, dir string, notices agent.RunNotices, asks agent.DialogHost) error {
+	return h.inner.Raise(ctx, conv, dir, notices, asks)
+}
+
+func (h noFreshAskHarness) Release(ctx context.Context, conv contract.ConversationID) error {
+	return h.inner.Release(ctx, conv)
+}
+
+func (h noFreshAskHarness) Revive(ctx context.Context, conv contract.ConversationID) error {
+	return h.inner.Revive(ctx, conv)
+}
+
+func TestAHostThatRefusesTheNewSessionAskStillGetsTheOrderAndSaysItContinued(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{13: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(13))
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(ordering)}
+	fake.openFreshErr = errors.New("unknown command new_session")
+	fake.answer = startedRun()
+
+	m.handOffOrder(13, time.Hour, time.UnixMilli(1763639040000))
+	m.handOffOrder(13, time.Hour, time.UnixMilli(1763639040000).Add(3*time.Second))
+
+	if countLines(logs, "refused to open a session of its own") == 0 {
+		t.Fatalf("the refusal of the new-session ask was not said out loud:\n%s", logs.String())
+	}
+	if len(fake.prompts) != 1 {
+		t.Fatalf("the ordered command reached the fresh process %d times after a refusal, want once: %+v", len(fake.prompts), fake.prompts)
+	}
+	if countLines(logs, "the successor works in the same record that ordered it: "+ordering) == 0 {
+		t.Fatalf("a refused ask left the successor unnamed, so the reader cannot tell which record it reads:\n%s", logs.String())
+	}
+	if fake.revives != 1 {
+		t.Fatalf("one order ended %d hosts after the refusal, want one\n%s", fake.revives, logs.String())
+	}
+}
+
+func TestAHarnessThatAnswersNoNewSessionAskSaysSoBeforeItHandsTheOrder(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{14: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(14))
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(ordering)}
+	fake.answer = startedRun()
+	m.harness = noFreshAskHarness{inner: m.harness}
+
+	m.driveSessionHandoff(14)
+
+	if countLines(logs, "this harness answers no ask for a session of its own") == 0 {
+		t.Fatalf("a harness with no new-session ask was not named: the centre would guess which record the successor reads\n%s", logs.String())
+	}
+	if len(fake.prompts) != 1 || fake.prompts[0].Text != "Check what the previous session committed and report what is still unverified." {
+		t.Fatalf("the ordered command did not reach the fresh process: %+v", fake.prompts)
+	}
+	if countLines(logs, "the successor works in the same record that ordered it: "+ordering) == 0 {
+		t.Fatalf("the continuation was not said as the fact it is:\n%s", logs.String())
+	}
+	if len(fake.freshSessions) != 0 {
+		t.Fatalf("a harness without the capability was asked anyway: %+v", fake.freshSessions)
 	}
 }
 
