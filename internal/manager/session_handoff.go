@@ -128,3 +128,22 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 	log.Printf("pibot: session hand-off chat=%d: the ordered command was handed to the fresh process, and the conversation is bound to %s rather than to the record that ordered it", chatID, m.LastSession(chatID))
 	return true
 }
+
+// handOffStandingOrder is the wake-up half of row 4.5 of bridge-doors-and-session-handoff: an order the agent side
+// wrote into its own record stands there after the bridge that saw it died, and the centre that comes after reads the
+// record before any memory of its own - the way oweFromTheWakeFile reads a self-restart debt from its file rather than
+// from a field of the process that owed it. The spend of row 4.4 travelled with the chat record, so the entry an
+// earlier bridge answered is spent for this one too: a wake-up reads the order once and does not open a second session
+// for it.
+func (m *Manager) handOffStandingOrder(chatID int64) bool {
+	// A centre never handed a reading of the agent records has nothing to ask. It stays silent: every remembered
+	// session wakes through this path, and a refusal spoken per chat would put the wiring gap ahead of the fact it
+	// stands for - the refusal itself is said where a centre really reaches the records and cannot read them.
+	m.mu.Lock()
+	unwired := m.records == nil
+	m.mu.Unlock()
+	if unwired {
+		return false
+	}
+	return m.handOffOrder(chatID, m.handoffWindowBound(), time.Now())
+}

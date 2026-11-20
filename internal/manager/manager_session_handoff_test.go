@@ -141,6 +141,52 @@ func TestAnOrderInsideAStandingHandOffWindowIsRefusedNamingTheWindowItsAgeAndThe
 	}
 }
 
+
+// Row 4.5 of bridge-doors-and-session-handoff: a bridge that died between the order and the act does not take the
+// order with it. The order stands in the record the agent keeps, and the centre that comes after reads the record
+// before any memory of its own - the way the self-restart wake-up debt is read from its file (oweFromTheWakeFile).
+// The entry id already spent is what keeps that reading from opening a second session for an order some bridge
+// already carried out.
+func TestAFreshCentreOverTheSameStoreCarriesOutAnOrderLeftStanding(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	store := filepath.Join(t.TempDir(), "state.json")
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+
+	// The bridge that saw the order: the chat is bound to the record that carries it, the document is written, and
+	// this process ends without acting.
+	first, _ := aWarmedManager(t, map[int64]map[string]string{11: rememberedChat(dir, ordering)})
+	first.SetStateFile(store)
+	first.stateMu.Lock()
+	first.persistLocked()
+	first.stateMu.Unlock()
+
+	// A fresh centre over the same store, asked at the wake-up of that conversation.
+	second := NewManager("", nil, dir, 8)
+	second.SetStateFile(store)
+	second.Init(context.Background())
+	second.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(second, contract.ConversationIDFromInt64(11))
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(ordering)}
+	fake.answer = startedRun()
+
+	second.announceReboot(11, dir)
+
+	if fake.revives != 1 || len(fake.prompts) != 1 {
+		t.Fatalf("the fresh centre answered that nothing was owed: revives=%d prompts=%d journal:\n%s", fake.revives, len(fake.prompts), logs.String())
+	}
+	if !strings.Contains(fake.prompts[0].Text, "Check what the previous session committed") {
+		t.Fatalf("the standing order was not carried out as written: %+v", fake.prompts)
+	}
+
+	// The same wake-up asked again must not open another session for one order: the entry id is spent, and it
+	// travelled with the store rather than with the process that spent it.
+	second.announceReboot(11, dir)
+	if fake.revives != 1 || len(fake.prompts) != 1 {
+		t.Fatalf("one standing order opened %d sessions: prompts=%d journal:\n%s", fake.revives, len(fake.prompts), logs.String())
+	}
+}
+
 func TestAConversationWhoseRecordPlacedNoOrderIsLeftAlone(t *testing.T) {
 	dir := t.TempDir()
 	record := writeHandoffRecord(t, dir, `{"type":"session","id":"a1","timestamp":"2026-11-20T08:00:00.000Z"}`, handoffAssistantLine)

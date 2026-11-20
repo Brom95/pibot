@@ -3045,6 +3045,15 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 		delete(m.restartNotices, contract.ConversationIDFromInt64(chatID))
 	}
 	m.stateMu.Unlock()
+	// Row 4.5 of bridge-doors-and-session-handoff: the order one run placed for its own next session stands in the
+	// record the agent keeps, and a bridge that died between the order and the act did not take it along. The wake-up
+	// reads the record before any memory of this process, and where an order stands it carries that order out - the
+	// conversation goes to a fresh process with the words its own session wrote, rather than waking onto the session
+	// that ordered its own successor.
+	if m.handOffStandingOrder(chatID) {
+		log.Printf("pibot: reboot announcement for chat=%d carried out the order its session left standing, instead of waking the session that ordered it", chatID)
+		return
+	}
 	if _, err := m.GetOrCreate(ctx, chatID, dir); err != nil {
 		log.Printf("pibot: reboot announcement for chat=%d could not bring up its last working session: %v", chatID, err)
 		if owed {

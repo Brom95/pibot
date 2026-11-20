@@ -168,9 +168,17 @@ func TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone(t *testing.T) {
 	if got := counted.called("TurnEnding"); got != 1 {
 		t.Fatalf("waking one remembered session read %d record tails, want one", got)
 	}
+	// Row 4.5 of bridge-doors-and-session-handoff added the second question a wake-up asks of the same bounded tail:
+	// whether the run that ended ordered its own successor. The bound this case guards - what the Master set on
+	// 2026-11-06, that a stop and a restart must not become slower - is about the path a session is closed on, and
+	// the number below is the measured cost of the path a session is opened on: two reads of one bounded window per
+	// wake-up, and none at all on a stop, which the case still asserts.
+	if got := counted.called("HandoffOrder"); got != 1 {
+		t.Fatalf("waking a remembered session asked the records for its standing order %d times, want one", got)
+	}
 	for method, n := range counted.snapshot() {
-		if method != "TurnEnding" && n > 0 {
-			t.Fatalf("waking a remembered session asked the records for %s as well (%d times): the wake-up owes one question about one tail, not a walk through the agent's store", method, n)
+		if method != "TurnEnding" && method != "HandoffOrder" && n > 0 {
+			t.Fatalf("waking a remembered session asked the records for %s as well (%d times): the wake-up owes its two questions about one tail, not a walk through the agent's store", method, n)
 		}
 	}
 
