@@ -11,7 +11,7 @@
 // mode message under test.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ const DOORS = [
 	"openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal",
 ];
 
-function hostFixture(mode, extraDoors, foreign, installedDir) {
+function hostFixture(mode, extraDoors, foreign, installedDir, placedDoors) {
 	const handlers = {};
 	let declared = ["codemode", "tool_search"];
 	// Row 6.1: with a second extension directory named, the extra doors are the units installed there - the
@@ -45,6 +45,11 @@ function hostFixture(mode, extraDoors, foreign, installedDir) {
 		for (const name of extraDoors || []) {
 			registered.push({ name, exposure: "deferred", sourceInfo: { path: join(installedDir, "pibot-integration.ts") } });
 		}
+	}
+	// Row 2.2: a door placed under a named directory, whatever that directory is - a code unit or the
+	// directory a markdown destination lives in.
+	for (const d of placedDoors || []) {
+		registered.push({ name: d.name, exposure: "deferred", sourceInfo: { path: join(d.dir, "index.ts") } });
 	}
 	const pi = {
 		registerTool: () => undefined,
@@ -87,16 +92,24 @@ test("the mode message prices the ways a script finds a tool and sends the run t
 });
 
 
-// Row 6.1 of bridge-doors-and-session-handoff: the run-start message counts the doors of BOTH extensions this bridge
-// installs, and it reads that set from the installers' own record (.pibot-installed, the destinations install.sh
-// writes) rather than from the one file the surface door happens to live in. On this machine the bridge unit is
-// installed beside the workbench unit, so a door of that unit is a door of this repository: it belongs in the counts,
-// not in the tail of other extensions' tools. Red first the door is answered as uncounted and the message prints the
-// counts of one directory only.
+// Row 2.1 of the-install-record-is-read-for-its-destinations. Row 6.1 of bridge-doors-and-session-handoff promised
+// this counting, and its test handed deps.surfaceRecords records ALREADY SHAPED AS DESTINATIONS, so the reading written
+// for it never once ran on a real record. deps.surfaceRecords names the record FILES the installers leave beside what
+// they wrote; the destinations are the LINES inside one, shaped installedPath TAB sha256 TAB sourcePath. This case
+// writes such a file into a temp directory and points the reading at it. Red first the door of the second unit is
+// answered as uncounted and the message prints the counts of one directory only.
 test("the run-start message counts the doors installed under a second extension directory", async () => {
-	const unitDir = join(mkdtempSync(join(tmpdir(), "pibot-units-")), "pibot-integration");
+	const units = mkdtempSync(join(tmpdir(), "pibot-units-"));
+	const unitDir = join(units, "pibot-integration");
+	const record = join(units, ".pibot-installed");
+	// The record exactly as install.sh, tools/agent-extensions/install.sh, agent-skills/install.sh and agent-env.sh
+	// write it: one destination per line, TAB-separated, with the checksum and the source it came from.
+	writeFileSync(record, [
+		join(units, "workbench", "index.ts") + "\t" + "a".repeat(64) + "\t" + SRC,
+		join(unitDir, "index.ts") + "\t" + "b".repeat(64) + "\t" + join(HERE, "pibot-integration.ts"),
+	].join("\n") + "\n");
 	const f = hostFixture("only", ["start_next_session"], [], unitDir);
-	const content = await modeMessage(f, { surfaceRecords: () => [{ surface: "agent-extension", path: join(unitDir, "pibot-integration.ts") }] });
+	const content = await modeMessage(f, { surfaceRecords: () => [{ surface: "extension files", path: record }] });
 	assert.ok(content, "no mode message was handed to a script-only run");
 	const counts = (content.match(/registered (\d+), declared to the model (\d+), hidden (\d+)/) || [])[0];
 	assert.ok(counts, "the mode message carries no surface counts line: " + JSON.stringify(content.split("\n").slice(0, 4)));
@@ -106,6 +119,47 @@ test("the run-start message counts the doors installed under a second extension 
 	}
 	const line = linesNaming(content, "start_next_session").find((l) => /replaces/.test(l));
 	assert.ok(line, "the door installed under a second extension directory reaches the run with no catalog line of its own: " + JSON.stringify(linesNaming(content, "start_next_session")));
+});
+
+// Row 2.2 of the-install-record-is-read-for-its-destinations. The installers' record convention also holds the
+// skills and the rules file. A recorded destination that is not code names no extension unit: the directory of a
+// skill file must not become a directory whose tools are counted as this repository's doors, because that sweeps
+// every tool under the agent home into the counts. Red first the markdown directory counts as a unit and the door
+// placed under it is counted with them.
+test("a recorded destination that is not code names no extension unit", async () => {
+	const units = mkdtempSync(join(tmpdir(), "pibot-units-"));
+	const codeUnit = join(units, "pibot-integration");
+	const skillsDir = join(units, "skills");
+	const record = join(units, ".pibot-installed");
+	writeFileSync(record, [
+		join(codeUnit, "index.ts") + "\t" + "a".repeat(64) + "\t" + join(HERE, "pibot-integration.ts"),
+		join(skillsDir, "SKILL.md") + "\t" + "b".repeat(64) + "\t" + join(HERE, "..", "agent-skills", "SKILL.md"),
+	].join("\n") + "\n");
+	const f = hostFixture("only", [], [], null, [
+		{ name: "start_next_session", dir: codeUnit },
+		{ name: "reader_asks", dir: skillsDir },
+	]);
+	const content = await modeMessage(f, { surfaceRecords: () => [{ surface: "extension files", path: record }] });
+	assert.ok(content, "no mode message was handed to a script-only run");
+	const counts = (content.match(/registered (\d+), declared to the model (\d+), hidden (\d+)/) || [])[0];
+	const want = "registered " + (DOORS.length + 1);
+	if (!counts || counts.indexOf(want) < 0) {
+		assert.fail("the directory of a markdown destination counted as an extension unit: the mode message prints \"" + counts + "\" where " + want + " is the count with only the code unit added, so " + JSON.stringify(skillsDir) + " became a directory of this repository");
+	}
+});
+
+// Row 2.2, the other edge: a machine running the checkout without an install has no readable record. The doors of
+// the extension that composes the message are still its doors, and a run is not told nothing about the surface it
+// is using.
+test("a record that cannot be read still counts the extension that composes the message", async () => {
+	const f = hostFixture("only", [], []);
+	const content = await modeMessage(f, { surfaceRecords: () => [{ surface: "extension files", path: join(tmpdir(), "no-such-install", ".pibot-installed") }] });
+	assert.ok(content, "no mode message was handed to a script-only run that has no install record");
+	const counts = (content.match(/registered (\d+), declared to the model (\d+), hidden (\d+)/) || [])[0];
+	const want = "registered " + DOORS.length;
+	if (!counts || counts.indexOf(want) < 0) {
+		assert.fail("an unreadable record emptied the counts: the mode message prints \"" + counts + "\" where " + want + " is what this process registers under its own directory");
+	}
 });
 
 function t_fail(counts, want, unitDir) {

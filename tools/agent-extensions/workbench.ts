@@ -2199,10 +2199,9 @@ function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
 // The directories this bridge installs its extension units into, read from the installers' own record - the
 // `.pibot-installed` files `deps.surfaceRecords` already reads, whose lines are `installedPath<TAB>sha256<TAB>
 // sourcePath`. A repository surface is not one file: this repository installs a workbench unit and a bridge unit
-// (row 1.1 and 2.1 of bridge-doors-and-session-handoff), and a door of either is a door of this repository. Only
-// destinations that are code count - the same records also hold the skills and the rules file, and a door is never
-// installed at a markdown path, so a rules record must not sweep every tool under the agent home into this
-// repository's counts.
+// (row 1.1 and 2.1 of bridge-doors-and-session-handoff), and a door of either is a door of this repository.
+// Row 2.1 of the-install-record-is-read-for-its-destinations: an entry of deps.surfaceRecords names the record FILE
+// the installer left beside what it wrote, so the unit directories are taken from the CODE destinations on its lines.
 function extensionDirs(deps: Deps, primary: string): string[] {
 	const dirs: string[] = primary ? [primary] : [];
 	let records: { surface: string; path: string }[] = [];
@@ -2212,10 +2211,19 @@ function extensionDirs(deps: Deps, primary: string): string[] {
 		return dirs;
 	}
 	for (const rec of records) {
-		const installed = String((rec && rec.path) || "");
-		if (!installed || !/\.(ts|js|mjs)$/.test(installed)) continue;
-		const dirOf = installed.replace(/[/\\][^/\\]*$/, "");
-		if (dirOf && dirs.indexOf(dirOf) < 0) dirs.push(dirOf);
+		const file = String((rec && rec.path) || "");
+		if (!file) continue;
+		// readRecord answers "" for a record that is not there: a machine running the checkout without an install
+		// still has the directory of the extension that composes the message.
+		for (const line of readRecord(deps, file).split("\n")) {
+			const installed = (line.split("\t")[0] || "").trim();
+			// Row 2.2: the same record convention holds the skills and the rules file. A destination that is not
+			// code names no extension unit - the directory of a skill file would otherwise sweep every tool under the
+			// agent home into this repository's counts.
+			if (!installed || !/\.(ts|js|mjs)$/.test(installed)) continue;
+			const dirOf = installed.replace(/[/\\][^/\\]*$/, "");
+			if (dirOf && dirs.indexOf(dirOf) < 0) dirs.push(dirOf);
+		}
 	}
 	return dirs;
 }

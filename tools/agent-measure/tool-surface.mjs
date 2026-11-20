@@ -5,6 +5,7 @@
 // Run: node tools/agent-measure/tool-surface.mjs
 import { buildTools as buildWorkbenchTools, makeDeps as makeWorkbenchDeps, makeWorkState, modeNoticeText, TOOL_CATALOG } from "../agent-extensions/workbench.ts";
 import { buildTools as buildBridgeTools, makeDeps as makeBridgeDeps, makeHostRestartState } from "../agent-extensions/pibot-integration.ts";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,7 +35,15 @@ const declared = rows.filter((r) => r.exposure !== "deferred");
 const sum = (list) => list.reduce((all, r) => all + r.total, 0);
 for (const r of rows) console.log(`  ${r.name.padEnd(26)} ${String(r.unit).split("/").pop().padEnd(21)} ${r.exposure.padEnd(9)} description ${String(r.description).padStart(5)}  parameters ${String(r.params).padStart(5)}  guidelines ${String(r.guidelines).padStart(4)}  snippet ${String(r.snippet).padStart(4)}  = ${r.total}`);
 const unitFiles = [...new Set(rows.map((r) => r.unit))];
-const installedDirs = [...new Set((makeWorkbenchDeps({}).surfaceRecords ? makeWorkbenchDeps({}).surfaceRecords() : []).map((r) => String((r && r.path) || "")).filter((p) => /\.(ts|js|mjs)$/.test(p)).map((p) => dirname(p)))];
+// Row 2.3 of the-install-record-is-read-for-its-destinations: an entry of surfaceRecords names the record FILE the
+// installer left beside what it wrote. Its lines are the destinations - installedPath TAB sha256 TAB sourcePath -
+// and only a destination that is code names an extension unit. Before this the line printed "none" on a machine
+// where both units are installed, because the filter was applied to the record paths.
+const installedDirs = [...new Set((makeWorkbenchDeps({}).surfaceRecords ? makeWorkbenchDeps({}).surfaceRecords() : [])
+	.flatMap((rec) => { try { return readFileSync(String((rec && rec.path) || ""), "utf8").split("\n"); } catch { return []; } })
+	.map((line) => String((line || "").split("\t")[0] || "").trim())
+	.filter((p) => /\.(ts|js|mjs)$/.test(p))
+	.map((p) => dirname(p)))];
 console.log(`\nthis repository's doors: ${rows.length} drawn from ${unitFiles.length} extension directories: ${unitFiles.map((d) => d.split("/").pop()).join(", ")}`);
 console.log(`extension directories the installers recorded for this machine (.pibot-installed): ${installedDirs.join(", ") || "none"}`);
 console.log(`door names per unit: ${unitFiles.map((d) => d.split("/").pop() + " " + rows.filter((r) => r.unit === d).length).join(", ")}`);
