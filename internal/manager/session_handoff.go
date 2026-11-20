@@ -56,8 +56,10 @@ func (m *Manager) driveSessionHandoff(chatID int64) {
 
 	if err := m.sendPromptPath(context.Background(), chatID, dir, agent.Prompt{
 		Text:    order.Command,
-		Purpose: agent.PurposeHandOffSession,
-		Reason:  order.Reason,
+		Purpose: agent.PurposeStartNextSession,
+		// The reason the frame names is the session the order stands in: the fresh process is told where its first
+		// instruction came from, and the ordering reason itself stays in that record.
+		Reason:  ordering,
 	}); err != nil {
 		log.Printf("pibot: session hand-off chat=%d: the fresh process is up but the ordered command did not reach it: %v", chatID, err)
 		return

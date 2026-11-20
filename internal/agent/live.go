@@ -288,10 +288,11 @@ const (
 	// reopened session could read it (docs/message-types.md), so nothing inside the session can say it.
 	PurposeTellCutRun PromptPurpose = "tell_about_the_cut_turn"
 
-	// PurposeHandOffSession hands a freshly raised process the command the session that just ended wrote for it.
-	// It is the centre reason for the send; the words are the ordered run own, carried whole from its record
-	// (row 4.2 of bridge-doors-and-session-handoff).
-	PurposeHandOffSession PromptPurpose = "hand_off_to_the_next_session"
+	// PurposeStartNextSession hands a freshly raised process the command the session that just ended wrote for
+	// it. The words are the ordered run own, carried whole from its record; the frame this agent side puts them
+	// in names the session that ordered the act, and the tag at its start is what tells the extension on the
+	// other side whose hand opened the run (rows 4.2 and 4.3 of bridge-doors-and-session-handoff).
+	PurposeStartNextSession PromptPurpose = "start_the_next_session"
 
 	// PurposeTellReboot tells a process woken for a conversation whose run this bridge's restart cut that
 	// it woke in a new bridge. It is the same fact as the cut-run notice, told at the moment the process

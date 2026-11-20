@@ -24,6 +24,9 @@ func TestEveryPromptThisBridgeWritesNamesItself(t *testing.T) {
 		"SelfWakeNotice":          SelfWakeNotice,
 		"SelfWakeNoticeWithAsk":   SelfWakeNoticeWithAsk("the reader's own words, as the marker held them"),
 		"SelfWakeNoticeWithNoAsk": SelfWakeNoticeWithAsk(""),
+		// The ordered command of a hand-off (row 4.3 of bridge-doors-and-session-handoff): the fresh process is
+		// opened by this bridge, and the only thing saying so is the tag at the start of the frame.
+		"StartNextSessionNotice": StartNextSessionNotice("Check what the previous session committed.", "/state/sessions/ordering-record.jsonl"),
 	}
 	for name, prompt := range cases {
 		if !strings.HasPrefix(prompt, agent.HarnessPromptTag) {

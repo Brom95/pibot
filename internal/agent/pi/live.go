@@ -362,6 +362,9 @@ func (l *Launcher) frame(conv contract.ConversationID, prompt agent.Prompt) (map
 		return PromptCommand(rebootSentence(ending(prompt.Ending), prompt.Reason), nil), false, nil
 	case agent.PurposeTellCutRun:
 		return PromptCommand(cutRunSentence(prompt.Reason), nil), false, nil
+	case agent.PurposeStartNextSession:
+		// The ordered words are the run own; this side only frames them and says who sent them.
+		return PromptCommand(StartNextSessionNotice(prompt.Text, prompt.Reason), nil), false, nil
 	case agent.PurposeSelfWake:
 		return PromptCommand(SelfWakeNoticeWithAsk(prompt.Reason), nil), false, nil
 	case agent.PurposeReader, "":

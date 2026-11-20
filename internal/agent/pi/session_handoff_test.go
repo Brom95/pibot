@@ -2,9 +2,11 @@ package pi
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // Row 4.1 of bridge-doors-and-session-handoff: the order a run placed for its own next session is read out of
@@ -83,6 +85,51 @@ func TestAnOrderWrittenBeforeTheLastMessageOfATurnIsNotThatTurnsOrder(t *testing
 	}
 	if order.Ordered {
 		t.Fatalf("an order written before the turn's last message was answered as that turn's order: %+v", order)
+	}
+}
+
+
+// The frame row 4.3 adds: the ordered command reaches the fresh session as a prompt this bridge wrote, and the only
+// thing the extension on the other side has to tell it from the reader's word is the tag at its start
+// (agent.HarnessPromptTag, row 3.4 of work-resumes-on-the-readers-word). The command is not reworded - it is what the
+// run that ended wrote - and the sentence names the session that ordered the act.
+const handoffCommand = "Check what the previous session committed and report what is still unverified."
+
+func TestTheHandOffFrameBeginsWithTheBridgeTagAndCarriesTheCommandWhole(t *testing.T) {
+	notice := StartNextSessionNotice(handoffCommand, "/state/sessions/ordering-record.jsonl")
+	if !strings.HasPrefix(notice, agent.HarnessPromptTag+" ") {
+		t.Fatalf("the hand-off frame does not begin with the harness tag and the space the extension matches: %q", notice)
+	}
+	if !strings.Contains(notice, handoffCommand) {
+		t.Fatalf("the ordered command was not carried whole into the frame: %q", notice)
+	}
+	if !strings.Contains(notice, "/state/sessions/ordering-record.jsonl") {
+		t.Fatalf("the frame does not name the session that ordered the act: %q", notice)
+	}
+}
+
+func TestTheAdapterFramesThePurposeForStartingTheNextSession(t *testing.T) {
+	orderLine := agent.Prompt{
+		Text:   handoffCommand,
+		Reason: "/state/sessions/ordering-record.jsonl",
+	}
+	orderLine.Purpose = agent.PurposeStartNextSession
+	cmd, carried, err := (&Launcher{}).frame(contract.ConversationID("7"), orderLine)
+	if err != nil {
+		t.Fatalf("this adapter refused the purpose it is asked to frame: %v", err)
+	}
+	if carried {
+		t.Fatalf("a hand-off order does not carry a cut-run notice: %+v", cmd)
+	}
+	text, _ := cmd["message"].(string)
+	if text == "" {
+		text, _ = cmd["text"].(string)
+	}
+	if !strings.HasPrefix(text, agent.HarnessPromptTag+" ") {
+		t.Fatalf("the framed command does not name this bridge at its start: %+v", cmd)
+	}
+	if !strings.Contains(text, handoffCommand) {
+		t.Fatalf("the framed command lost the ordered words: %+v", cmd)
 	}
 }
 

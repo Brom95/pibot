@@ -564,6 +564,21 @@ func SelfWakeNoticeWithAsk(ask string) string {
 	return SelfWakeNotice + " The ask that marker carries, in the words it was written in: " + named
 }
 
+// StartNextSessionNotice frames the command one run ordered for the session that comes after it (row 4.3 of
+// bridge-doors-and-session-handoff). Two things are fixed here and neither is the command: the frame begins with
+// this bridge tag, because the extension on the other side of the pipe has only that to tell a run the bridge
+// opened from one the reader opened (agent.HarnessPromptTag, row 3.4 of work-resumes-on-the-readers-word), and
+// the ordered words travel exactly as the run wrote them - they are its own decision about what its successor
+// should begin with, and rewording them here would put this package words of the run. The sentence names the
+// session that ordered the act, so the fresh process can say where its first instruction came from.
+func StartNextSessionNotice(command string, orderedFrom string) string {
+	named := strings.TrimSpace(orderedFrom)
+	if named == "" {
+		return agent.HarnessPromptTag + " The session that ended ordered this session to begin with its work, in the words it wrote: " + command
+	}
+	return agent.HarnessPromptTag + " The session " + named + " ended and ordered this session to begin with its work, in the words it wrote: " + command
+}
+
 // CarryRestartNotice puts the restart notice in front of a message the agent is about to receive, and
 // reports whether it could be carried. It refuses to glue itself onto a message that starts with "/":
 // AgentFacingMessage keeps such a message unprefixed so pi's own slash-command detection keeps working,
