@@ -4,10 +4,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { callAt, classify, innerPlanningPair, loadoutOf, nestedRuns, proseLanguageCount, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk, wrapperShare } from "./session-scan.mjs";
 
 const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
@@ -625,4 +626,20 @@ test("the inside reading counts each door and keeps the dead scripts apart (1.1)
 	assert.deepEqual(inside.byDoor, [["openspec_work", 2], ["openspec_query", 1], ["openspec_row_close", 1]], "every door the scripts called is counted by name");
 	assert.equal(inside.doors, 4, "the doors the outer pair line cannot see");
 	assert.equal(inside.deadDoors, 2, "the doors that sat in a script which came back an error");
+});
+
+// Row 1.2 of wrapper-aware-session-counts. A pointer to a reading is only a pointer when the path it names
+// opens. The inside reading's own usage block sent the next reader to tools/measure/, a directory this
+// repository has not held since the readings moved (commit ada0c43 follows that move), and a reader who runs
+// the command the usage block prints meets `No such file or directory`.
+test("every pointer to the inside reading names a script that is there (1.2)", () => {
+	const here = dirname(fileURLToPath(import.meta.url));
+	const repoRoot = join(here, "..", "..");
+	const usage = readFileSync(join(here, "wrapper-call-scan.py"), "utf8").match(/^\s*(tools\/[^\s]+\.py)/m);
+	assert(usage, "the script states a usage path of its own: " + readFileSync(join(here, "wrapper-call-scan.py"), "utf8").split("\n").slice(0, 14).join("\n"));
+	assert(existsSync(join(repoRoot, usage[1])), "the usage block of wrapper-call-scan.py names " + usage[1] + ", which does not open from the repository root");
+	const out = report(walk([sessionHead, user("go deeper"), ...wrapperTurn('await tools.openspec_query({ action: "changes" });', "changes", false)]), 20);
+	const pointer = out.match(/(tools\/[^\s]+\.py)/);
+	assert(pointer, "the report points at the deeper reading by path: " + out);
+	assert(existsSync(join(repoRoot, pointer[1])), "the report points at " + pointer[1] + ", which does not open from the repository root");
 });

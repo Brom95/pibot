@@ -65,6 +65,18 @@
         "PLANNING_DOORS (session-scan.mjs:503-511) holds openspec_query, openspec_row_close, openspec_change, openspec_work, openspec_project, openspec_install_state, openspec_install_update; openspec_write is absent, although it is one of the doors this repository registers and one the boot surface of a session lists by name. registeredFromSource (session-scan.mjs:387) already reads the registry out of the extension source for --reach, so the list is the leftover of an older hand-written set rather than the only way to know the doors.",
         "the pair counts the doors by name in two places (planningPair and innerPlanningPair), so a stale list costs both the outer and the inside line."
       ]
+    },
+    "1.6": {
+      "files": [
+        "tools/measure",
+        "tools/agent-measure",
+        "README.md"
+      ],
+      "notes": [
+        "measured 2026-11-20: `ls tools/measure | wc -l` is 12 (archive-delta-audit.mjs, experiments, lever-price.mjs, pi-tool-table-probe.mjs, sendback-probe.mjs, shell-versus-tool.mjs, shell-versus-tool.test.mjs, steer-boundary-wait.py, tool-choice-probe.mjs, tool-surface.mjs, web-engine-sweep.mjs, web-engine-sweep.test.mjs); `ls tools/agent-measure | wc -l` is 5 (prose-shape.mjs, prose-shape.test.mjs, session-scan.mjs, session-scan.test.mjs, wrapper-call-scan.py).",
+        "the stale pointer row came from exactly this split: wrapper-call-scan.py, added in ad5b10d, printed tools/measure/wrapper-call-scan.py in its usage block, and ada0c43 is the commit that followed prose-shape across the same move (its message: Follow the moved readings). Archived records still name tools/measure paths (openspec/changes/archive/2026-11-13-.../proposal.md, 2026-11-11-.../tasks.md) and archive text is not rewritten.",
+        "row 1.2 is where the script's own usage line was fixed; this row is the cause, not the symptom."
+      ]
     }
   }
 }

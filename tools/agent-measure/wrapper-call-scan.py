@@ -7,7 +7,7 @@ the outer calls prints one bucket and concludes that the project's doors were ne
 goes inside: it counts the doors called inside the scripts, names the scripts that died and the error each
 died on, and puts the time each script held the run next to the doors it carried.
 
-    tools/measure/wrapper-call-scan.py SESSION.jsonl [--top 12] [--show-failures]
+    tools/agent-measure/wrapper-call-scan.py SESSION.jsonl [--top 12] [--show-failures]
 
 Reads only. Writes nothing.
 """
