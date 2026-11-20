@@ -28,6 +28,7 @@ var screenEntryPoints = map[string]string{
 	"SendStatuslineElementMenu": "statusline-element",
 	"SendCadenceMenu":           "cadence",
 	"SendDirBrowser":            "dir-browser",
+	"SendDirBrowserPage":      "dir-browser",
 	"SendFileListing":           "file-listing",
 	"SendFileListingPage":       "file-listing",
 }
