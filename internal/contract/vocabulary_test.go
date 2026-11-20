@@ -338,6 +338,9 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// sentences, for the reason every other report kind is - the centre says which fact happened, the
 		// interface that shows it words it.
 		"ReportSelfRestartHostEnded": true, "ReportSelfRestartWakeUp": true,
+		// Row 5.1 of bridge-doors-and-session-handoff: what became of an ordered hand-off is a fact the reader is
+		// told, in two kinds.
+		"ReportSessionHandoffOpened": true, "ReportSessionHandoffRefused": true,
 		"ReportSelfRestartWakeOwed": true,
 		// The three kinds of a long operation's own stages, and the interval the centre measured while
 		// waiting for it, arrive with the-bridge-waits-out-a-compaction row 4.1: a reader of a wait that

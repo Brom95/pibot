@@ -147,6 +147,69 @@ func TestAnOrderInsideAStandingHandOffWindowIsRefusedNamingTheWindowItsAgeAndThe
 // before any memory of its own - the way the self-restart wake-up debt is read from its file (oweFromTheWakeFile).
 // The entry id already spent is what keeps that reading from opening a second session for an order some bridge
 // already carried out.
+
+// Row 5.1 of bridge-doors-and-session-handoff: the centre says what became of an order, in two kinds of its own -
+// the session it opened, and the order it refused. The centre spells no sentence: it names the fact and the numbers
+// (the age a refusal stands inside), and the interface words it. Red first this file does not build, because neither
+// kind exists in the contract vocabulary yet.
+func waitReportKind(t *testing.T, out <-chan contract.Event, kind contract.ReportKind, what string) *contract.Block {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case ev := <-out:
+			if ev.Kind == contract.AgentReport && ev.Block != nil && ev.Block.Report.Kind == kind {
+				return ev.Block
+			}
+		case <-deadline:
+			t.Fatalf("the conversation was never told %s (report kind %s)", what, kind)
+			return nil
+		}
+	}
+}
+
+func TestTheCentreReportsTheSessionItOpenedAndTheOrderItRefused(t *testing.T) {
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{12: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	out := make(chan contract.Event, 32)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(12))
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(filepath.Join(dir, "fresh-record.jsonl"))}
+	fake.answer = startedRun()
+
+	start := time.UnixMilli(1763639040000)
+	window := 15 * time.Minute
+	m.handOffOrder(12, window, start)
+	opened := waitReportKind(t, out, contract.ReportSessionHandoffOpened, "the session its own run ordered")
+	if opened == nil || opened.Report.Kind != contract.ReportSessionHandoffOpened {
+		t.Fatalf("the report that reached the door carries no report: %+v", opened)
+	}
+
+	// A chained order read inside the window the first act opened is refused, and the refusal is a fact of its own
+	// at the door: the centre names the window it stands inside, and the interface words the age.
+	chain := filepath.Join(dir, "chained-record.jsonl")
+	if err := os.WriteFile(chain, []byte(strings.Join([]string{
+		handoffSessionLine,
+		handoffAssistantLine,
+		`{"type":"custom","id":"chain-order-3","parentId":"f7g8h9i0","timestamp":"2026-11-20T12:06:00.000Z","customType":"pibot:session-handoff","data":{"command":"Carry the unfinished review into the next session.","at":1763639160000}}`,
+	}, "\n")+"\n"), 0o600); err != nil {
+		t.Fatalf("write the chained order: %v", err)
+	}
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(chain)}
+	m.captureSession(context.Background(), 12)
+	m.handOffOrder(12, window, start.Add(40*time.Second))
+	refused := waitReportKind(t, out, contract.ReportSessionHandoffRefused, "the order it refused as standing inside the window")
+	if refused == nil || refused.Report.Kind != contract.ReportSessionHandoffRefused {
+		t.Fatalf("the refusal reached the door without a report: %+v", refused)
+	}
+	if refused.Report.Elapsed <= 0 || refused.Report.Elapsed > 40*time.Second {
+		t.Fatalf("the refusal does not carry the age of the act it stands inside: %+v", refused.Report)
+	}
+}
+
 func TestAFreshCentreOverTheSameStoreCarriesOutAnOrderLeftStanding(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()

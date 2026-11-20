@@ -84,6 +84,13 @@ const (
 	// are report kinds of their own and not a sentence glued onto a run ending.
 	ReportSelfRestartHostEnded ReportKind = "self_restart_host_ended"
 	ReportSelfRestartWakeUp    ReportKind = "self_restart_wake_up"
+	// The two halves of what this centre did with the order one run placed for its own next session (row 5.1 of
+	// bridge-doors-and-session-handoff): the session it opened for the order, and the order it refused because
+	// another act of the same conversation still stands inside the window. Both are facts about the bridge own
+	// act and neither is a run ending. The centre spells no sentence: the refusal carries the age it stands
+	// inside as a measured interval, and the interface words it.
+	ReportSessionHandoffOpened  ReportKind = "session_handoff_opened"
+	ReportSessionHandoffRefused ReportKind = "session_handoff_refused"
 	// ReportSelfRestartWakeOwed says the opposite of the wake-up line: a wake-up is still standing owed,
 	// the ask that armed it is older by the reported interval, and no run of this conversation has been woken
 	// from it to a delivered ending. Row 3.2 of restart-ends-the-host-and-stop-ends-the-bridge: the wait is a

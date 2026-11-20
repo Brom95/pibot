@@ -93,8 +93,13 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 	// selfWakeUnitNames already answers, not a command spelled here.
 	if window > 0 && hasLatest && now.Sub(latest) < window {
 		unit, control := selfWakeUnitNames()
+		age := now.Sub(latest)
 		log.Printf("pibot: session hand-off chat=%d: the order read from %s stands inside the %s window opened by the act of %s, %s ago, so the chain is stopped; the next order is answered once that window has passed, or now, through %s (%s)",
-			chatID, ordering, window, latest.Format(time.RFC3339), now.Sub(latest).Round(time.Second), control, unit)
+			chatID, ordering, window, latest.Format(time.RFC3339), age.Round(time.Second), control, unit)
+		// The refusal is a fact the reader is told at the conversation door, with the age it stands inside carried
+		// as a number rather than as a sentence this centre chose (row 5.1).
+		m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
+			Report: contract.ReportInfo{Kind: contract.ReportSessionHandoffRefused, Elapsed: age}}, "")
 		return false
 	}
 
@@ -126,6 +131,9 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 		return false
 	}
 	log.Printf("pibot: session hand-off chat=%d: the ordered command was handed to the fresh process, and the conversation is bound to %s rather than to the record that ordered it", chatID, m.LastSession(chatID))
+	// The other half of the same fact: a session was opened because this conversation own run asked for it.
+	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
+		Report: contract.ReportInfo{Kind: contract.ReportSessionHandoffOpened}}, "")
 	return true
 }
 
