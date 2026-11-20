@@ -1,0 +1,50 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Opened on the reader word of 2026-11-20 after the hand-off of this session was measured: a fresh process was raised and handed the command, but it works in the same record that ordered it (8 063 533 bytes, the only record of the conversation that day). He wants a new session, the equivalent of /new, that the session can ask for itself.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T17:56:33Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/manager/manager_session_handoff_test.go",
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/client.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-20 in chat 123456789: the journal reads «the successor works in the same record that ordered it: …/2026-11-20T08-05-26-028Z_01a1f7fd-…jsonl» with report kind session_handoff_continued; that file is 8 063 533 bytes and the only record of the conversation for that day.",
+        "The door to the harness exists and is unused: Client.NewSession at internal/agent/pi/client.go:839 (RPC new_session, optional parentSession). Revive (internal/agent/pi/live.go:298-321) raises pi with the launcher args (piCommand at client.go:262-304: \"pi --mode rpc\" plus configured args) and no session flag, and the hand-off only reads which record the fresh host reports (internal/manager/session_handoff.go:41-47).",
+        "The reader word of 2026-11-20: a new session is wanted, not an inherited one - the equivalent of /new, callable by the session itself."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/contract/content.go",
+        "internal/ui/telegram/wording.go",
+        "internal/manager/manager_session_handoff_test.go"
+      ],
+      "notes": [
+        "Two honest sentences exist today and both name the record they mean (session_handoff_identity_wording_test.go, written in the-self-restart-wake-up-opens-its-session); this row makes the new-record one the common case and keeps the continued one for the fallback.",
+        "Preserve the binding rule: the conversation is bound to what the fresh host reports (the comment at session_handoff.go:41-47). A binding left naming the ordering record would let a later attach put the next process back onto the conversation that ordered its own successor."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/agent/pi/live.go",
+        "internal/manager/manager_session_handoff_test.go"
+      ],
+      "notes": [
+        "The fallback must be measured, not assumed: a host that answers no new-session command (an older harness, a probe host with no live client) keeps the continuation it has today.",
+        "Row 4.4 of bridge-doors-and-session-handoff (one order ends one host, keyed by the entry id) and the chain window stand unchanged; the test re-runs them so the new ask cannot spend one order twice."
+      ]
+    }
+  }
+}
