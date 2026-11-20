@@ -638,92 +638,58 @@ export function innerPlanningPair(calls, results, registeredDoors) {
 	return { doors: doors, deadDoors: deadDoors, shellReads: shellReads, planningFiles: planningFiles, cliVerbs: cliVerbs, otherDocs: otherDocs, byDoor: [...byDoor.entries()] };
 }
 
-/** The prose language rule and the shell's source searches: the two counts row 1.1 of
- * enforced-drafts-and-mechanical-tool-choice built, retargeted by row 5.2 of the same change. Row 1.1 paired a long
- * non-English answer with a record that a draft had been measured for it, because a gate was going to refuse the answer
- * without one; the gate was taken back out on the reader's word of 2026-11-19 and the language of the answer is now one
- * line in the user-level context file, so the count answers the rule that stands: how many long answers are not in
- * English, and how many long answers there were to choose from. Every part of the counting rule - the length threshold,
- * the source-file patterns, the language test - arrives as a named argument, so the same numbers come back from another
- * session tree, and the rule is printed beside them. Nothing here is keyed to this repository's own file names.
+/** The shell readings this report counts apart: text searches aimed at files of a source kind. Row 3.1 of
+ * drop-the-speaking-guidance took the language half of this section out - how many long answers were not in English -
+ * on the reader's word of 2026-11-20 that nothing this machine installs speaks about how to write; what stays is a
+ * reading about tool choice, which instrument the agent reached for. The rule arrives as named arguments and is
+ * printed beside the number it made, so a figure taken from this report cannot be quoted wider than the rule that
+ * made it (row 1.1 of enforced-drafts-and-mechanical-tool-choice, narrowed by row 5.2 and by row 3.1 here). The file
+ * kinds are a default that every one of them can move, so the same numbers come back from another project's tree;
+ * nothing here is keyed to this repository's own file names.
  */
-export const PROSE_RULE_DEFAULTS = {
-	minWords: 120,
+export const SOURCE_SEARCH_DEFAULTS = {
 	sourceGlobs: ["*.go", "*.ts", "*.tsx", "*.mjs", "*.js", "*.py"],
-	nonLatinShare: 0.5,
 };
 
-export function proseRule(args) {
-	const rule = {
-		minWords: PROSE_RULE_DEFAULTS.minWords,
-		sourceGlobs: [],
-		nonLatinShare: PROSE_RULE_DEFAULTS.nonLatinShare,
-	};
+export function sourceSearchRule(args) {
+	const rule = { sourceGlobs: [] };
 	const list = Array.isArray(args) ? args : [];
 	for (let i = 0; i < list.length; i += 1) {
 		const flag = String(list[i]);
-		if (flag !== "--min-words" && flag !== "--source-glob" && flag !== "--non-latin-share") {
-			throw new Error("session-scan: " + flag + " is not a part of the prose rule (--min-words, --source-glob, --non-latin-share)");
+		if (flag !== "--source-glob") {
+			throw new Error("session-scan: " + flag + " is not a part of the source-search rule (--source-glob); the language half - --min-words, --non-latin-share - went with the count it made, row 3.1 of drop-the-speaking-guidance");
 		}
 		const value = list[i + 1];
 		if (value === undefined || String(value).startsWith("--")) {
 			throw new Error("session-scan: " + flag + " names a part of the rule and needs a value beside it");
 		}
 		i += 1;
-		if (flag === "--source-glob") rule.sourceGlobs.push(String(value));
-		if (flag === "--min-words") rule.minWords = Number(value);
-		if (flag === "--non-latin-share") rule.nonLatinShare = Number(value);
+		rule.sourceGlobs.push(String(value));
 	}
-	if (!rule.sourceGlobs.length) rule.sourceGlobs = PROSE_RULE_DEFAULTS.sourceGlobs.slice();
+	if (!rule.sourceGlobs.length) rule.sourceGlobs = SOURCE_SEARCH_DEFAULTS.sourceGlobs.slice();
 	// "*.go" names the kind, so the test below is the suffix with its dot: a token that ends in it is a file of
 	// that kind, whether the command wrote the path, a glob beside --include, or a quoted path.
 	rule.sourceSuffixes = rule.sourceGlobs.map((glob) => (glob.startsWith("*") ? glob.slice(1) : glob));
 	return rule;
 }
 
-/** The length of an answer is counted in words, because the threshold asks a reader's question about an answer
- * rather than a byte question about a message. The language test is the share of letters written outside the
- * Latin script: in the transcripts this instrument reads that is what tells the reader's own language apart
- * from English, and it is stated as a number the caller can move. */
-function proseShapeOf(text, rule) {
-	const words = String(text).trim().split(/\s+/).filter(Boolean).length;
-	const letters = String(text).match(/\p{L}/gu) || [];
-	const latin = letters.filter((ch) => /\p{Script=Latin}/u.test(ch)).length;
-	const nonLatinShare = letters.length ? (letters.length - latin) / letters.length : 0;
-	return { words: words, nonLatinShare: nonLatinShare, long: words >= rule.minWords, nonEnglish: nonLatinShare >= rule.nonLatinShare };
-}
-
-/** The two counts of the language rule and of the shell: how many answers were long, how few of them were in
- * English, and how many text searches were aimed at files of a source kind. A run of the prose instrument is no longer
- * paired with an answer - nothing writes the marker the pairing used to read, so a count built on it would measure
- * hand-written notes rather than any instrument's behaviour.
+/** How many searches were aimed at files of a named kind. An answer that describes a search is not one (measured
+ * 2026-11-17: prose quoting a command was counted as a shell run), a search over files the rule does not name is not
+ * this count - so reading a log or a work record with the same verb stays out of the number - and a codemode run
+ * carries its shell inside a script, so its command literals are read rather than the script, which is prose to the
+ * shell.
  */
-export function proseLanguageCount(walked, rule) {
-	let longAnswers = 0;
-	let longNotInEnglish = 0;
+export function sourceSearchCount(walked, rule) {
 	let sourceFileSearches = 0;
 	(walked.windows || []).forEach((window) => {
-		const turns = window.turns || [];
-		const callsById = new Map((window.calls || []).map((one) => [one.id, one]));
-		turns.forEach((turn) => {
-			if (turn.kind === "call") {
-				const call = callsById.get(turn.id);
-				if (!call) return;
-				const argument = call.name === "bash" ? (call.arguments && call.arguments.command) : (call.name === "codemode" ? call.arguments && call.arguments.code : undefined);
-				if (argument === undefined) return;
-				// A codemode run carries its shell inside a script, so the literals are read, not the script: the
-				// script itself is prose to the shell, and counting it would count a mention as a run.
-				const haystack = call.name === "codemode" ? stringLiteralsOf(String(argument)).join("\n") : String(argument);
-				if (shellSourceSearch(haystack, rule)) sourceFileSearches += 1;
-				return;
-			}
-			const shape = proseShapeOf(turn.text, rule);
-			if (!shape.long) return;
-			longAnswers += 1;
-			if (shape.nonEnglish) longNotInEnglish += 1;
+		(window.calls || []).forEach((call) => {
+			const argument = call.name === "bash" ? (call.arguments && call.arguments.command) : (call.name === "codemode" ? call.arguments && call.arguments.code : undefined);
+			if (argument === undefined) return;
+			const haystack = call.name === "codemode" ? stringLiteralsOf(String(argument)).join("\\n") : String(argument);
+			if (shellSourceSearch(haystack, rule)) sourceFileSearches += 1;
 		});
 	});
-	return { longAnswers: longAnswers, longNotInEnglish: longNotInEnglish, sourceFileSearches: sourceFileSearches };
+	return { sourceFileSearches: sourceFileSearches };
 }
 
 const SEARCH_VERB_AT_START = /^\s*(?:env\s+)?(?:[\w./-]*\/)?(?:grep|rg|ag|fgrep)\b/;
@@ -866,12 +832,11 @@ export function report(walked, depth, rule) {
 		lines.push("  the deeper reading names every script that died and the error it died on: tools/agent-measure/wrapper-call-scan.py <session.jsonl> --top 12 --show-failures");
 	}
 
-	const gateRule = Array.isArray(rule) ? proseRule(rule) : rule && typeof rule === "object" ? rule : proseRule([]);
-	const gateSession = proseLanguageCount(walked, gateRule);
-	lines.push("\n=== the prose language rule and the shell's source searches: what a rule carried only as text costs ===");
-	lines.push(`  prose language rule: ${gateSession.longNotInEnglish} long answers not in English, of ${gateSession.longAnswers} long answers read in the session`);
-	lines.push(`  source-file text searches: ${gateSession.sourceFileSearches} in the session`);
-	lines.push(`  rule: min-words=${gateRule.minWords} non-latin-share>=${gateRule.nonLatinShare} source-glob=${gateRule.sourceGlobs.join(",")}`);
+	const searchRule = Array.isArray(rule) ? sourceSearchRule(rule) : rule && typeof rule === "object" ? rule : sourceSearchRule([]);
+	const searches = sourceSearchCount(walked, searchRule);
+	lines.push("\n=== the shell's text searches aimed at files of a source kind: what a rule carried only as text costs ===");
+	lines.push(`  source-file text searches: ${searches.sourceFileSearches} in the session`);
+	lines.push(`  rule: source-glob=${searchRule.sourceGlobs.join(",")}`);
 	const nestedWindow = nestedRuns(tail);
 	const nestedSession = nestedRuns(flat);
 	lines.push("\n=== the harness sessions started inside this one: counted apart, so one number never means two machines ===");
@@ -971,18 +936,18 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 	// from this report cannot be quoted wider than the rule that made it (row 1.1 of
 	// enforced-drafts-and-mechanical-tool-choice, retargeted at the language rule by row 5.2). --source-glob may be
 	// repeated.
-	const proseRuleArgs = [];
-	["--min-words", "--source-glob", "--non-latin-share"].forEach((flag) => {
+	const searchRuleArgs = [];
+	["--source-glob"].forEach((flag) => {
 		let value = takeFlag(flag);
 		while (value !== null) {
-			proseRuleArgs.push(flag, value);
+			searchRuleArgs.push(flag, value);
 			value = takeFlag(flag);
 		}
 	});
 	const path = positional[0];
 	const depth = Number(positional[1] || 100);
 	if (!path) {
-		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1] [--min-words N] [--source-glob GLOB] [--non-latin-share SHARE]");
+		console.error("usage: node tools/agent-measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1] [--source-glob GLOB]");
 		process.exit(2);
 	}
 	let raw;
@@ -1007,5 +972,5 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 		shown.lines.forEach((line) => console.log(line));
 		process.exit(0);
 	}
-	console.log(report(walked, depth, proseRuleArgs));
+	console.log(report(walked, depth, searchRuleArgs));
 }

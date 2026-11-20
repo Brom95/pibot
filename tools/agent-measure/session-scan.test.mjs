@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { callAt, classify, innerPlanningPair, loadoutOf, nestedRuns, planningDoorsOf, proseLanguageCount, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk, wrapperShare } from "./session-scan.mjs";
+import { callAt, classify, innerPlanningPair, loadoutOf, nestedRuns, planningDoorsOf, reachProjects, reachText, reachView, registeredFromSource, report, sourceSearchCount, sourceSearchRule, walk, wrapperShare } from "./session-scan.mjs";
 
 const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
 
@@ -52,52 +52,20 @@ const RUSSIAN_LONG =
 const ENGLISH_LONG =
 	"This answer is written in English and it is long enough to clear the declared length threshold, so the language test has to be the thing that keeps it out of the count rather than the word count doing it.";
 
-test("the counting rule is read from named arguments, with every part named (1.1)", () => {
-	const rule = proseRule([
-		"--min-words", "20",
-		"--source-glob", "*.go",
-		"--source-glob", "*.ts",
-		"--non-latin-share", "0.4",
-	]);
-	assert.equal(rule.minWords, 20, "the length threshold");
+test("the source-search rule keeps the file kinds and refuses the language half (3.1)", () => {
+	const rule = sourceSearchRule(["--source-glob", "*.go", "--source-glob", "*.ts"]);
 	assert.deepEqual(rule.sourceGlobs, ["*.go", "*.ts"], "the source-file patterns");
-	assert(!("draftNeedle" in rule), "the rule still carries a draft needle, which is the pairing row 5.2 retargets: " + JSON.stringify(rule));
-	// Row 5.2: the draft pairing is gone from the instrument, so the flag that named its needle is refused as the leftover it now is.
-	assert.throws(() => proseRule(["--draft-needle", "prose-shape"]), /is not a part of the prose/, "a flag of the removed pairing has to be refused");
-	assert.equal(rule.nonLatinShare, 0.4, "the language test, stated as a share");
+	assert(!("minWords" in rule) && !("nonLatinShare" in rule), "the rule still carries the language half: " + JSON.stringify(rule));
+	assert.throws(() => sourceSearchRule(["--min-words", "20"]), /is not a part of the source-search rule/, "the length threshold went with the language count");
+	assert.throws(() => sourceSearchRule(["--non-latin-share", "0.4"]), /is not a part of the source-search rule/, "the language test went with the language count");
 });
 
 test("a missing value for a named part is an error, not a silent default (1.1)", () => {
-	assert.throws(() => proseRule(["--min-words"]), /min-words/, "a flag with no value has to be refused");
-});
-
-// Row 5.2, retargeting the count row 1.1 built. The gate that needed a draft record was taken back out on the reader's
-// word of 2026-11-19, and the answer language is one line in the user-level context file, so the count answers a
-// simpler question: how many long answers are not in English. Nothing is paired with a draft, and the pairing that used
-// to answer it is refused rather than left to read as still working.
-test("the prose count reads long answers that are not English, with no draft pairing (5.2)", () => {
-	const rule = proseRule(["--min-words", "20", "--source-glob", "*.go", "--non-latin-share", "0.4"]);
-	const firstCall = call("bash", { command: "go test ./..." });
-	const measureCall = call("bash", { command: "node tools/agent-measure/prose-shape.mjs /tmp/final.txt" });
-	const lines = [
-		sessionHead,
-		user("сделай дело"),
-		firstCall.line,
-		assistantText(RUSSIAN_LONG), // long, not English
-		measureCall.line, // a run of the prose instrument: nothing pairs with it now
-		assistantText(RUSSIAN_LONG), // the same shape again
-		assistantText(ENGLISH_LONG), // long, and English: counted as long, not counted as against the rule
-		user("ещё"),
-		assistantText("Короткий ответ по-русски."), // below the length threshold
-	];
-	const gate = proseLanguageCount(walk(lines), rule);
-	assert.equal(gate.longAnswers, 3, "three long answers of any language: " + JSON.stringify(gate));
-	assert.equal(gate.longNotInEnglish, 2, "two of them are not in English, which is what the language rule forbids: " + JSON.stringify(gate));
-	assert.equal(gate.withoutDraftRecord, undefined, "the draft pairing is still in the count: " + JSON.stringify(gate));
+	assert.throws(() => sourceSearchRule(["--source-glob"]), /source-glob/, "a flag with no value has to be refused");
 });
 
 test("the source-search count reads the shell where it runs, not prose that names it (1.1)", () => {
-	const rule = proseRule(["--min-words", "20", "--source-glob", "*.go", "--source-glob", "*.ts", "--non-latin-share", "0.4"]);
+	const rule = sourceSearchRule(["--source-glob", "*.go", "--source-glob", "*.ts"]);
 	const direct = call("bash", { command: "cd /repo && grep -n 'Download' internal/telegram/client.go" });
 	const insideScript = call("codemode", { code: "const a = await tools.bash({ command: \"grep -rn 'Extract(' --include='*.ts' .\" }); return a.output;" });
 	const overALog = call("bash", { command: "grep -c 'attachment lost' /var/log/pibot.log" });
@@ -109,28 +77,25 @@ test("the source-search count reads the shell where it runs, not prose that name
 		overALog.line,
 		assistantText("Я искалgrep foo.go оболочкой, но это только рассказ о поиске, а не сам поиск."),
 	];
-	const gate = proseLanguageCount(walk(lines), rule);
+	const gate = sourceSearchCount(walk(lines), rule);
 	assert.equal(gate.sourceFileSearches, 2, "the two runs that aimed at source files, not the log reading or the prose: " + JSON.stringify(gate));
+	assert(!("longAnswers" in gate) && !("longNotInEnglish" in gate), "the language count is still in the answer: " + JSON.stringify(gate));
 });
 
-test("the report prints both counts with the rule that made them (1.1, retargeted by 5.2)", () => {
-	const rule = proseRule(["--min-words", "20", "--source-glob", "*.go", "--non-latin-share", "0.4"]);
+test("the report prints the source-search count and names no language of an answer (1.1, retargeted by 3.1)", () => {
 	const lines = [sessionHead, user("дело"), assistantText(RUSSIAN_LONG), assistantText(ENGLISH_LONG)];
-	const printed = report(walk(lines), 20, rule);
-	assert.match(printed, /prose language rule: 1 long answers not in English, of 2 long answers read in the session/, printed);
-	assert.match(printed, /source-file text searches: [0-9]+/, printed);
-	assert.match(printed, /rule: min-words=20 non-latin-share>=0\.4 source-glob=\*\.go(\s|$)/, printed);
-	assert(!/draft record|draft-needle|without a draft/.test(printed), "the report still pairs an answer with a draft record: " + (printed.match(/.{0,120}draft.{0,120}/g) || []).join(" | ") + printed.match(/.{0,80}draft.{0,80}/g)?.[0]);
+	const printed = report(walk(lines), 20, sourceSearchRule(["--source-glob", "*.go"]));
+	assert(/source-file text searches: [0-9]+/.test(printed), "the source-search reading left together with the language half: " + printed.split("\n").filter((line) => /search|rule:/.test(line)).join(" | "));
+	assert(!/not in English|language rule|min-words|non-latin-share/.test(printed), "the report still counts the language of an answer: " + (printed.match(/.{0,140}(?:not in English|language rule|min-words|non-latin-share).{0,140}/g) || []).join(" | "));
+	assert.match(printed, /rule: source-glob=\*\.go(\s|$)/, printed);
+	assert(!/draft record|draft-needle|without a draft/.test(printed), "the report still pairs an answer with a draft record: " + (printed.match(/.{0,120}draft.{0,120}/g) || []).join(" | "));
 });
 
-// The command line hands the rule as argument words, not as an object. Measured on the first live run over
-// this machine's own session transcript: the report crashed inside the source-search classifier, because the
-// array of rule words was taken for a finished rule and carried no source suffixes at all.
 test("the rule also arrives as the words the command line carries (1.1)", () => {
-	const lines = [sessionHead, user("дело"), assistantText(RUSSIAN_LONG)];
-	const printed = report(walk(lines), 20, ["--min-words", "20", "--source-glob", "*.go", "--non-latin-share", "0.4"]);
-	assert.match(printed, /prose language rule: 1 long answers not in English, of 1 long answers read in the session/, printed);
-	assert.match(printed, /source-file text searches: 0 in the session/, printed);
+	const search = call("bash", { command: "grep -n 'x' internal/ui/telegram/bot.go" });
+	const lines = [sessionHead, user("дело"), assistantText(RUSSIAN_LONG), search.line];
+	const printed = report(walk(lines), 20, ["--source-glob", "*.go"]);
+	assert.match(printed, /source-file text searches: 1 in the session/, printed);
 });
 
 // Fixtures for the class row 1.1 adds. They are copied out of this machine's own session transcript
