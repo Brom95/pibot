@@ -134,6 +134,11 @@ const (
 	// ReportSelfRestartWakeOwed words the opposite fact: a wake-up is owed and no run has brought it. The age of
 	// the ask rides the same interval slot the delivered wake-up uses.
 	ReportSelfRestartWakeOwed Code = "report-self-restart-wake-owed"
+	// The two halves of what the centre did with the order one run placed for its own next session: the session it
+	// opened, and the order it refused because another such act still stands inside the window. The refused line
+	// exists in a timed form only - a bound with no age in it is not a bound the reader can act on.
+	ReportSessionHandoffOpened  Code = "report-session-handoff-opened"
+	ReportSessionHandoffRefused Code = "report-session-handoff-refused"
 	// RebootBinaryNotRebuilt words what the emergency restart will not do, with the door own reason in the slot.
 	RebootBinaryNotRebuilt Code = "reboot-binary-not-rebuilt"
 	// The four codes of one stop request, added by emergency-stop-for-runs row 5. A stop is a request the
@@ -537,6 +542,8 @@ var sentences = map[Code]string{
 	ReportSelfRestartWakeUp:    "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeUpAgo: "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeOwed:  "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
+	ReportSessionHandoffOpened: "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
+	ReportSessionHandoffRefused: "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
 	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран",
 	StopRunAcknowledged:      "🛑 Останавливаю. Агент принял остановку.",
@@ -636,6 +643,14 @@ func ReportLine(info contract.ReportInfo) string {
 		code = ReportSelfRestartWakeUp
 		if interval != "" {
 			code = ReportSelfRestartWakeUpAgo
+		}
+	case contract.ReportSessionHandoffOpened:
+		code = ReportSessionHandoffOpened
+	case contract.ReportSessionHandoffRefused:
+		// The age the centre carried as a measured interval is what names the bound; without it the sentence would
+		// promise a window it cannot show.
+		if interval != "" {
+			code = ReportSessionHandoffRefused
 		}
 	// contract.ReportAgentStatus is deliberately absent from this table. The Master ruled on
 	// 2026-11-03 that the agent's own status line is not relayed to him as a report: the text the
