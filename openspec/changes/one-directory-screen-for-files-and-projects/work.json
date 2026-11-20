@@ -1,0 +1,43 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/file_listing_test.go",
+        "internal/ui/telegram/navigation.go",
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/file_send_containment_test.go"
+      ],
+      "notes": [
+        "found while reading it: SendFileListingPage (file_listing.go:26-120) builds dir rows with FileDirActionCallback(b.dirKeys().KeyFor(d)) and file rows with FileSendActionCallback(b.fileKeys().KeyFor(f)), then adds only PaginationRows(...) with PageCallback(ScreenFileListing, b.dirKeys().KeyFor(dir), pg) when the directory is wide. Nothing in it names the parent.",
+        "the shape the control copies is already in the repository: SendDirBrowser (bot.go:2050-2093) appends the row Sentence(DirUp) with UpDirActionCallback(keys.KeyFor(filepath.Dir(root))) and a BackShort row with BackCallback(ScreenProjects). Both resolve through DirKeys, the same map the file listing keys its directories with, so the parent of a listed directory is already a key this bridge issued.",
+        "where the walk stops is the difference between the modes, and the file mode already has a boundary rule: row 3.3 of files-travel-between-the-chat-and-the-project refuses sending outside the chat's project, and staysInside (file_listing.go:125-135) refuses offering a link that leaves the listed directory. So Up is not offered at the project root instead of leaving the project, and the listing's root is the chat's project."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing_page_test.go",
+        "internal/ui/telegram/bridge_menu_test.go",
+        "internal/ui/telegram/dir_keys.go"
+      ],
+      "notes": [
+        "the two walks today: file_listing.go:47-64 reads the entries, skips a symlink that leaves the directory, splits dirs and files, sorts both with sortDirs, then joins them and pages with FileListingPagination; bot.go:2066-2076 reads the entries again, keeps only directories, sorts them, and pages nothing.",
+        "what stays per mode after the merge: the file mode adds file rows (name plus fileSizeWords) and their send controls; the project mode adds Choose (ChooseDirActionCallback), Create (CreateNewDirActionCallback) and its Back to the projects list. Symlink containment, the page budget from pagination.go and DirKeys stay shared, because they are rules both screens already obey.",
+        "the reader's framing of this row (2026-11-19): the files component and the project-choice component are one functionality; in projects the separate files are simply not shown."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "openspec/specs/telegram-bridge/spec.md",
+        "openspec/changes/one-directory-screen-for-files-and-projects/specs/telegram-bridge/spec.md"
+      ],
+      "notes": [
+        "waits on the archive of files-travel-between-the-chat-and-the-project: the file-listing requirements to copy whole live in that change's delta until it is archived, and it is 15/15 closed and waits on the reader's named word.",
+        "also waiting on his word: enforced-drafts-and-mechanical-tool-choice is 11/11 closed with its whole-change check measured; its one open reading is named in the note on row 5.1."
+      ]
+    }
+  }
+}
