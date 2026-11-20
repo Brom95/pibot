@@ -1,0 +1,23 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T15:31:45Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "history": [
+      {
+        "state": "active",
+        "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T15:30:52Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      }
+    ]
+  },
+  "tasks": {}
+}
