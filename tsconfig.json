@@ -1,0 +1,19 @@
+{
+  "$comment": "Type-check only. The extension sources are loaded by pi through jiti, so nothing is emitted here; a real tsc run is what stands between this repository and the degraded fallback reading the agent harness's own checker falls back to when no toolchain is installed.",
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "tools/agent-extensions/**/*.ts"
+  ]
+}

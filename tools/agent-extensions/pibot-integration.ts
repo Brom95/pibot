@@ -14,7 +14,7 @@
 // pibot install.sh installs this file as ~/.pi/agent/extensions/pibot-integration/index.ts ; a new pi process is
 // what picks it up.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import core from "./user-ask-core.js";
 import { journalAnswer, JOURNAL_ACTIONS } from "./journal-core.js";
