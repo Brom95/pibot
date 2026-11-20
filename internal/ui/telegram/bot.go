@@ -2445,6 +2445,20 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
+		// The listing walks inside the project the pressing chat works in and no further - the same boundary row 3.3
+	// of files-travel-between-the-chat-and-the-project set for sending a file out of a project (row 1.1 of
+	// one-directory-screen-for-files-and-projects). A key another screen issued for a directory above this chat's
+	// project is refused here, so a listing never reaches a directory the chat never chose.
+		if root := b.CurrentProject(cb.Message.Chat.ID); root != "" {
+			resolvedDir, linkErr := filepath.EvalSymlinks(filepath.Clean(dir))
+			if linkErr != nil {
+				resolvedDir = filepath.Clean(dir)
+			}
+			if !staysInside(filepath.Clean(root), resolvedDir) {
+				log.Printf("pibot: file listing press for %q refused: it lies outside the project %q that chat %d works in (key %q)", resolvedDir, filepath.Clean(root), cb.Message.Chat.ID, n.ID)
+				return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileListingOutsideProject), "", nil)
+			}
+		}
 		return b.SendFileListing(ctx, cb.Message.Chat.ID, dir, cb)
 	case "file":
 		// A press on a file control of a file listing brings that file (row 3.1). The key resolves through the

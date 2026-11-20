@@ -25,6 +25,10 @@ const (
 	// files-travel-between-the-chat-and-the-project). The reason is not appended because the sentence is the whole
 	// answer: the file does not belong to this chat's project.
 	FileSendOutsideProject Code = "file-outside-the-chats-project"
+	// FileListingOutsideProject answers a press that names a directory above the project the pressing chat
+	// works in: the file listing walks inside the reader's own project and no further (row 1.1 of
+	// one-directory-screen-for-files-and-projects). As with the file send, the sentence is the whole answer.
+	FileListingOutsideProject Code = "listing-outside-the-chats-project"
 )
 
 func init() {
@@ -34,4 +38,5 @@ func init() {
 	sentences[FailedUnofferedFileKey] = "That button does not name a file this menu offered."
 	sentences[FileGoneSinceListing] = "That file is no longer in the project. Open the list again for the files it holds now."
 	sentences[FileSendOutsideProject] = "That file is outside the project this chat works in."
+	sentences[FileListingOutsideProject] = "That directory is outside the project this chat works in."
 }

@@ -107,6 +107,29 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 			StylePrimary: false,
 		}})
 	}
+	// The way back out. A listing the reader walked into answers with the control that goes to its parent - the
+	// control the project browser has carried all along and this screen never did (row 1.1 of
+	// one-directory-screen-for-files-and-projects, the reader's dead end of 2026-11-19). The file mode keeps the
+	// boundary row 3.3 set for sending a file: the walk stops at the project this chat works in, so at that root no
+	// control names its parent and the reader is never offered a directory he did not choose.
+	if root := b.CurrentProject(chatID); root != "" {
+		resolvedRoot, rootErr := filepath.EvalSymlinks(filepath.Clean(root))
+		if rootErr != nil {
+			resolvedRoot = filepath.Clean(root)
+		}
+		resolvedDir, dirErr := filepath.EvalSymlinks(filepath.Clean(dir))
+		if dirErr != nil {
+			resolvedDir = filepath.Clean(dir)
+		}
+		if staysInside(resolvedRoot, resolvedDir) && resolvedDir != resolvedRoot {
+			rows = append(rows, Row{Button{
+				Text:         Sentence(DirUp),
+				CallbackData: FileDirActionCallback(b.dirKeys().KeyFor(filepath.Dir(resolvedDir))),
+				StylePrimary: true,
+			}})
+		}
+	}
+
 	text := Sentence(FileListing)
 	if p.HasPagination() {
 		// The heading names which entries of the directory this listing carries and how many it holds in all. A
