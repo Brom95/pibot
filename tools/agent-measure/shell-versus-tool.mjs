@@ -16,7 +16,7 @@
 // on its own side of it. Row 1.4 of make-a-run-choose-the-ready-tool-by-wording-or-by-declaring is why: without the
 // cut, the install of 2026-11-19 could not be seen in this machine's own longest session.
 //
-// Run: node tools/measure/shell-versus-tool.mjs [--all] [--limit N] [--file PATH] [--since YYYY-MM-DD]
+// Run: node tools/agent-measure/shell-versus-tool.mjs [--all] [--limit N] [--file PATH] [--since YYYY-MM-DD]
 //   default   the 15 newest session files
 //   --all     every session file the directory holds
 //   --limit N the N newest session files
@@ -59,7 +59,7 @@ function sessionFiles(dir) {
 // session in another tool mode can do; those count as calls to a tagged tool too.
 //
 // countSlices cuts one file's text at each mode-notice record and counts each stretch on its own, which is what lets
-// a reading name the process it is describing. Exported for tools/measure/shell-versus-tool.test.mjs.
+// a reading name the process it is describing. Exported for tools/agent-measure/shell-versus-tool.test.mjs.
 function openSlice(noticeAt) {
 	return { noticeAt: noticeAt, codes: [], calls: {} };
 }

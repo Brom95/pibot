@@ -5,9 +5,9 @@
 // every request), and the harness selection that decides which tools are declared to the model (their own descriptions
 // then ride every request, in a mode that shows declarations). No lever here blocks or rewrites a call.
 //
-// Run: node tools/measure/lever-price.mjs [--pi <path>] [--dump <path>]
+// Run: node tools/agent-measure/lever-price.mjs [--pi <path>] [--dump <path>]
 //   --pi     the pi binary to start for the tool-table probe (default: pi on PATH)
-//   --dump   an existing dump from tools/measure/pi-tool-table-probe.mjs; when absent, a probe run makes one
+//   --dump   an existing dump from tools/agent-measure/pi-tool-table-probe.mjs; when absent, a probe run makes one
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";

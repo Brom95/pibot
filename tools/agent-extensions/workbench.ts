@@ -2472,7 +2472,7 @@ export function toolCatalog(names: string[]): string[] {
 	return lines;
 }
 
-// Row 1.3 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: exported so tools/measure/tool-surface.mjs
+// Row 1.3 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: exported so tools/agent-measure/tool-surface.mjs
 // can read the size of the message as this file composes it, instead of keeping a hand-counted figure in the measure.
 export function modeNoticeText(
 	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign?: { name: string }[] },

@@ -4,10 +4,10 @@
 //
 // The tiny project asks for a named function - grep already knows the word there, so it cannot separate the levers.
 // The synth project asks what the code decides without naming the deciding function, which is the shape of the work
-// the counts in tools/measure/shell-versus-tool.mjs describe: 1628 of 4065 script runs carried a grep, and the catalog
+// the counts in tools/agent-measure/shell-versus-tool.mjs describe: 1628 of 4065 script runs carried a grep, and the catalog
 // line that takes over source searching collected 12 calls.
 //
-// Run: node tools/measure/tool-choice-probe.mjs [--runs N] [--variants asis,named,words] [--project tiny|synth]
+// Run: node tools/agent-measure/tool-choice-probe.mjs [--runs N] [--variants asis,named,words] [--project tiny|synth]
 //      [--pi PATH]
 // Exit is non-zero when a variant left no session file to read: a comparison was not actually observed.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";

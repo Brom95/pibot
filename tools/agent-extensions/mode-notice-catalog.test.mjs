@@ -76,7 +76,7 @@ test("the mode message prices the ways a script finds a tool and sends the run t
 	assert.match(route, /searchTools\([^)]*limit/, "the message sends the run to searchTools without capping how many tools it brings back; its default is 8, measured at 11447 characters for 5: " + JSON.stringify(route));
 	assert.match(route, /ALL_TOOLS[^\n]{0,400}([0-9]{4,}|tens of thousands)/, "the message names ALL_TOOLS without a price for it; the dumps measured live were 61676 characters and a 14284-token truncation: " + JSON.stringify(route));
 	assert.ok(route.indexOf("searchTools") < route.indexOf("ALL_TOOLS"), "ALL_TOOLS is offered before searchTools, so the whole-list route reads as the ordinary one: " + JSON.stringify(route));
-	assert.ok(content.length < 2900, "the mode message grew to " + content.length + " characters; the point of this row is that the compact lever is the one installed, and tools/measure/tool-surface.mjs quotes the figure the file composes today");
+	assert.ok(content.length < 2900, "the mode message grew to " + content.length + " characters; the point of this row is that the compact lever is the one installed, and tools/agent-measure/tool-surface.mjs quotes the figure the file composes today");
 });
 
 function linesNaming(content, name) {

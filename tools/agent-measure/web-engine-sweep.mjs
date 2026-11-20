@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // A hand tool: answer, per search engine, what this machine's network actually says back.
 //
-//   node tools/measure/web-engine-sweep.mjs ["the query to probe"]
-//   node tools/measure/web-engine-sweep.mjs --engines yandex,duckduckgo "openapi example"
-//   node tools/measure/web-engine-sweep.mjs --probe-only        # the endpoints only, no package sweep
-//   node tools/measure/web-engine-sweep.mjs --sweep-only        # the package's own sweep, no endpoint probe
+//   node tools/agent-measure/web-engine-sweep.mjs ["the query to probe"]
+//   node tools/agent-measure/web-engine-sweep.mjs --engines yandex,duckduckgo "openapi example"
+//   node tools/agent-measure/web-engine-sweep.mjs --probe-only        # the endpoints only, no package sweep
+//   node tools/agent-measure/web-engine-sweep.mjs --sweep-only        # the package's own sweep, no endpoint probe
 //
 // Two readings per engine, because each one alone said the wrong thing about the same engine when this
 // tool was written: the sweep that the installed search package really runs (its own `autoTextSearch`,

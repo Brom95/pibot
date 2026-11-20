@@ -2,7 +2,7 @@
 // and what the deferred doors do not cost. The same four parts are counted as tools/agent-extensions/
 // tool-surface-budget.test.mjs counts them, so a number quoted in a note can be re-taken by either.
 //
-// Run: node tools/measure/tool-surface.mjs
+// Run: node tools/agent-measure/tool-surface.mjs
 import { buildTools, makeDeps, makeHostRestartState, makeWorkState, modeNoticeText, TOOL_CATALOG } from "../agent-extensions/workbench.ts";
 
 const tools = buildTools(makeDeps({}), makeHostRestartState(), makeWorkState());

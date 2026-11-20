@@ -4,7 +4,7 @@
 // and whose archive holds no specs/ directory is one that was archived in silence.
 //
 // Not a test: a count, printed for the next reading to compare against.
-// Run: node tools/measure/archive-delta-audit.mjs [--archive-dir PATH]
+// Run: node tools/agent-measure/archive-delta-audit.mjs [--archive-dir PATH]
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { capabilityPromises } from "../agent-extensions/openspec-core.js";

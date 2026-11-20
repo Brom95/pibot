@@ -1,9 +1,9 @@
-// A probe extension for tools/measure/lever-price.mjs: it writes, to the path named by PI_TOOL_DUMP, what this pi
+// A probe extension for tools/agent-measure/lever-price.mjs: it writes, to the path named by PI_TOOL_DUMP, what this pi
 // process reports for every tool it holds - name, how it is exposed, whether the session was shown it, and how much
 // text the tool's own description and parameter descriptions carry. It reads and writes nothing else, and it changes
 // no tool: the measurement is a question asked of the process, not a change to it.
 //
-// Used as: pi -e tools/measure/pi-tool-table-probe.mjs --print --thinking off "ok"
+// Used as: pi -e tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off "ok"
 //          PI_TOOL_DUMP=/tmp/tool-dump.json
 import { writeFileSync } from "node:fs";
 
