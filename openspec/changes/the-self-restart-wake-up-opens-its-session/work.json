@@ -56,6 +56,15 @@
       "notes": [
         "Measured 2026-11-20: the conversation has one session record today, 2026-11-20T08-05-26-028Z_01a1f7fd-298b-77d0-a4a5-a64eadaa65e7.jsonl, last written 18:27. The ordered hand-off at 14:27 and the self-restarts at 14:54 and 15:11 all continued that same session id - no new session file for either mechanism. The reader measured the same fact as a context status that did not change after a restart. The hand-off spec promises a fresh session of the same conversation, separate from the one that changed code."
       ]
+    },
+    "2.4": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "Measured in research-session-identity-2026-11-20.md: the hand-off of 14:34:50Z left the conversation bound to 2026-11-20T08-05-26-028Z_01a1f7fd-...jsonl - the record that carried the order - while its own journal line and the reader-facing ReportSessionHandoffOpened («в новой сессии») name a new session. The self-restart, by contrast, continues the remembered transcript through attachPersisted -> SwitchSession and says so plainly. A host raised over the same directory with no session flag reports a fresh unsaved id (01a1f9ba, no record left after it stops), so a fresh process is not by itself a new session record. Two honest readings of the row: the hand-off should open a session the records can name as new, or the mechanism and the wording should say that it continues the transcript that ordered it. Which one the work is depends on what the hand-off is for - separating a run that changed code from one that checks it cannot be done on one transcript."
+      ]
     }
   }
 }
