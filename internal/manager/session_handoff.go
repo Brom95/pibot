@@ -116,6 +116,10 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 	m.persistLocked()
 	m.stateMu.Unlock()
 
+	// Row 1.1 of a-hand-off-successor-opens-its-own-session-record: the fresh host is asked for a record of its
+	// own, with the ordering record named as its parent, before the ordered prompt reaches it.
+	m.askFreshSessionRecord(chatID, conv, ordering)
+
 	// The fresh host is asked what session it works in only after it stands, and what it answers is what
 	// the reader is told: the successor may open a record of its own or go on reading the one that carried
 	// the order, and the centre measured the difference on 2026-11-20 rather than assumed it (row 2.4).
@@ -157,6 +161,24 @@ func handoffSuccessorKind(successor string, ordering string) contract.ReportKind
 		return contract.ReportSessionHandoffContinued
 	}
 	return contract.ReportSessionHandoffOpened
+}
+
+// askFreshSessionRecord asks the harness of this conversation to open a session of its own, naming the
+// record that ordered the hand-off as the parent - the equivalent of the reader typing /new, asked on the
+// session's behalf. A harness that answers no such ask, or refuses it, is named in the journal rather than
+// guessed at: the successor then keeps the record it stands on, and the reading below reports which of the
+// two happened.
+func (m *Manager) askFreshSessionRecord(chatID int64, conv contract.ConversationID, ordering string) {
+	opener, ok := m.harness.(agent.FreshSessionOpener)
+	if !ok {
+		log.Printf("pibot: session hand-off chat=%d: this harness answers no ask for a session of its own, so the successor may go on reading %s", chatID, ordering)
+		return
+	}
+	if err := opener.OpenFreshSession(context.Background(), conv, ordering); err != nil {
+		log.Printf("pibot: session hand-off chat=%d: the fresh process refused to open a session of its own: %v - the successor keeps the record it stands on", chatID, err)
+		return
+	}
+	log.Printf("pibot: session hand-off chat=%d: the fresh process was asked for a session of its own, with %s named as its parent", chatID, ordering)
 }
 
 // handOffStandingOrder is the wake-up half of row 4.5 of bridge-doors-and-session-handoff: an order the agent side

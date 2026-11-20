@@ -63,6 +63,32 @@ func TestTheCentreEndsTheHostAndRaisesAFreshProcessForAnOrderTheRunPlaced(t *tes
 // window the refusal names. The window and the clock are arguments of the act, so these cases move a clock rather
 // than sleep, and the window is the one PIBOT_HANDOFF_WINDOW_MS names for the running centre.
 
+func TestTheSuccessorOfAnOrderIsAskedForASessionOfItsOwnBeforeTheOrderedPromptArrives(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{11: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(11))
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(filepath.Join(dir, "fresh-record.jsonl"))}
+	fake.answer = startedRun()
+
+	m.driveSessionHandoff(11)
+
+	if fake.revives != 1 {
+		t.Fatalf("the act raised %d fresh processes, want one: %+v", fake.revives, fake.revived)
+	}
+	if len(fake.freshSessions) != 1 {
+		t.Fatalf("the fresh host was asked for a session of its own %d times, want one: revives=%d prompts=%d. Today the successor works in the record that ordered it.\nlogs:\n%s", len(fake.freshSessions), fake.revives, len(fake.prompts), logs.String())
+	}
+	if fake.freshSessions[0].parent != ordering {
+		t.Fatalf("the ask named %q as the parent session, want the record that ordered the hand-off (%q)", fake.freshSessions[0].parent, ordering)
+	}
+	if fake.freshSessions[0].promptsBefore != 0 {
+		t.Fatalf("the ask for a new session came after %d prompt(s) had been sent, want it before the ordered prompt reaches the fresh process", fake.freshSessions[0].promptsBefore)
+	}
+}
+
 func TestOneOrderEndsOneHostEvenWhenTheSameEntryIsReadTwice(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()

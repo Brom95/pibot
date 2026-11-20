@@ -67,6 +67,15 @@ type HarnessLauncher interface {
 	Revive(ctx context.Context, conv contract.ConversationID) error
 }
 
+// FreshSessionOpener is the capability of a harness that can be asked to open a session of its own for a
+// conversation, naming the record the previous session left as its parent - the equivalent of the reader
+// typing /new, asked on a session's behalf. It stands apart from HarnessLauncher on purpose: not every
+// harness answers it, and a centre that cannot ask says so rather than guessing which record a successor
+// will read.
+type FreshSessionOpener interface {
+	OpenFreshSession(ctx context.Context, conv contract.ConversationID, parentSession string) error
+}
+
 // RunNotices is the door the centre stands behind while a live agent works. The adapter reads its own
 // agent's event shapes — no other layer in this tree reads them — and hands each thing the agent said
 // about its work through this door, in the order the agent said it.

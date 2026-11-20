@@ -414,6 +414,11 @@ var portShape = map[string][]string{
 	// value, which is what keeps this from being a second way to answer: a port that could only ask and
 	// answer leaves a question standing in front of the reader after the run behind it has gone.
 	"DialogHost": {"AskDialog", "DeclineUnsupported", "ReleaseDialog"},
+	// FreshSessionOpener arrives with row 1.1 of a-hand-off-successor-opens-its-own-session-record: asking a
+	// harness to open a record of its own is a capability not every harness has, so it is declared apart
+	// from raising and replacing one - a centre that cannot ask it says so rather than guessing which
+	// record a successor reads.
+	"FreshSessionOpener": {"OpenFreshSession"},
 }
 
 // TestPortsHaveTheMethodSetsTheDesignDeclares.

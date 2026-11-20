@@ -69,6 +69,12 @@ type fakeAgent struct {
 	abortErr   error
 	compactErr error
 
+	// freshSessions records the centre's asks for a session of the fresh host's own: the record named as
+	// parent, and how many prompts had already been sent when the ask was made - which is what "before the
+	// ordered prompt" means as a fact a test can read. openFreshErr is what a harness answers when it refuses.
+	freshSessions []freshSessionAsk
+	openFreshErr  error
+
 	// session, named and switched belong to the live session port.
 	session    agent.SessionMeta
 	sessionErr error
@@ -155,6 +161,17 @@ func (a *fakeAgent) Revive(_ context.Context, conv contract.ConversationID) erro
 	a.revives++
 	a.revived = append(a.revived, conv)
 	return a.reviveErr
+}
+
+// freshSessionAsk is one ask for a session of the fresh host's own, with the moment it was made.
+type freshSessionAsk struct {
+	parent        string
+	promptsBefore int
+}
+
+func (a *fakeAgent) OpenFreshSession(_ context.Context, _ contract.ConversationID, parentSession string) error {
+	a.freshSessions = append(a.freshSessions, freshSessionAsk{parent: parentSession, promptsBefore: len(a.prompts)})
+	return a.openFreshErr
 }
 
 // promptMu guards the sends and their answers: the wake-up drive sends on a context of its own, so a

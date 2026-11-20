@@ -635,6 +635,24 @@ func (l *Launcher) CurrentSession(ctx context.Context, conv contract.Conversatio
 	return agent.SessionMeta{Ref: agent.SessionRef(path), Current: true}, nil
 }
 
+// OpenFreshSession asks this conversation's live pi to start a session of its own, naming parentSession as
+// the record it comes from (the RPC command new_session, docs/rpc-commands.md): the reader's /new, asked by
+// the bridge on a session's behalf. Row 1.1 of a-hand-off-successor-opens-its-own-session-record.
+func (l *Launcher) OpenFreshSession(ctx context.Context, conv contract.ConversationID, parentSession string) error {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return err
+	}
+	resp, err := cli.NewSession(ctx, parentSession)
+	if err != nil {
+		return err
+	}
+	if resp != nil && !resp.Success {
+		return fmt.Errorf("the agent did not open a session of its own: %s", resp.Error)
+	}
+	return nil
+}
+
 // SetSession moves this conversation's live pi onto another session record.
 func (l *Launcher) SetSession(ctx context.Context, conv contract.ConversationID, ref agent.SessionRef) error {
 	cli, err := l.hold(conv)
