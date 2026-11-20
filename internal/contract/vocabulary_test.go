@@ -341,11 +341,15 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// Row 5.1 of bridge-doors-and-session-handoff: what became of an ordered hand-off is a fact the reader is
 		// told, in two kinds.
 		"ReportSessionHandoffOpened": true, "ReportSessionHandoffRefused": true,
+		"ReportSessionHandoffContinued": true,
 		"ReportSelfRestartWakeOwed": true,
 		// ReportSelfRestartWakeBlocked and the control it carries arrive with row 2.2 of
 		// the-self-restart-wake-up-opens-its-session: a wake-up whose raise gave up is a fact the conversation
 		// is told, with the control its reader can pull travelling as a value.
 		"ReportSelfRestartWakeBlocked": true,
+		// ReportSessionHandoffContinued joins with row 2.4 of the-self-restart-wake-up-opens-its-session: the
+		// successor of an ordered hand-off either reads the record that ordered it or opens one, and the centre
+		// says which of the two it measured.
 		// The three kinds of a long operation's own stages, and the interval the centre measured while
 		// waiting for it, arrive with the-bridge-waits-out-a-compaction row 4.1: a reader of a wait that
 		// ran into minutes was told the wait had finished, because the shared vocabulary had one word for

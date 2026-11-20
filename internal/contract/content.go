@@ -101,6 +101,12 @@ const (
 	// in Control, because a failure the chat never hears is a failure the reader discovers by noticing
 	// that nothing answers him (row 2.2 of the-self-restart-wake-up-opens-its-session).
 	ReportSelfRestartWakeBlocked ReportKind = "self_restart_wake_blocked"
+	// ReportSessionHandoffContinued names which transcript the successor of an ordered hand-off reads:
+	// the same record that carried the order. It exists because the machine was measured doing that while the
+	// reader was told a new session had been opened (row 2.4 of the-self-restart-wake-up-opens-its-session,
+	// measured 2026-11-20 at 14:34:50Z): which record a successor works in is a fact the centre measured, and
+	// it is now said rather than assumed.
+	ReportSessionHandoffContinued ReportKind = "session_handoff_continued"
 )
 
 // RunStopOutcome is what a reader's stop request turned out to be. The bridge asks its agent for a

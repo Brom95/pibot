@@ -116,9 +116,12 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 	m.persistLocked()
 	m.stateMu.Unlock()
 
-	// The fresh host is asked what session it works in only after it stands: this is the moment the conversation
-	// changes session, and the record that carried the order is left behind on purpose.
+	// The fresh host is asked what session it works in only after it stands, and what it answers is what
+	// the reader is told: the successor may open a record of its own or go on reading the one that carried
+	// the order, and the centre measured the difference on 2026-11-20 rather than assumed it (row 2.4).
 	m.captureSession(context.Background(), chatID)
+	successor := m.LastSession(chatID)
+	kind := handoffSuccessorKind(successor, ordering)
 
 	if err := m.sendPromptPath(context.Background(), chatID, dir, agent.Prompt{
 		Text:    order.Command,
@@ -130,11 +133,30 @@ func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time
 		log.Printf("pibot: session hand-off chat=%d: the fresh process is up but the ordered command did not reach it: %v", chatID, err)
 		return false
 	}
-	log.Printf("pibot: session hand-off chat=%d: the ordered command was handed to the fresh process, and the conversation is bound to %s rather than to the record that ordered it", chatID, m.LastSession(chatID))
-	// The other half of the same fact: a session was opened because this conversation own run asked for it.
-	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
-		Report: contract.ReportInfo{Kind: contract.ReportSessionHandoffOpened}}, "")
+	log.Printf("pibot: session hand-off chat=%d: the ordered command was handed to the fresh process", chatID)
+	if kind == contract.ReportSessionHandoffContinued {
+		// The fact the machine produced live at 14:34:50Z on 2026-11-20: a fresh process reading the same
+		// transcript that ordered its own successor. Said plainly, because the reader decides from it whether
+		// the separation he ordered actually happened.
+		log.Printf("pibot: session hand-off chat=%d: the successor works in the same record that ordered it: %s", chatID, successor)
+		m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
+			Report: contract.ReportInfo{Kind: contract.ReportSessionHandoffContinued, Detail: successor}}, "")
+	} else {
+		log.Printf("pibot: session hand-off chat=%d: the successor works in %s rather than in the record that ordered it (%s)", chatID, successor, ordering)
+		m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
+			Report: contract.ReportInfo{Kind: contract.ReportSessionHandoffOpened, Detail: successor}}, "")
+	}
 	return true
+}
+
+// handoffSuccessorKind is the decision the reader is told about: the record the successor works in is
+// the one that carried the order, or another one. The centre measured both shapes on 2026-11-20, and the
+// two facts get two sentences rather than one promise (row 2.4 of the-self-restart-wake-up-opens-its-session).
+func handoffSuccessorKind(successor string, ordering string) contract.ReportKind {
+	if successor == ordering {
+		return contract.ReportSessionHandoffContinued
+	}
+	return contract.ReportSessionHandoffOpened
 }
 
 // handOffStandingOrder is the wake-up half of row 4.5 of bridge-doors-and-session-handoff: an order the agent side

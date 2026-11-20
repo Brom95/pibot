@@ -441,10 +441,23 @@ func (m *Manager) setDirOverlay(chatID int64, dir string) {
 // about the live session and stores
 // it in the overlay, persisting the change.
 func (m *Manager) captureSession(ctx context.Context, chatID int64) {
+	conv := contract.ConversationIDFromInt64(chatID)
 	m.mu.Lock()
-	s := m.sessions[contract.ConversationIDFromInt64(chatID)]
+	s := m.sessions[conv]
 	m.mu.Unlock()
 	if s == nil {
+		// A host that was replaced - revived for an ordered hand-off, or raised again after a self-restart -
+		// leaves no session in this map: the exit notice took it away before the new process stood. The
+		// adapter still knows which record that process works in, and asking it is the only way the overlay
+		// learns the successor identity instead of keeping the one the old host left behind (row 2.4).
+		meta, err := m.agentSession.CurrentSession(ctx, conv)
+		if err != nil || meta.Ref == "" {
+			return
+		}
+		m.stateMu.Lock()
+		defer m.stateMu.Unlock()
+		m.bindings.Ensure(chatID).BindSession(string(meta.Ref))
+		m.persistLocked()
 		return
 	}
 	meta, err := m.agentSession.CurrentSession(ctx, s.ConvID)

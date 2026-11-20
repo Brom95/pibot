@@ -143,6 +143,11 @@ const (
 	// exists in a timed form only - a bound with no age in it is not a bound the reader can act on.
 	ReportSessionHandoffOpened  Code = "report-session-handoff-opened"
 	ReportSessionHandoffRefused Code = "report-session-handoff-refused"
+	// ReportSessionHandoffContinued words the other answer to the same order: the fresh process is up, and
+	// it reads the record that carried the order. The two sentences exist apart because they are different
+	// facts, and the machine was measured producing this one while the reader was told the other (row 2.4
+	// of the-self-restart-wake-up-opens-its-session).
+	ReportSessionHandoffContinued Code = "report-session-handoff-continued"
 	// RebootBinaryNotRebuilt words what the emergency restart will not do, with the door own reason in the slot.
 	RebootBinaryNotRebuilt Code = "reboot-binary-not-rebuilt"
 	// The four codes of one stop request, added by emergency-stop-for-runs row 5. A stop is a request the
@@ -548,6 +553,7 @@ var sentences = map[Code]string{
 	ReportSelfRestartWakeOwed:   "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	ReportSelfRestartWakeBlocked: "🔁 Пробуждение по твоей заявке не открыло сессию. Контрол, которым можно вернуть сервис: " + ControlSlot + ".",
 	ReportSessionHandoffOpened:  "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
+	ReportSessionHandoffContinued: "🔁 Прогон приказал продолжить эту работу: свежий процесс читает ту же запись сессии, что приказала смену.",
 	ReportSessionHandoffRefused: "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
 	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран",
@@ -661,6 +667,10 @@ func ReportLine(info contract.ReportInfo) string {
 		}
 	case contract.ReportSessionHandoffOpened:
 		code = ReportSessionHandoffOpened
+	case contract.ReportSessionHandoffContinued:
+		// Which record the successor reads is the fact the centre measured; the record itself reaches the
+		// reader as the value Detail already carries.
+		code = ReportSessionHandoffContinued
 	case contract.ReportSessionHandoffRefused:
 		// The age the centre carried as a measured interval is what names the bound; without it the sentence would
 		// promise a window it cannot show.
