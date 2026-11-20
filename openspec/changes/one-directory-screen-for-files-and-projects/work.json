@@ -1,20 +1,35 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Row 1.2 closed: one walk (directoryEntries) and one page arithmetic (DirectoryPageSizes/DirectoryPagination) answer both directory screens, the browser pages instead of putting 16 controls on a 10-row keyboard, and the file listing's second page no longer runs over. Row 1.3 is now unblocked - the two finished changes are archived (2026-11-20 prefixes), so the telegram-bridge requirements the delta must copy whole are in the base spec; row 1.3 writes the one-requirement statement of the directory screen with its two modes and where each mode's walk stops.",
+    "reason": "returned to active by the reader's word: the record held paused (All three rows are closed and the whole-tree test run is clean (11 packages ok, no FAIL), with the reds of rows 1.1-1.2 taken against pre-change commits in a worktree. What waits is a live reading in the chat, and his hands: the artifact at /home/brom/.local/bin/pibot was rebuilt at 08:0x UTC from 5cfa574, but the running unit (MainPID 707580, started 02:29:24 MSK) is older than it, and restarting the bridge ends the session that talks to him - so the restart is his, not mine. After he walks /files into a directory and back, and pages a wide directory through both /files and the project browser, the change archives on his word; the read-back count of the spec (one requirement stating the walk, 146 blocks unchanged) was measured on a heading-matched copy of the base and must be re-read from the base spec after the archive applies it.) set by agent",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T04:56:01Z",
+    "set_at": "2026-11-20T05:08:09Z",
     "set_by": "agent",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
-    "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
     "history": [
       {
         "state": "active",
         "reason": "the work is carried on: the closing of row 1.1",
         "at": "2026-11-20",
         "set_at": "2026-11-20T04:37:15Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Row 1.2 closed: one walk (directoryEntries) and one page arithmetic (DirectoryPageSizes/DirectoryPagination) answer both directory screens, the browser pages instead of putting 16 controls on a 10-row keyboard, and the file listing's second page no longer runs over. Row 1.3 is now unblocked - the two finished changes are archived (2026-11-20 prefixes), so the telegram-bridge requirements the delta must copy whole are in the base spec; row 1.3 writes the one-requirement statement of the directory screen with its two modes and where each mode's walk stops.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T04:56:01Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "paused",
+        "reason": "All three rows are closed and the whole-tree test run is clean (11 packages ok, no FAIL), with the reds of rows 1.1-1.2 taken against pre-change commits in a worktree. What waits is a live reading in the chat, and his hands: the artifact at /home/brom/.local/bin/pibot was rebuilt at 08:0x UTC from 5cfa574, but the running unit (MainPID 707580, started 02:29:24 MSK) is older than it, and restarting the bridge ends the session that talks to him - so the restart is his, not mine. After he walks /files into a directory and back, and pages a wide directory through both /files and the project browser, the change archives on his word; the read-back count of the spec (one requirement stating the walk, 146 blocks unchanged) was measured on a heading-matched copy of the base and must be re-read from the base spec after the archive applies it.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T05:03:05Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
