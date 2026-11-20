@@ -149,15 +149,22 @@ func (l *Launcher) raiseReady(ctx context.Context, start func(context.Context, s
 	if err != nil {
 		return nil, err
 	}
-	if !answersAStateRead(ctx, cli) {
+	// The probe keeps what it got. A raise that gives up is read by someone who has to decide between a
+	// harness that answers late and a harness that answers nothing, and the two need different fixes.
+	raised := time.Now()
+	attempt, ready := answersAStateRead(ctx, cli, time.Since(raised))
+	attempts := []stateReadAttempt{attempt}
+	if !ready {
 		_ = cli.Stop(context.WithoutCancel(ctx))
 		cli, err = start(ctx, l.cliPath, l.args, dir)
 		if err != nil {
 			return nil, err
 		}
-		if !answersAStateRead(ctx, cli) {
+		attempt, ready = answersAStateRead(ctx, cli, time.Since(raised))
+		attempts = append(attempts, attempt)
+		if !ready {
 			_ = cli.Stop(context.WithoutCancel(ctx))
-			return nil, errNoUsableRead{first: dir}
+			return nil, errNoUsableRead{first: dir, attempts: attempts}
 		}
 	}
 	takeEveryReaderTextAtOneBoundary(ctx, cli)
@@ -190,16 +197,46 @@ func takeEveryReaderTextAtOneBoundary(ctx context.Context, cli *Client) {
 // proves both that it answers and that its answer can be read: a response arriving with "the command did
 // not work" in it is a process replying, not a process ready, and the old probe that looked only at the
 // error would have called it live.
-func answersAStateRead(ctx context.Context, cli *Client) bool {
-	path, _, err := cli.SessionInfo(probeContext(ctx))
-	return err == nil && path != ""
+func answersAStateRead(ctx context.Context, cli *Client, asked time.Duration) (stateReadAttempt, bool) {
+	probeStart := time.Now()
+	path, id, err := cli.SessionInfo(probeContext(ctx))
+	took := time.Since(probeStart)
+	if err != nil {
+		return stateReadAttempt{asked: asked, took: took, outcome: fmt.Sprintf("the read get_state failed: %v", err)}, false
+	}
+	if path == "" {
+		return stateReadAttempt{asked: asked, took: took, outcome: fmt.Sprintf("the read get_state answered with no session file (session id %q)", id)}, false
+	}
+	return stateReadAttempt{asked: asked, took: took, outcome: fmt.Sprintf("the read get_state answered with session file %s", path)}, true
+}
+
+// stateReadAttempt is one readiness probe of one freshly raised process: when it was asked since the
+// raise began, how long the answer took, and what came back. It is kept because the verdict alone -
+// usable or not - discards the only evidence about the harness the bridge ever holds.
+type stateReadAttempt struct {
+	asked   time.Duration
+	took    time.Duration
+	outcome string
+}
+
+
+func (a stateReadAttempt) String() string {
+	return fmt.Sprintf("probe asked at +%s and answered in %s: %s",
+		a.asked.Round(time.Millisecond), a.took.Round(time.Millisecond), a.outcome)
 }
 
 // errNoUsableRead names the ending of a raise whose second fresh process answered no usable read.
-type errNoUsableRead struct{ first string }
+type errNoUsableRead struct {
+	first    string
+	attempts []stateReadAttempt
+}
 
 func (e errNoUsableRead) Error() string {
-	return "the harness raised for " + e.first + " answered no usable read of itself, twice"
+	text := "the harness raised for " + e.first + " answered no usable read of itself, twice"
+	for i, attempt := range e.attempts {
+		text += fmt.Sprintf("; attempt %d - %s", i+1, attempt)
+	}
+	return text
 }
 
 // probeContext bounds one state read of the readiness probe, so a wedged process cannot hold the raise
