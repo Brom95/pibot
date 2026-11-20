@@ -193,7 +193,7 @@ test("the check names every file this repository ships, and the tool of a table 
 	for (const rel of LAYOUT) {
 		assert.ok(clean.stdout.includes("same     " + join(dest, rel)), "the check must name " + rel + " as equal, not count it silently: " + clean.stdout);
 	}
-	assert.match(clean.stdout, /0 отличают\S*, 0 отсутств\S*/, "and the summary must say so in numbers: " + clean.stdout);
+	assert.match(clean.stdout, /agent extensions check: \d+ same, 0 differ, 0 missing/, "and the summary must say so in numbers: " + clean.stdout);
 
 	// The case the row is about: one file of one shipped extension is not on the machine. Silence here is the
 	// bug; the line naming the path is the fix.
@@ -324,4 +324,24 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		assert.deepEqual(names.sort(), EXPECTED[name].slice().sort(), name + " registers the tools it ships");
 	}
 	rmSync(dest, { recursive: true, force: true });
+});
+// Row 4.1 of drop-the-speaking-guidance: the reader''s word of 2026-11-20 takes the Russian out of the installers,
+// and the rule of this repository is that code and documentation are written in English. The guard reads the whole
+// answer - help, the per-declaration state lines, the summary and a refusal - because the mixed text sat in all
+// four places, and a summary line that mixes languages is the one a reader least easily reads out of a count.
+test("the extension installer answers in English, help and summary alike (4.1)", () => {
+	const help = runExt(["--help"]);
+	const helpText = String(help.stdout) + String(help.stderr);
+	assert(!/[Ѐ-ӿ]/.test(helpText), "the help text carries: " + (helpText.match(/.{0,80}[Ѐ-ӿ].{0,80}/g) || []).slice(0, 2).join(" | "));
+	const dest = join(scratch(), "english-check");
+	const wrote = runExt(["--dest", dest]);
+	assert.equal(wrote.status, 0, wrote.stderr);
+	const clean = runExt(["--dest", dest, "--check"]);
+	const answer = String(clean.stdout) + String(clean.stderr);
+	assert(!/[Ѐ-ӿ]/.test(answer), "the check answer carries: " + (answer.match(/.{0,80}[Ѐ-ӿ].{0,80}/g) || []).slice(0, 2).join(" | "));
+	assert.match(clean.stdout, /agent extensions check: \d+ same, \d+ differ, \d+ missing/, "the summary must carry its three counts in words a count can be read out of: " + clean.stdout);
+	const bogus = runExt(["--no-such-flag"]);
+	assert.notEqual(bogus.status, 0, "an unknown argument still has to be refused");
+	const refused = String(bogus.stdout) + String(bogus.stderr);
+	assert(!/[Ѐ-ӿ]/.test(refused), "the refusal carries: " + (refused.match(/.{0,80}[Ѐ-ӿ].{0,80}/g) || []).slice(0, 2).join(" | "));
 });

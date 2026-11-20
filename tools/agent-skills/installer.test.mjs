@@ -24,6 +24,22 @@ function run(args, opts) {
 	return spawnSync("bash", [SKILL_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
 }
 
+// Row 4.1 of drop-the-speaking-guidance, the reader's word of 2026-11-20: the rule of this repository is that
+// code and documentation are written in English, and a summary line that mixes languages is harder to read out of
+// a count. The guard is over the installer's whole answer - help, result lines and errors - because the mixed text
+// was not only in the help block.
+const CYRILLIC = /[\u0400-\u04FF]/;
+
+test("the skills installer answers in English, help and error alike (4.1)", () => {
+	const help = run(["--help"]);
+	const mixed = String(help.stdout) + String(help.stderr);
+	assert(!CYRILLIC.test(mixed), "the help text carries " + (mixed.match(/.{0,80}[\u0400-\u04FF].{0,80}/g) || []).slice(0, 3).join(" | "));
+	const bogus = run(["--no-such-flag"]);
+	const refused = String(bogus.stdout) + String(bogus.stderr);
+	assert(bogus.status !== 0, "an unknown argument still has to be refused");
+	assert(!CYRILLIC.test(refused), "the refusal carries " + (refused.match(/.{0,80}[\u0400-\u04FF].{0,80}/g) || []).slice(0, 3).join(" | "));
+});
+
 // Row 1.1 of drop-the-speaking-guidance. The reader's word of 2026-11-20: the skill about writing for him is
 // no longer needed, and nothing the machine installs should speak about how to write - except that a question
 // goes through the skill that asks it. The guard is over the installed set rather than over one name, because the

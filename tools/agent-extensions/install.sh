@@ -42,21 +42,21 @@ fail() { printf "ERROR: %s\n" "$*" >&2; exit 1; }
 
 usage() {
   cat <<EOF
-Использование: tools/agent-extensions/install.sh [--dest DIR] [--extension NAME[,NAME...]]
+Usage: tools/agent-extensions/install.sh [--dest DIR] [--extension NAME[,NAME...]]
                                                 [--force] [--list] [-h|--help]
 
-  --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Установить только названные расширения через запятую (известные: workbench, user-ask).
-  --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
-  --list            Перечислить известные расширения и выйти.
-  --check           Только сообщить состояние каждого объявления: same, differs, missing. Ничего не писать.
-  -h, --help        Показать эту справку и выйти.
+  --dest DIR        pi's extensions directory (default ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
+  --extension NAME  Install only the named extensions, comma-separated (known: workbench, user-ask).
+  --force           Replace the files in the destination even when they differ from the repository copies.
+  --list            List the known extensions and exit.
+  --check           Report the state of each declaration only: same, differs, missing. Writes nothing.
+  -h, --help        Show this help and exit.
 
-PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ничего не трогая.
+PIBOT_AGENT_EXTENSIONS=0 - skip the whole step, touching nothing.
 
---check существует потому, что общая проверка машины (`install.sh --check`) читала объявленное окружение
-агента и ничего не знала про файлы этого репозитория: отсутствующий инструмент ряда проходил проверку как
-"всё на месте". Теперь про файлы этого репозитория проверяются здесь, тем же обходом, что и установка.
+--check exists because the machine's own check (`install.sh --check`) read the declared agent environment and
+knew nothing of this repository's files: a missing tool named by a rules table row passed that check as
+"everything is in place". The files of this repository are checked here now, walked the same way the install walks them.
 EOF
 }
 
@@ -93,7 +93,7 @@ while [[ $# -gt 0 ]]; do
     --check) CHECK=1; shift ;;
     --list) known_names; exit 0 ;;
     -h|--help) usage; exit 0 ;;
-    *) fail "Неизвестный аргумент: $1" ;;
+    *) fail "unknown argument: $1" ;;
   esac
 done
 
@@ -150,9 +150,9 @@ if [[ "${CHECK}" == "1" ]]; then
       differs=$((differs + 1))
     fi
   done
-  printf "agent extensions check: %d одинаковы, %d отличаются, %d отсутствуют - всего объявлений %d -> %s\n" "${same}" "${differs}" "${absent}" "$((same + differs + absent))" "${DEST_DIR}"
+  printf "agent extensions check: %d same, %d differ, %d missing - %d declarations -> %s\n" "${same}" "${differs}" "${absent}" "$((same + differs + absent))" "${DEST_DIR}"
   if [[ $((absent + differs)) -gt 0 ]]; then
-    printf "установка вернёт эти части на место; --check ничего не писал\n"
+    printf "install would bring these parts back; --check wrote nothing\n"
     exit 1
   fi
   exit 0

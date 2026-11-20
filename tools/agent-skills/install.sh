@@ -37,16 +37,16 @@ fail() { printf "ERROR: %s\n" "$*" >&2; exit 1; }
 
 usage() {
   cat <<EOF
-Использование: tools/agent-skills/install.sh [--dest DIR] [--skill NAME[,NAME...]]
+Usage: tools/agent-skills/install.sh [--dest DIR] [--skill NAME[,NAME...]]
                                             [--force] [--list] [-h|--help]
 
-  --dest DIR   Каталог pi для навыков (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/skills).
-  --skill NAME Установить только названные навыки через запятую (известные: $(known_names | paste -sd, -)).
-  --force      Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
-  --list       Перечислить известные навыки и выйти.
-  -h, --help   Показать справку и выйти.
+  --dest DIR   pi's skills directory (default ${PI_CONFIG_DIR:-~/.pi/agent}/skills).
+  --skill NAME Install only the named skills, comma-separated (known: $(known_names | paste -sd, -)).
+  --force      Replace the files in the destination even when they differ from the repository copies.
+  --list       List the known skills and exit.
+  -h, --help   Show this help and exit.
 
-PIBOT_AGENT_SKILLS=0 - пропустить шаг целиком, ничего не трогая.
+PIBOT_AGENT_SKILLS=0 - skip the whole step, touching nothing.
 EOF
 }
 
@@ -80,7 +80,7 @@ while [[ $# -gt 0 ]]; do
     --force) FORCE=1; shift ;;
     --list) known_names; exit 0 ;;
     -h|--help) usage; exit 0 ;;
-    *) fail "Неизвестный аргумент: $1" ;;
+    *) fail "unknown argument: $1" ;;
   esac
 done
 
