@@ -103,6 +103,9 @@ func HandoffOrderOf(ev map[string]any) (agent.SessionHandoffOrder, bool) {
 	}
 	order.Ordered = true
 	order.Command = command
+	if id, ok := entry["id"].(string); ok {
+		order.EntryID = id
+	}
 	if reason, ok := data["reason"].(string); ok {
 		order.Reason = reason
 	}

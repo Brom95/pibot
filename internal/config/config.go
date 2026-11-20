@@ -25,6 +25,10 @@ type Config struct {
 	PiModel               string   `json:"piModel"`
 	WorkingDir            string   `json:"workingDir"`
 	MaxSessions           int      `json:"maxSessions"`
+	// HandoffWindowMs is PIBOT_HANDOFF_WINDOW_MS: how long an act of ending one host and raising another stands
+	// against the next order read for the same conversation. It is read from the environment and written to the
+	// document only when the reader stated it; zero leaves the centre default (manager.defaultHandoffWindow).
+	HandoffWindowMs int `json:"handoffWindowMs,omitempty"`
 	StateFile             string   `json:"stateFile"`
 	TempDir               string   `json:"tempDir"`
 	LogFile               string   `json:"logFile"`
@@ -224,6 +228,9 @@ func defaultConfig() *Config {
 	// names. It was a mounted volume path of the author's machine, which is a location, not a default.
 	c.WorkingDir = getenv("PI_WORKDIR", homeDir())
 	c.MaxSessions = atoiEnv("PI_MAX_SESSIONS", 8)
+	// A chain of orders is legal work bounded by rate; the reader may name the rate, and only then does it land in
+	// the document (row 4.4 of bridge-doors-and-session-handoff).
+	c.HandoffWindowMs = atoiEnv("PIBOT_HANDOFF_WINDOW_MS", 0)
 	c.StateFile = getenv("PI_STATE_FILE", filepath.Join(homeDir(), ".pi", "agent", "pibot-state.json"))
 	c.TempDir = getenv("PI_TEMP_DIR", filepath.Join(homeDir(), ".pi", "agent", "tmp", "pibot"))
 	c.LogFile = getenv("PI_LOG_FILE", "/tmp/pibot-bot.log")

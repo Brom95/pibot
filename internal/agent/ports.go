@@ -104,6 +104,10 @@ type SessionHandoffOrder struct {
 	// used. Zero means the order names no moment, and a centre treats an order of unknown age as one it is not
 	// looking at - the rule the ending statement's age already follows.
 	AtMs int64
+	// EntryID is the record entry's own identity. One order ends one host, and the bridge keeps that promise by
+	// remembering the entry it acted on rather than by judging which order looked the same (row 4.4 of
+	// bridge-doors-and-session-handoff). An entry naming no id is answered with none, and the centre says so.
+	EntryID string
 }
 
 type SessionRecords interface {

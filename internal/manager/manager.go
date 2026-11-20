@@ -48,6 +48,10 @@ type Manager struct {
 	sessions    map[contract.ConversationID]*Session
 	detached    map[contract.ConversationID]*Session
 	maxSessions int
+	// handoffWindow bounds a chain of orders: how long an act of ending one host and raising another stands
+	// against the next order read for this conversation. A field for the standing reason - a bound a test cannot
+	// state is a bound a test has to sit through. See defaultHandoffWindow.
+	handoffWindow time.Duration
 	cliPath     string
 	args        []string
 	cwd         string

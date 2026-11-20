@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/agent"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
@@ -19,6 +20,8 @@ import (
 
 // handoffOrderLine is the record entry the bridge unit of the agent's extension surface appends at agent_end
 // (row 3.2), spelled the way docs/session-format.md spells a custom entry.
+const handoffSessionLine = `{"type":"session","id":"a1","timestamp":"2026-11-20T08:00:00.000Z"}`
+
 const handoffOrderLine = `{"type":"custom","id":"m2n3o4p5","parentId":"f7g8h9i0","timestamp":"2026-11-20T12:04:00.000Z","customType":"pibot:session-handoff","data":{"command":"Check what the previous session committed and report what is still unverified.","reason":"the change is worked in more than one session","at":1763639040000}}`
 
 const handoffAssistantLine = `{"type":"message","id":"f7g8h9i0","parentId":"a1","timestamp":"2026-11-20T08:59:00.000Z","message":{"role":"assistant","stopReason":"end_turn","content":[{"type":"text","text":"done"}]}}`
@@ -53,6 +56,88 @@ func TestTheCentreEndsTheHostAndRaisesAFreshProcessForAnOrderTheRunPlaced(t *tes
 	}
 	if got := m.LastSession(7); got != string(fake.session.Ref) {
 		t.Fatalf("after the act the conversation is bound to %q, want the session the fresh process raised (%q); the ordering record was %q", got, fake.session.Ref, ordering)
+	}
+}
+
+
+// Row 4.4 of bridge-doors-and-session-handoff: one order ends one host, and a chain of orders stands under a
+// window the refusal names. The window and the clock are arguments of the act, so these cases move a clock rather
+// than sleep, and the window is the one PIBOT_HANDOFF_WINDOW_MS names for the running centre.
+
+func TestOneOrderEndsOneHostEvenWhenTheSameEntryIsReadTwice(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{9: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(9))
+	// The fresh host reports no session of its own, so the binding stays on the record that ordered the hand-off -
+	// the case row 4.2 left named. Without the spend riding the overlay, a later drive reads the same entry and
+	// ends a second host for one order.
+	fake.session = agent.SessionMeta{}
+	fake.answer = startedRun()
+
+	m.handOffOrder(9, time.Hour, time.UnixMilli(1763639040000))
+	m.handOffOrder(9, time.Hour, time.UnixMilli(1763639040000).Add(5*time.Second))
+
+	if fake.revives != 1 {
+		t.Fatalf("one order ended %d hosts, want one: revives=%v prompts=%d", fake.revives, fake.revived, len(fake.prompts))
+	}
+	if countLines(logs, "the order of this entry was answered already") == 0 {
+		t.Fatalf("the second reading of one order was accepted without saying it was already answered:\n%s", logs.String())
+	}
+}
+
+func TestAnOrderInsideAStandingHandOffWindowIsRefusedNamingTheWindowItsAgeAndTheControl(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	first := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{10: rememberedChat(dir, first)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	conv := contract.ConversationIDFromInt64(10)
+	fake := newFakeAgent(m, conv)
+	fake.answer = startedRun()
+
+	window := 15 * time.Minute
+	start := time.UnixMilli(1763639040000)
+	// The first order is answered, and the conversation moves to the session the fresh host reports.
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(filepath.Join(dir, "second-record.jsonl"))}
+	m.handOffOrder(10, window, start)
+	if fake.revives != 1 {
+		t.Fatalf("the first order did not end one host: revives=%d", fake.revives)
+	}
+
+	// A second order stands in the record of that fresh session: a chain. It arrives well inside the window the
+	// first act opened, and a chain of sessions each ordering the next is what the window is for.
+	chain := filepath.Join(dir, "chain-record.jsonl")
+	if err := os.WriteFile(chain, []byte(strings.Join([]string{
+		handoffSessionLine,
+		handoffAssistantLine,
+		`{"type":"custom","id":"chain-order-2","parentId":"f7g8h9i0","timestamp":"2026-11-20T12:05:00.000Z","customType":"pibot:session-handoff","data":{"command":"Carry the unfinished review into the next session.","at":1763639100000}}`,
+	}, "\n")+"\n"), 0o600); err != nil {
+		t.Fatalf("write the chained order: %v", err)
+	}
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(chain)}
+	m.captureSession(context.Background(), 10)
+
+	m.handOffOrder(10, window, start.Add(30*time.Second))
+	if fake.revives != 1 || len(fake.prompts) != 1 {
+		t.Fatalf("an order inside the standing window opened another session: revives=%d prompts=%d", fake.revives, len(fake.prompts))
+	}
+	journal := logs.String()
+	if countLines(logs, "the chain is stopped") == 0 {
+		t.Fatalf("the refusal did not say the chain is stopped:\n%s", journal)
+	}
+	for _, want := range []string{"15m0s", "30s", "pibot.service"} {
+		if !strings.Contains(journal, want) {
+			t.Fatalf("the refusal does not name %q - the window, its age and the control are what the reader can act on:\n%s", want, journal)
+		}
+	}
+
+	// Out of the window the next order is answered on its own terms.
+	m.handOffOrder(10, window, start.Add(16*time.Minute))
+	if fake.revives != 2 {
+		t.Fatalf("an order past the window was still refused: revives=%d journal:\n%s", fake.revives, journal)
 	}
 }
 

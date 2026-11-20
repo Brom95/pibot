@@ -1,6 +1,9 @@
 package manager
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // ChatState is the centre's record of one chat: which project the reader is working
 // in, which agent session that chat is bound to, and how the reader wants the status
@@ -51,6 +54,52 @@ type ChatState struct {
 	StatusLinePositionChange   string  `json:"statusLinePositionChange"`
 	StatusLinePositionProgress string  `json:"statusLinePositionProgress"`
 	Cadence                    Cadence `json:"cadence"`
+	// HandoffSpentAt is when this bridge answered each order the agent side placed for a next session, keyed
+	// by the identity of the record entry it read (row 4.4 of bridge-doors-and-session-handoff, design decision 7).
+	// It rides the chat record rather than a cache file beside it: the fact is about this conversation, and a
+	// bridge restart hands the conversation - and the orders it has already answered - over. A chat that never
+	// ordered anything writes no field for it.
+	HandoffSpentAt map[string]int64 `json:"handoffSpentAt,omitempty"`
+}
+
+// SpentHandoff answers whether this bridge already ended one host and raised another for the order one record
+// entry of this chat carries, and when it did that.
+func (c *ChatState) SpentHandoff(entryID string) (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.HandoffSpentAt[entryID]
+	if !ok || at <= 0 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(at), true
+}
+
+// LatestHandoffSpent answers the most recent act for this chat, which is what a chain of orders is measured
+// against: an order read while the previous act still stands inside the window is refused.
+func (c *ChatState) LatestHandoffSpent() (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var newest int64
+	for _, at := range c.HandoffSpentAt {
+		if at > newest {
+			newest = at
+		}
+	}
+	if newest <= 0 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(newest), true
+}
+
+// NoteHandoffSpent records the act against the entry it answered, so one order ends one host however many times
+// the same entry is read back.
+func (c *ChatState) NoteHandoffSpent(entryID string, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.HandoffSpentAt == nil {
+		c.HandoffSpentAt = map[string]int64{}
+	}
+	c.HandoffSpentAt[entryID] = at.UnixMilli()
 }
 
 // Cadence names how the stream of a run reaches a chat: each finalised block as a message of its own,

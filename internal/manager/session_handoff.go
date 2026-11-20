@@ -3,27 +3,58 @@ package manager
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
+// defaultHandoffWindow is how long an act of ending one host and raising another stands against the next order.
+// A run may order its successor, and the successor may order another: the chain is legal work, and what bounds it
+// is the rate, not the permission. PIBOT_HANDOFF_WINDOW_MS replaces this number for a running centre, and a test
+// states the window directly rather than sitting through it - the reason agentWait and cutWait are fields too.
+const defaultHandoffWindow = 15 * time.Minute
+
+// SetHandoffWindow states the window this centre bounds a chain of orders with.
+func (m *Manager) SetHandoffWindow(window time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.handoffWindow = window
+}
+
+func (m *Manager) handoffWindowBound() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.handoffWindow > 0 {
+		return m.handoffWindow
+	}
+	return defaultHandoffWindow
+}
+
 // driveSessionHandoff is the centre action on the order one run placed for its own next session (row 4.2 of
-// bridge-doors-and-session-handoff). It is the consumer of the read row 4.1 put on agent.SessionRecords: the
-// centre asks a record whether its run ordered a successor, and when it did, the conversation is moved to a
-// process that does not exist yet.
+// bridge-doors-and-session-handoff), stated with the window this centre bounds the chain with and the clock it
+// measures against. It is the consumer of the read row 4.1 put on agent.SessionRecords: the centre asks a record
+// whether its run ordered a successor, and when it did, the conversation is moved to a process that does not
+// exist yet.
 //
 // The shape is the one the accepted self-restart ask already established - end this conversation host with one
 // signal and raise a fresh process - and the cause is not the marker beside the record but the entry the agent
-// side wrote into its own record. One thing differs on purpose: the session the conversation ends up bound to
-// is read from the fresh host after it is raised. The order stands in the record of the session being ended,
-// so a binding left naming that record would let a later attach put the next process back onto the conversation
-// that just ordered its own successor.
+// side wrote into its own record. One thing differs on purpose: the session the conversation ends up bound to is
+// read from the fresh host after it is raised. The order stands in the record of the session being ended, so a
+// binding left naming that record would let a later attach put the next process back onto the conversation that
+// just ordered its own successor.
 func (m *Manager) driveSessionHandoff(chatID int64) {
+	m.handOffOrder(chatID, m.handoffWindowBound(), time.Now())
+}
+
+// handOffOrder is the act, with both of its bounds spoken as arguments: the window a chain of orders stands
+// under, and the moment the act is measured at. A bound the centre only reads off the clock is a bound a test
+// has to sleep through; here a test moves the clock.
+func (m *Manager) handOffOrder(chatID int64, window time.Duration, now time.Time) bool {
 	dir := m.LastDir(chatID)
 	ordering := m.LastSession(chatID)
 	if dir == "" || ordering == "" {
-		return
+		return false
 	}
 	conv := contract.ConversationIDFromInt64(chatID)
 	ctx, cancel := context.WithTimeout(context.Background(), driveNoticeTimeout)
@@ -31,24 +62,54 @@ func (m *Manager) driveSessionHandoff(chatID int64) {
 	cancel()
 	if err != nil {
 		log.Printf("pibot: session hand-off chat=%d: the order could not be read from %s: %v", chatID, ordering, err)
-		return
+		return false
 	}
 	if !held || !order.Ordered {
-		return
+		return false
 	}
 
-	// One act per order is kept by the binding itself: the conversation is about to be bound to the session the
-	// fresh host reports, and the order stands in the record of the session being ended, so no later drive reads
-	// this order again. Where the fresh host reports no session at all the binding does not move, and a later
-	// drive answers the same order - the case row 4.4 puts beside the bridge as the spend fact of the act.
+	// One order ends one host (row 4.4). The fact is kept with the conversation rather than in a cache file of
+	// its own: it is keyed by the identity the record entry carries, and a bridge restart hands the conversation -
+	// and with it the orders it already answered - over. An entry naming no id is keyed by the record and the
+	// moment the order says it was written, which is the closest the record allows and is said out loud.
+	key := order.EntryID
+	if key == "" {
+		key = ordering + "@" + time.UnixMilli(order.AtMs).Format(time.RFC3339Nano)
+		log.Printf("pibot: session hand-off chat=%d: the order in %s names no entry id, so it is keyed by its record and its moment", chatID, ordering)
+	}
+	m.stateMu.Lock()
+	state := m.bindings.Ensure(chatID)
+	spent, spentBefore := state.SpentHandoff(key)
+	latest, hasLatest := state.LatestHandoffSpent()
+	m.stateMu.Unlock()
+	if spentBefore {
+		log.Printf("pibot: session hand-off chat=%d: the order of this entry was answered already, at %s, and the process now serving this conversation was raised by that act: one accepted order ends one host, however many times the same entry is read", chatID, spent.Format(time.RFC3339))
+		return false
+	}
+
+	// A chain of orders is the same work arriving again, so it is bounded by rate rather than refused by kind:
+	// an order read while the previous act still stands inside the window is refused, and the refusal names the
+	// window, the age of the act it stands inside, and the control the reader has - the unit manager word
+	// selfWakeUnitNames already answers, not a command spelled here.
+	if window > 0 && hasLatest && now.Sub(latest) < window {
+		unit, control := selfWakeUnitNames()
+		log.Printf("pibot: session hand-off chat=%d: the order read from %s stands inside the %s window opened by the act of %s, %s ago, so the chain is stopped; the next order is answered once that window has passed, or now, through %s (%s)",
+			chatID, ordering, window, latest.Format(time.RFC3339), now.Sub(latest).Round(time.Second), control, unit)
+		return false
+	}
 
 	log.Printf("pibot: session hand-off chat=%d: the run that ended ordered its own successor in %s, so this conversation host is ended with one signal and a fresh process is raised", chatID, ordering)
-	// The act travels on a context of its own, for the reason driveSelfWake spells out: a helper context
-	// cancelled by the caller would end the hand-off the way the live journal recorded a session dying.
+	// The act travels on a context of its own, for the reason driveSelfWake spells out: a helper context cancelled
+	// by the caller would end the hand-off the way the live journal recorded a session dying.
 	if err := m.harness.Revive(context.Background(), conv); err != nil {
 		log.Printf("pibot: session hand-off chat=%d: the fresh process refused to start: %v - the conversation stays on %s and the order stands for the next drive", chatID, err, ordering)
-		return
+		return false
 	}
+	// The host was ended and another raised: the order is answered from this moment, whatever the prompt does next.
+	m.stateMu.Lock()
+	m.bindings.Ensure(chatID).NoteHandoffSpent(key, now)
+	m.persistLocked()
+	m.stateMu.Unlock()
 
 	// The fresh host is asked what session it works in only after it stands: this is the moment the conversation
 	// changes session, and the record that carried the order is left behind on purpose.
@@ -62,7 +123,8 @@ func (m *Manager) driveSessionHandoff(chatID int64) {
 		Reason:  ordering,
 	}); err != nil {
 		log.Printf("pibot: session hand-off chat=%d: the fresh process is up but the ordered command did not reach it: %v", chatID, err)
-		return
+		return false
 	}
 	log.Printf("pibot: session hand-off chat=%d: the ordered command was handed to the fresh process, and the conversation is bound to %s rather than to the record that ordered it", chatID, m.LastSession(chatID))
+	return true
 }

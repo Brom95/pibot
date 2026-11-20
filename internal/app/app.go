@@ -165,6 +165,9 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 		return nil, nil, fmt.Errorf("telegram bot token is not configured")
 	}
 	centre := manager.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
+	// The reader may name the rate a chain of ordered sessions may run at; an unstated one leaves the centre
+	// default (row 4.4 of bridge-doors-and-session-handoff).
+	centre.SetHandoffWindow(time.Duration(cfg.HandoffWindowMs) * time.Millisecond)
 	centre.SetStateFile(cfg.StateFile)
 	// Rows 16.5 and 14.5: the side that raises live agents, and the agent side's reading of its own
 	// session records, arrive as ports. The centre no longer names an adapter and no longer derives
