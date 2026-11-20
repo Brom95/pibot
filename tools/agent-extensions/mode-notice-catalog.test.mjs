@@ -162,6 +162,26 @@ test("a record that cannot be read still counts the extension that composes the 
 	}
 });
 
+// Row 2.5 of the-install-record-is-read-for-its-destinations: an answer that counts doors drawn from two extension
+// directories while naming none of them sends a session looking for the bridge door in the workbench unit. The counts
+// and the directories they were drawn from arrive from one reading, so they belong in the same message.
+test("the message that counts this repository's doors names the directories it counted them from", async () => {
+	const units = mkdtempSync(join(tmpdir(), "pibot-units-"));
+	const codeUnit = join(units, "pibot-integration");
+	const ownUnit = join(units, "workbench");
+	const record = join(units, ".pibot-installed");
+	writeFileSync(record, [
+		join(ownUnit, "index.ts") + "\t" + "a".repeat(64) + "\t" + SRC,
+		join(codeUnit, "index.ts") + "\t" + "b".repeat(64) + "\t" + join(HERE, "pibot-integration.ts"),
+	].join("\n") + "\n");
+	const f = hostFixture("only", ["start_next_session"], [], codeUnit);
+	const content = await modeMessage(f, { surfaceRecords: () => [{ surface: "extension files", path: record }] });
+	assert.ok(content, "no mode message was handed to a script-only run");
+	if (content.indexOf(codeUnit) < 0 || content.indexOf(ownUnit) < 0) {
+		assert.fail("the message counts doors it drew from two extension directories and names neither: " + JSON.stringify(content.split("\n").slice(0, 3)) + " - " + JSON.stringify([ownUnit, codeUnit]) + " are the directories this reading counted");
+	}
+});
+
 function t_fail(counts, want, unitDir) {
 	assert.fail("the door installed under " + unitDir + " is not counted: the mode message prints \"" + counts + "\" - the counts of one extension directory only, and " + want + " is what the installers' record says this process holds");
 }

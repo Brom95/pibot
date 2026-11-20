@@ -2180,17 +2180,17 @@ function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
 			: "the harness answers neither question: it gives no registered list and no declared list";
 		return textResult(`agent_surface counts: refused - ${halves}. One count printed without the other reads like the whole surface, so neither number is given. The two readings this answer needs are pi.getAllTools() and pi.getActiveTools() (docs/extensions.md, "pi.getActiveTools() / pi.getAllTools()").`, { refused: inv ? "half an inventory" : "no inventory" });
 	}
-	const reading = surfaceReading(deps) as { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; dir: string };
+	const reading = surfaceReading(deps) as { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; dir: string; dirs: string[] };
 	const list = (items: { name: string }[]) => items.map((t) => t.name).join(", ");
 	const lines = [
 		"agent_surface counts, read from this process and not from the machine:",
-		`this extension registered ${reading.ours.length} doors${reading.dir ? ` from ${reading.dir}` : ""}: ${list(reading.ours)}`,
+		`this extension registered ${reading.ours.length} doors${reading.dirs && reading.dirs.length ? ` from ${reading.dirs.join(", ")}` : ""}: ${list(reading.ours)}`,
 		`declared to this session ${reading.shown.length}: ${list(reading.shown)}`,
 		`hidden from the model, registered and not declared ${reading.hidden.length}: ${reading.hidden.length ? list(reading.hidden) : "(none)"}`,
 		harnessInstallLine(deps),
 		"A deferred door is callable from a codemode script the moment it is registered, and tool_search declares it for the next call only while it is not already active. A session resumed under an older transcript restores the older declared set, which is why this answer names the two numbers instead of one.",
 	];
-	return textResult(lines.join("\n"), { registered: reading.ours.length, declared: reading.shown.length, hidden: reading.hidden.map((t) => t.name), from: reading.dir });
+	return textResult(lines.join("\n"), { registered: reading.ours.length, declared: reading.shown.length, hidden: reading.hidden.map((t) => t.name), from: reading.dirs });
 }
 
 // The surface of this repository inside this process: the doors this extension registered, which of them the model was
@@ -2228,7 +2228,7 @@ function extensionDirs(deps: Deps, primary: string): string[] {
 	return dirs;
 }
 
-function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign: { name: string }[]; dir: string } | null {
+function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign: { name: string }[]; dir: string; dirs: string[] } | null {
 	const inv = deps.sessionToolInventory();
 	if (!inv || !inv.registered || !inv.declared) return null;
 	const dir = agentSurfaceInfo().dir;
@@ -2250,6 +2250,8 @@ function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: 
 		hidden: ours.filter((t) => !shownSet.has(t.name)),
 		foreign,
 		dir,
+		// Row 2.5: an answer that counts doors has to say what it counted them over.
+		dirs,
 	};
 }
 
@@ -2318,12 +2320,12 @@ export function toolCatalog(names: string[]): string[] {
 // Row 1.3 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: exported so tools/agent-measure/tool-surface.mjs
 // can read the size of the message as this file composes it, instead of keeping a hand-counted figure in the measure.
 export function modeNoticeText(
-	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign?: { name: string }[] },
+	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign?: { name: string }[]; dirs?: string[] },
 	findingCallWithdrawn: boolean,
 ): string {
 	return [
 		`This session runs in pi's ${SCRIPT_ONLY_MODE} tool mode (codemode.mode "only"): every tool call this agent makes goes through a codemode script, and a tool call written as a call of its own is not executed.`,
-		`Surface of this repository as this process reports it: registered ${reading.ours.length}, declared to the model ${reading.shown.length}, hidden ${reading.hidden.length}.`,
+		`Surface of this repository as this process reports it: registered ${reading.ours.length}, declared to the model ${reading.shown.length}, hidden ${reading.hidden.length}.${(reading.dirs && reading.dirs.length) ? " Counted over the doors installed under: " + reading.dirs.join(", ") + "." : ""}`,
 		[
 			`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }); the catalog groups them by the work each answers, and a tag names the shell work it takes over:`,
 			...toolCatalog([...reading.hidden.map((t) => t.name), ...(reading.foreign || []).map((t) => t.name)]),

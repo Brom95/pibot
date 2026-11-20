@@ -1,15 +1,23 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Change opened from the hand-off order. State verified once: HEAD 0d6a08b clean, no other active change, both units installed (workbench 3 files, pibot-integration 4), daemon running the artifact stamped 0d6a08b. The defect measured live: agent_surface{counts} says 9 doors from .../workbench while tool-surface.mjs says 12 doors over 2 unit files. Row 2.1 is worked first, red before green: the guard test writes a real .pibot-installed file (installedPath TAB sha256 TAB sourcePath) with destinations under two directories, because the previous green used records invented as destinations and the mechanism never fired. 2.2 holds the two edges (markdown destination is not a unit, unreadable record still counts the composing unit). 2.3 and 2.4 are measurements, not tests: the measure script must name the installed directories instead of \"none\", and a fresh pi process must read 12 doors over both unit directories - that fresh process is the reader's host restart, never this session's act.",
+    "reason": "4 of 5 rows closed (2.1-2.3, 2.5); 2.4 open and it is a live reading only a fresh pi process can give. Done since the hand-off: extensionDirs reads the destinations inside each .pibot-installed record (code destinations only), the measure prints both installed unit directories instead of none, and both surface answers now name the directories they counted over (row 2.5). HEAD after the last commit carries tests 364/0 fail and tsc clean; installed copies refreshed with tools/agent-extensions/install.sh. What 2.4 waits on: a pi process that began after the installed copy carried the fix, where agent_surface {counts} must name both directories - the live answer so far reads \"13 doors from /home/brom/.pi/agent/extensions/workbench\" with declared 1 (ask_user_question) and hidden 12, which is the counting correct and the naming not. The session arms its own host restart (restart_own_host, the reader's word of 2026-11-17) and never touches the bridge service; the bridge restart with a rebuilt binary stays the reader's install.sh --allow-restart.",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T14:42:53Z",
+    "set_at": "2026-11-20T15:01:38Z",
     "set_by": "agent",
-    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "history": [
+      {
+        "state": "active",
+        "reason": "Change opened from the hand-off order. State verified once: HEAD 0d6a08b clean, no other active change, both units installed (workbench 3 files, pibot-integration 4), daemon running the artifact stamped 0d6a08b. The defect measured live: agent_surface{counts} says 9 doors from .../workbench while tool-surface.mjs says 12 doors over 2 unit files. Row 2.1 is worked first, red before green: the guard test writes a real .pibot-installed file (installedPath TAB sha256 TAB sourcePath) with destinations under two directories, because the previous green used records invented as destinations and the mechanism never fired. 2.2 holds the two edges (markdown destination is not a unit, unreadable record still counts the composing unit). 2.3 and 2.4 are measurements, not tests: the measure script must name the installed directories instead of \"none\", and a fresh pi process must read 12 doors over both unit directories - that fresh process is the reader's host restart, never this session's act.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T14:42:53Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      }
+    ]
   },
   "tasks": {
     "2.1": {
@@ -48,6 +56,16 @@
       "notes": [
         "Today the same door answers \"this extension registered 9 doors from /home/brom/.pi/agent/extensions/workbench\" while the checkout's measure says 12 doors over 2 unit files: service_journal, restart_own_host and start_next_session are registered and callable but counted nowhere.",
         "The reader restarts his own host (install.sh --allow-restart or the host self-restart he names); a session never restarts the bridge."
+      ]
+    },
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "surfaceReading returns the unit directories (dirs) and both answers that speak about the surface use them: modeNoticeText appends \"Counted over the doors installed under: ...\" to the counts line, surfaceCountsAnswer prints them after \"registered N doors\" and carries them in details.from.",
+        "Today the counts door says \"this extension registered 13 doors from /home/brom/.pi/agent/extensions/workbench\" while the doors it counted come from two installed units - a session reading that line looks for start_next_session in the workbench unit."
       ]
     }
   }
