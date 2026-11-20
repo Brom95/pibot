@@ -328,6 +328,21 @@ test("the armed order is written once, at the run's ending, beside the statement
 	assert.equal(order.reason, "the change is worked in more than one session", "and the ordering reason travels with it: " + JSON.stringify(order));
 	assert.equal(typeof order.at, "number", "the moment is a number on the clock this process reads, the shape the bridge's reader already accepts: " + JSON.stringify(order));
 	console.log("HAND-OFF ENTRY written type=pibot:session-handoff at=" + order.at + " commandRunes=" + [...order.command].length);
+
+// Row 3.3 of bridge-doors-and-session-handoff: one spelling of the order's custom type, two languages. The case
+// keeps the shape of the harness-tag case: it opens the Go file that reads the entry and compares the bytes, so
+// renaming either side turns a test red in this repository instead of putting an unreadable entry in front of a
+// bridge that answers a run as if nothing had been ordered.
+test("the hand-off entry type is one spelling in the writer and in the adapter that reads it (3.3)", () => {
+	const goFile = join(REPO, "internal", "agent", "pi", "session_handoff.go");
+	assert.ok(existsSync(goFile), "the Go side names no file for the hand-off order (" + goFile + "), so nothing on that side reads what this unit writes");
+	const source = readFileSync(goFile, "utf8");
+	const found = /\b\w*EntryType\w*\s*=\s*"([^"]*)"/.exec(source);
+	assert.ok(found, "no string constant ending in EntryType stands in " + goFile + " - the type this unit writes is not spelled on the side that reads it");
+	assert.equal(found[1], unit.HANDOFF_ENTRY_TYPE, "the Go constant and the constant this unit writes are not the same bytes: Go says \"" + found[1] + "\", this unit says \"" + unit.HANDOFF_ENTRY_TYPE + "\"");
+	console.log("HAND-OFF TYPE PINNED both sides=" + found[1] + " (read out of internal/agent/pi/session_handoff.go)");
+});
+
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
