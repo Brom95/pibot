@@ -36,8 +36,7 @@ None.
 
 ### Modified Capabilities
 
-- `agent-host-restart` — the self-restart wake-up and what happens when the raised process answers no usable read.
-- `change-work-continuity` — what "the session that comes after this one" names: a new session identity or the same transcript.
+- `agent-host-restart` — the self-restart wake-up and what happens when the raised process answers no usable read, and the session identity the successor of an ordered hand-off actually works in (what `change-work-continuity` promises for "the session that comes after this one" is kept whole by this capability, so it carries no delta of its own).
 
 ## Impact
 

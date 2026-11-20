@@ -1,14 +1,12 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+    "reason": "All four rows closed (4/4), tree green at 03f5feb: go build clean, go vet silent, go test ./... 11 packages ok / 0 FAIL. What the change built: (1) the readiness probe of a raise carries which read it asked, what it answered and how long each attempt took (internal/agent/pi/live.go, stateReadAttempt, errNoUsableRead with both attempts); (2) a wake-up whose raise gave up reaches its conversation - contract.ReportSelfRestartWakeBlocked with the reason in Detail and the control in Control, worded in the Telegram interface, unit and control also named in the journal line; (3) the session identity a hand-off successor actually works in is measured and said: contract.ReportSessionHandoffContinued beside ReportSessionHandoffOpened, handOffOrder comparing the successor record with the ordering record, and captureSession asking the adapter even when this centre holds no Session - which is why the live hand-off of 14:34:50Z left the conversation on the transcript that ordered it. What waits before the archive can be offered: the preflight says design.md: absent and specs/: absent, and openspec --strict refuses the change for having no delta - the delta belongs to agent-host-restart (the readiness probe and the blocked wake-up reaching its conversation) and to change-work-continuity (the successor session identity named, not promised). Then the reader word to archive, and after the archive the session analysis. Everything here is daemon-side: live only on a restart with a rebuilt binary (install.sh --allow-restart).",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T15:32:46Z",
+    "set_at": "2026-11-20T16:30:34Z",
     "set_by": "agent",
-    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "history": [
       {
         "state": "active",
@@ -24,6 +22,15 @@
         "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
         "at": "2026-11-20",
         "set_at": "2026-11-20T15:31:45Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T15:32:46Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
