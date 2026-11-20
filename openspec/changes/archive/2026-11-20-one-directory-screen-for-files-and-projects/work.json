@@ -1,10 +1,11 @@
 {
   "goal": {
     "state": "active",
-    "reason": "returned to active by the reader's word: the record held paused (All three rows are closed and the whole-tree test run is clean (11 packages ok, no FAIL), with the reds of rows 1.1-1.2 taken against pre-change commits in a worktree. What waits is a live reading in the chat, and his hands: the artifact at /home/brom/.local/bin/pibot was rebuilt at 08:0x UTC from 5cfa574, but the running unit (MainPID 707580, started 02:29:24 MSK) is older than it, and restarting the bridge ends the session that talks to him - so the restart is his, not mine. After he walks /files into a directory and back, and pages a wide directory through both /files and the project browser, the change archives on his word; the read-back count of the spec (one requirement stating the walk, 146 blocks unchanged) was measured on a heading-matched copy of the base and must be re-read from the base spec after the archive applies it.) set by agent",
+    "reason": "All three rows closed; the reader restarted the bridge, and the reading says his test runs on this change's code: unit pibot.service, process started 2026-11-20T05:08:03.660Z (MainPID 863768), artifact /home/brom/.local/bin/pibot written 05:03:05Z stamped revision 5cfa57411cf5 with tree modified=false, nothing rebuilt at start - verdict: the running process is not older than the artifact on disk. The journal since the restart carries 2 callbacks and 2 parsed nav lines, no keyboard-shape warning, no file-send line, and 0 matches for the new refusal (file listing press for). What waits: his walk of both directory screens (a subdirectory and its way back in /files; a wide directory paged in /files and in the project browser), then the archive, which is his named word. gofmt over the two touched files is committed as 56294f5.",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T05:08:09Z",
+    "set_at": "2026-11-20T05:10:01Z",
     "set_by": "agent",
+    "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
     "history": [
       {
@@ -30,6 +31,15 @@
         "reason": "All three rows are closed and the whole-tree test run is clean (11 packages ok, no FAIL), with the reds of rows 1.1-1.2 taken against pre-change commits in a worktree. What waits is a live reading in the chat, and his hands: the artifact at /home/brom/.local/bin/pibot was rebuilt at 08:0x UTC from 5cfa574, but the running unit (MainPID 707580, started 02:29:24 MSK) is older than it, and restarting the bridge ends the session that talks to him - so the restart is his, not mine. After he walks /files into a directory and back, and pages a wide directory through both /files and the project browser, the change archives on his word; the read-back count of the spec (one requirement stating the walk, 146 blocks unchanged) was measured on a heading-matched copy of the base and must be re-read from the base spec after the archive applies it.",
         "at": "2026-11-20",
         "set_at": "2026-11-20T05:03:05Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (All three rows are closed and the whole-tree test run is clean (11 packages ok, no FAIL), with the reds of rows 1.1-1.2 taken against pre-change commits in a worktree. What waits is a live reading in the chat, and his hands: the artifact at /home/brom/.local/bin/pibot was rebuilt at 08:0x UTC from 5cfa574, but the running unit (MainPID 707580, started 02:29:24 MSK) is older than it, and restarting the bridge ends the session that talks to him - so the restart is his, not mine. After he walks /files into a directory and back, and pages a wide directory through both /files and the project browser, the change archives on his word; the read-back count of the spec (one requirement stating the walk, 146 blocks unchanged) was measured on a heading-matched copy of the base and must be re-read from the base spec after the archive applies it.) set by agent",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T05:08:09Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
