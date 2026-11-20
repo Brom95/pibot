@@ -2433,14 +2433,16 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		}
 		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, root, cb)
 	case "dir":
+		// Row 1.1 of the-directory-picker-walks-deeper-and-names-where-it-is: a directory control continues the
+		// walk. The reader's word of 2026-11-20 is that the picker stopped one level deep and offered only a new
+		// session, because this press registered the directory and drew its session list. Making a project of a
+		// directory is the choose control below, which names the directory the screen stands in; a control that
+		// names a directory to look at is not a control that registers it.
 		dir, ok := b.dirKeys().Resolve(n.ID)
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, dir); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedRegisterProject, err.Error()), "", nil)
-		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, dir, 1, cb)
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, dir, cb)
 	case "newfolder":
 		parent, ok := b.dirKeys().Resolve(n.ID)
 		if !ok {
