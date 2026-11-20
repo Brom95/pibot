@@ -86,6 +86,8 @@ matches, and a class quoted in a report SHALL NOT gather documents the machine's
 written to show that something is absent SHALL be reported as a check that answered, when the absence is the
 answer asked for, and SHALL NOT be counted among the wasted moves.
 
+When the calls of a session are carried inside one wrapper tool - the mode in which the model is shown a script tool and every call it really makes sits in that script's text - the instrument SHALL state that mode where the two numbers stand, SHALL answer the doors read out of the scripts as counts of their own beside them, SHALL keep apart the doors whose script came back an error, and SHALL name the deeper reading that goes through the same record and names every script that died with the error it died on. A door count quoted in a report SHALL name the reading that printed it, and the count taken from the names on the calls SHALL NOT be merged with the count read out of the wrapper scripts: the same transcript can answer zero to one and hundreds to the other, so a bare door count names neither reading and cannot be re-taken by the command a later review would run.
+
 #### Scenario: A finding is written down
 
 - **WHEN** a review reports a gap it measured in a tool's use
@@ -151,6 +153,12 @@ answer asked for, and SHALL NOT be counted among the wasted moves.
 - **THEN** the instrument prints those calls from the same walk it already makes, given the call number, and no
   second script is needed
 - **AND** the figure or quotation in the report is re-taken by that one command
+
+#### Scenario: A door count names the reading that printed it
+
+- **WHEN** a report quotes how many doors a session called, or how many readings of planning files its shell still did
+- **THEN** the report names the reading that printed the figure, and the count read off the names on the calls and the count read out of the wrapper scripts stay apart rather than becoming one number
+- **AND** the named reading gives that figure back when the next review runs it, and the other reading is allowed to answer zero for the same transcript only if it says, beside the zero, that this mode hides the doors
 
 ### Requirement: A measurement that changes code names the text it changes
 

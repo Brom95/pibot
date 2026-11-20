@@ -24,6 +24,31 @@ function run(args, opts) {
 	return spawnSync("bash", [SKILL_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
 }
 
+// Row 1.1 of drop-the-speaking-guidance. The reader's word of 2026-11-20: the skill about writing for him is
+// no longer needed, and nothing the machine installs should speak about how to write - except that a question
+// goes through the skill that asks it. The guard is over the installed set rather than over one name, because the
+// name is the accident and the subject is the thing that must not come back.
+const SPEECH_SKILL_TELLS = [
+	/what the reader actually reads/i,
+	/report longer than a few lines/i,
+	/prose in his language/i,
+	/how to talk with the reader/i,
+	/how to write to the reader/i,
+];
+
+test("no skill the repository installs speaks about how to write to the reader (1.1)", () => {
+	const spoken = [];
+	for (const entry of readdirSync(HERE)) {
+		const head = join(HERE, entry, "SKILL.md");
+		if (!existsSync(head)) continue;
+		const front = readFileSync(head, "utf8").split("---")[1] || "";
+		for (const tell of SPEECH_SKILL_TELLS) {
+			if (tell.test(front)) spoken.push(entry + " carries " + tell);
+		}
+	}
+	assert.deepEqual(spoken, [], "a skill in this repository tells the agent how to write for the reader: " + spoken.join("; "));
+});
+
 function scratch() {
 	return mkdtempSync(join(tmpdir(), "pibot-skill-dest-"));
 }
