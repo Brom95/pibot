@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import * as unit from "./pibot-integration.ts";
 import { makeDeps, makeHostRestartState, buildTools, hostSettledGuard, default as activate } from "./pibot-integration.ts";
 
 function text(result) {
@@ -224,3 +225,195 @@ test("this unit subscribes the settle boundary an armed ask waits on, and it mak
 	assert.equal(f.shuts, 1, "and never a second one");
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+
+// Row 2.2 of bridge-doors-and-session-handoff: the statement a run writes about its own ending is written by
+// THIS unit, because the ending of a run is a fact the bridge reads across the pipe. The two spellings that
+// carry it - the custom type of the entry and the kind names inside it - are read out of the Go files that
+// compare them, not remembered here: one drifted character and the bridge answers an unrecognised cause, which
+// is the failure this split exists to keep impossible. Both Go files are opened as text, so a rename there
+// turns this case red on the same run instead of in the next deploy.
+const REPO = join(import.meta.dirname, "..", "..");
+function goSource(rel) {
+	return readFileSync(join(REPO, rel), "utf8");
+}
+function goEntryType() {
+	const found = /\bRunEndingEntryType\s*=\s*"([^"]*)"/.exec(goSource("internal/agent/pi/run_ending_statement.go"));
+	assert.ok(found, "internal/agent/pi/run_ending_statement.go names no RunEndingEntryType string constant to compare against");
+	return found[1];
+}
+function goEndingSpellings() {
+	const source = goSource("internal/contract/run_ending.go");
+	const spellings = [];
+	const re = /\bRunEnding\w+\s*=\s*"([^"]*)"/g;
+	let found;
+	while ((found = re.exec(source)) !== null) spellings.push(found[1]);
+	assert.ok(spellings.length >= 4, "internal/contract/run_ending.go offers " + spellings.length + " ending spellings, where this change names four: " + spellings.join(", "));
+	return spellings;
+}
+
+test("the unit that writes a run's ending statement writes it in the Go side's own spelling (2.2)", async () => {
+	const f = restartHarness();
+	const handlers = {};
+	const appended = [];
+	activate({
+		registerTool: () => undefined,
+		on: (name, handler) => { handlers[name] = handler; },
+		appendEntry: (customType, data) => appended.push({ customType: customType, data: data }),
+	}, f.deps);
+	assert.equal(typeof unit.RUN_ENDING_ENTRY_TYPE, "string", "this unit exports no RUN_ENDING_ENTRY_TYPE, so the statement of a run's ending is still written by another unit and nothing here appends it. Run-ending names this unit exports: " + (Object.keys(unit).filter((k) => /Ending/.test(k)).join(", ") || "(none)"));
+	assert.ok(handlers.agent_end, "this unit subscribes no agent_end, the boundary pi hands the run's own messages to: " + Object.keys(handlers).join(", "));
+	await handlers.agent_end({ type: "agent_end", messages: [] }, { cwd: f.dir });
+	assert.equal(appended.length, 1, "one run writes exactly one statement into the agent's own record: " + JSON.stringify(appended));
+	const goType = goEntryType();
+	assert.equal(appended[0].customType, goType, "the custom type written here is the string that Go file compares incoming entries against - read out of it, not remembered here");
+	assert.equal(unit.RUN_ENDING_ENTRY_TYPE, goType, "and the constant this unit exports is that same string");
+	const spellings = goEndingSpellings();
+	const written = appended[0].data.kind;
+	assert.ok(spellings.includes(written), "the kind the statement carries (" + written + ") is not one of the spellings internal/contract/run_ending.go offers (" + spellings.join(", ") + "): the bridge would answer an unrecognised cause");
+	const writerKinds = { RUN_ENDING_NO_ANSWER_WORDS: unit.RUN_ENDING_NO_ANSWER_WORDS, RUN_ENDING_CALL_NOT_EXECUTED: unit.RUN_ENDING_CALL_NOT_EXECUTED, RUN_ENDING_ABORTED: unit.RUN_ENDING_ABORTED };
+	for (const name of Object.keys(writerKinds)) {
+		assert.equal(typeof writerKinds[name], "string", "this unit exports no " + name);
+		assert.ok(spellings.includes(writerKinds[name]), name + " is spelled as \"" + writerKinds[name] + "\" here and appears in no spelling of internal/contract/run_ending.go (" + spellings.join(", ") + ")");
+	}
+	console.log("ENDING STATEMENT BY pibot-integration entry=" + appended[0].customType + " kind=" + written + " spellings=" + spellings.join(","));
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+// Row 1.1 of run-ending-policy-belongs-to-the-extension: the fact that a run ended, and what it ended as,
+// is written by the side that watched the run, into the record that agent keeps about its own conversation -
+// which outlives the process that wrote it. Until this row the only record of an ending was a field in the
+// bridge's own memory (endingPublishedFor, git 2ff26f1), and that is what died at 13:26:06 on 2026-11-17,
+// letting the bridge publish a second, wordless ending over a draft whose run had written «Этот процесс
+// сейчас завершится по моей просьбе…» one second earlier. The line quoted below is that run's own text,
+// read out of the commit note of 2ff26f1 rather than invented: the same note gives the pair
+// `emit run_end ... text="Этот процесс сейчас завершится по моей просьбе…"` at 13:26:05 and
+// `emit run_end ... draft="3" text="" stop="" kind=""` at 13:26:06.
+test("a run states its own ending into the record the agent keeps, once per run (1.1)", async () => {
+	const f = restartHarness();
+	const appended = [];
+	const pi = {
+		handlers: {},
+		registerTool: () => undefined,
+		on: (name, fn) => { pi.handlers[name] = fn; },
+		appendEntry: (customType, data) => { appended.push({ customType: customType, data: data }); },
+	};
+	activate(pi, f.deps);
+	assert.ok(pi.handlers.agent_end, "the extension still subscribes to agent_end: " + Object.keys(pi.handlers).join(", "));
+	await pi.handlers.agent_end({
+		type: "agent_end",
+		messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Этот процесс сейчас завершится по моей просьбе, а не потому, что работа кончилась." }] }],
+	}, { cwd: "/tmp" });
+
+	const stated = appended.filter((e) => e.customType === "pibot:run-ending");
+	assert.equal(stated.length, 1, "one statement of this run's ending is appended to the agent's own record: " + JSON.stringify(appended.map((e) => e.customType)));
+	const data = stated[0].data;
+	// decision 2 of design.md names what the statement carries: which kind of ending, whether the run wrote
+	// answer words, pi's own word for why it stopped, whether an accepted restart ask stands, the moment, and
+	// how many runes the answer ran to - the last of these because the 13:26:06 pair is readable in runes.
+	assert.equal(typeof data.wroteAnswer, "boolean", "the statement says whether the run wrote answer words: " + JSON.stringify(data));
+	assert.equal(data.wroteAnswer, true, "a run that wrote the sentence above wrote answer words: " + JSON.stringify(data));
+	assert.equal(typeof data.kind, "string", "the statement names the kind of ending it reached, or an empty string for a run that wrote its answer: " + JSON.stringify(data));
+	assert.equal(data.stopReason, "stop", "pi's own word for why the run stopped travels unchanged: " + JSON.stringify(data));
+	assert.equal(data.answerRunes, [..."Этот процесс сейчас завершится по моей просьбе, а не потому, что работа кончилась."].length, "the answer is counted in runes, the unit the 13:26:05 reading is quoted in: " + JSON.stringify(data));
+	assert.equal(data.restartAsked, false, "no self-restart ask stands in this fixture, and the statement says so rather than guessing: " + JSON.stringify(data));
+	assert.equal(typeof data.at, "number", "the statement carries the moment it was written: " + JSON.stringify(data));
+
+	// The arrival line row 5.4 of work-resumes-on-the-readers-word put in this handler stays: the statement is
+	// written next to it, not instead of it.
+});
+
+// Row 1.2 of run-ending-policy-belongs-to-the-extension: the statement names which ending the run reached,
+// and the four shapes are the ones this machine has already measured and dated in the shared vocabulary
+// (internal/contract/run_ending.go: without_answer_words, call_not_executed, run_aborted, and a run that
+// wrote its answer). The fixtures are copied from records, not written from memory: the tool-call markup is
+// line 13 of internal/contract/call_as_text_tool_name_test.go, whose own comment says the tag shapes are the
+// assistant texts recorded in this machine's session files on 2026-11-08; the aborted pair is pi's stopReason
+// "aborted" with its errorMessage "This operation was aborted", measured at 16:08:36, 16:30:46 and 16:34:09 on
+// 2026-11-09 (the same file names them). A statement that named the wrong kind would be worse than none: the
+// bridge would carry that wrong name into the reader's line about his run.
+test("the statement names the kind of ending the run reached, for each shape measured here (1.2)", async () => {
+	const statementFor = (messages) => {
+		const f = restartHarness();
+		const appended = [];
+		const pi = {
+			handlers: {},
+			registerTool: () => undefined,
+			on: (name, fn) => { pi.handlers[name] = fn; },
+			appendEntry: (customType, data) => { appended.push({ customType: customType, data: data }); },
+		};
+		activate(pi, f.deps);
+		pi.handlers.agent_end({ type: "agent_end", messages: messages }, { cwd: "/tmp" });
+		assert.equal(appended.length, 1, "one statement per run: " + JSON.stringify(appended.map((e) => e.customType)));
+		return appended[0].data;
+	};
+
+	// A run that wrote its answer is not one of the endings this names, and saying so is what stops the
+	// bridge asking the agent for words the reader already has.
+	const answered = statementFor([{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Готово." }] }]);
+	assert.equal(answered.kind, "", "a run that wrote its answer names no ending kind: " + JSON.stringify(answered));
+	assert.equal(answered.wroteAnswer, true, "and says it wrote words: " + JSON.stringify(answered));
+
+	// The ending whose whole text is tool-call markup: the harness never executed a call, so the reader was
+	// never asked anything, and a line saying "the run wrote no answer" is a sentence about something that
+	// never happened (contract/run_ending.go, RunEndingCallNotExecuted; the markup below is the shape a real
+	// run wrote for a tool this session does not declare).
+	const callMarkup = "<tool_call>\n<function=read>\n<parameter=path>\n/media/x/SKILL.md\n</parameter>\n</function>\n</tool_call>";
+	const call = statementFor([{ role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: callMarkup }] }]);
+	assert.equal(call.kind, "call_not_executed", "text that is nothing but call markup is named as the call that never ran: " + JSON.stringify(call));
+	assert.equal(call.wroteAnswer, false, "and it wrote no answer words: " + JSON.stringify(call));
+
+	// A run pi stopped mid-work. The name is the one contract/run_ending.go dates to 2026-11-09: pi spells the
+	// stop reason "aborted" and carries "This operation was aborted" as its error, seconds after a restart the
+	// bridge itself asked for.
+	const aborted = statementFor([{ role: "assistant", stopReason: "aborted", errorMessage: "This operation was aborted", content: [{ type: "text", text: "I was working on " }] }]);
+	assert.equal(aborted.kind, "run_aborted", "a run pi aborted is named as aborted, not as a run that finished without words: " + JSON.stringify(aborted));
+
+	// The ending the closing ask was written for: finished on its own, and no answer text left behind
+	// (contract/run_ending.go, RunEndingWithoutAnswerWords).
+	const wordless = statementFor([{ role: "assistant", stopReason: "stop", content: [] }]);
+	assert.equal(wordless.kind, "without_answer_words", "a run that ended with no words at all names that ending: " + JSON.stringify(wordless));
+	assert.equal(wordless.wroteAnswer, false, "and says so: " + JSON.stringify(wordless));
+
+	// The 🏁 line the harness writes into a streamed answer is not the run's own prose; a run whose only text
+	// is that marker reached the same ending as one that wrote nothing.
+	const markerOnly = statementFor([{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "🏁 Generation stopped" }] }]);
+	assert.equal(markerOnly.kind, "without_answer_words", "a run left with only the harness stop marker wrote no answer either: " + JSON.stringify(markerOnly));
+});
+
+// Row 1.3 of run-ending-policy-belongs-to-the-extension: a statement that cannot be written must not take the
+// rest of the boundary down with it, and it must not fail in silence. The case is not hypothetical: the entry
+// is written into the agent's own record, and a record that is read-only, or a pi build whose appendEntry is
+// not there, is an ordinary Tuesday. Today the handler calls appendEntry guarded only by a typeof check, so a
+// throw escapes the handler and everything after it in the same handler is lost without a word in the journal.
+test("a statement that cannot be written is said out loud and costs nothing else (1.3)", async () => {
+	// The write throws: the boundary must still do the work that comes after the statement.
+	const f = restartHarness();
+	const handlers = {};
+	activate({
+		registerTool: () => undefined,
+		on: (name, fn) => { handlers[name] = fn; },
+		appendEntry: () => { throw new Error("the session record is read-only"); },
+	}, f.deps);
+	let threw = null;
+	try {
+		await handlers.agent_end({ type: "agent_end", messages: [{ role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: "An answer the reader will get." }] }] }, { cwd: "/tmp" });
+	} catch (e) {
+		threw = e;
+	}
+	assert.equal(threw, null, "a failing entry write does not escape the run's boundary: " + (threw && threw.message));
+	const logged = f.lines.join("\n");
+	assert.match(logged, /run-ending: .*not written/, "and the failure is named in the journal, not left to the bridge to discover: " + logged);
+	assert.match(logged, /the session record is read-only/, "with the reason this harness gave: " + logged);
+
+
+	// A harness that offers no way to append an entry says so once, in the journal, and nothing else changes:
+	// the degradation rule of layer-boundaries is that a missing capability is recorded, not hidden.
+	const g = restartHarness();
+	const handlersBlind = {};
+	activate({ registerTool: () => undefined, on: (name, fn) => { handlersBlind[name] = fn; } }, g.deps);
+	await handlersBlind.agent_end({ type: "agent_end", messages: [] }, { cwd: "/tmp" });
+	const blindLogged = g.lines.join("\n");
+	assert.match(blindLogged, /run-ending: .*no .*appendEntry/, "and the missing door is named, so a bridge that decides the ending alone can say why: " + blindLogged);
+});
+

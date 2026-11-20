@@ -324,7 +324,9 @@ export type Deps = AskDeps & {
 	/** A journal window belongs to journalctl and a unit's stamps to systemctl; handing either to another
 	 * program's argument line is the bug that made every reading on this machine answer "unknown command". */
 	runProgram: (argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string) => Promise<RunResult>;
-	readJson: (p: string) => unknown;
+	/** One JSON file read back, or null when it is not there or does not parse. The shape of the marker
+	 * is checked where it is read, never assumed. */
+	readJson: (p: string) => ({ [key: string]: unknown } | null);
 	writeJson: (p: string, value: unknown) => void;
 	/** Where the accepted ask of a host restart is remembered, outside this process (D4). */
 	restartMarkerFile: () => string;
@@ -344,7 +346,8 @@ export function defaultDeps(): Deps {
 		runProgram: (argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string) => runProgram(argv, timeoutMs, signal, cwd),
 		readJson: (p: string) => {
 			try {
-				return JSON.parse(readFileSync(p, "utf8"));
+				const parsed = JSON.parse(readFileSync(p, "utf8"));
+				return parsed && typeof parsed === "object" ? (parsed as { [key: string]: unknown }) : null;
 			} catch {
 				return null;
 			}
@@ -631,5 +634,183 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// split: an armed act and the hand that carries it out do not stand in two units.
 		const settled = hostSettledGuard(deps, host);
 		pi.on("agent_settled", async (event: any, ctx: any) => settled(event, ctx));
+		// Row 2.2 of bridge-doors-and-session-handoff: the run says what it reached, into the record the agent
+		// keeps. pi hands this boundary the run's own messages (docs/extensions.md: event.messages are the
+		// messages of that low-level run), so the measurement is made while the words are still here, and the
+		// entry that carries it outlives the process that writes it.
+		pi.on("agent_end", async (event: any) => {
+			stateRunEnding(pi, deps, (event && event.messages) || []);
+		});
 	}
+}
+
+// ---------------------------------------------------------------------------
+// The run's own statement of how it ended (row 2.2 of bridge-doors-and-session-handoff).
+// The writer of that statement is this unit; the workbench keeps only its own arrival lines.
+//
+// It came over from the workbench with its assertions unchanged: how a run ended is a fact the bridge reads
+// across the pipe, so the unit that owns the bridge's doors owns the writer, and the entry type stays one
+// spelling between this file and internal/agent/pi/run_ending_statement.go.
+// ---------------------------------------------------------------------------
+/**
+ * The run's own statement of how it ended (run-ending-policy-belongs-to-the-extension, decisions 1 and 2).
+ *
+ * That a run ended, and what kind of ending it reached, is measured here and guessed across the pipe. Until
+ * this change the bridge decided it, and the only record of that decision was a field in the bridge's own
+ * memory (`endingPublishedFor`, git 2ff26f1). At 13:26:06 on 2026-11-17 the process of a session exited and
+ * the bridge published a second, wordless ending for a draft whose run had written 2 410 runes one second
+ * earlier (`emit run_end chat=123456789 draft="3" text=""`); that draft closed `refused` at 13:35:23, and the
+ * reader had no answer from 13:18 onwards.
+ *
+ * The statement goes into the record the agent keeps about its own conversation: `pi.appendEntry` persists a
+ * custom entry AND emits `{"type":"entry_appended","entry":...}` on the RPC stream (docs/extensions.md,
+ * docs/json.md), so one write is durable and in reach of the living bridge at the same time, and a custom
+ * entry never enters the LLM context. The bridge keeps allocating draft ids (decision 2), so this statement
+ * names the agent side's own facts and the bridge pairs it with the run it holds open.
+ */
+export const RUN_ENDING_ENTRY_TYPE = "pibot:run-ending";
+const RUN_ENDING_LOG = "run-ending:";
+
+// The kind names are spelled exactly as `internal/contract/run_ending.go` spells them, because the value
+// crosses the pipe and the interface words its line from it: a name that drifts by one word arrives as an
+// unrecognised cause and the reader is told his run was interrupted when it was not.
+export const RUN_ENDING_NO_ANSWER_WORDS = "without_answer_words";
+export const RUN_ENDING_CALL_NOT_EXECUTED = "call_not_executed";
+export const RUN_ENDING_ABORTED = "run_aborted";
+
+// The two shapes of tool-call markup are copied from `internal/agent/pi/protocol.go:468-469`, where they are
+// dated to the assistant texts recorded in this machine's session files on 2026-11-08, so that the reading
+// made here and the reading made across the pipe call the same text what it is. The matching pair is written
+// without the `g` flag on purpose: `String.prototype.replace` wants the global patterns, while `RegExp.test`
+// with a `g` pattern advances `lastIndex` and answers differently on the next call - Go's `MatchString` has
+// no such state, and a shared-looking pattern would quietly disagree with the Go rule it mirrors.
+const answerToolCallBlocks = /<(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)\b[\s\S]*?(?:<\/(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)>|$)/g;
+const answerToolCallFragments = /^[ \t]*<\/?(?:function|parameter|invoke|antml:[a-z_]+|tool_call|tool_result)\b.*$/gm;
+const answerToolCallBlockMatch = /<(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)\b/;
+const answerToolCallFragmentMatch = /^[ \t]*<\/?(?:function|parameter|invoke|antml:[a-z_]+|tool_call|tool_result)\b/m;
+
+/** The words a run really wrote as its answer: call markup out, the harness stop marker out, what is left trimmed. */
+function answerWords(text: string): string {
+	const noBlocks = text.replace(answerToolCallBlocks, "");
+	const noFragments = noBlocks.replace(answerToolCallFragments, "");
+	// The marker line is the harness's own closer, written into the streamed answer (the interface strips the
+	// same line in `stripSynthesizedStopMarker`), and a run left with nothing but it wrote no answer.
+	return noFragments.split("\n").filter((line) => !line.trim().startsWith("\ud83c\udfc1")).join("\n").trim();
+}
+
+function carriesCallMarkup(text: string): boolean {
+	return answerToolCallBlockMatch.test(text) || answerToolCallFragmentMatch.test(text);
+}
+
+// The stop reasons pi spells for a run that reached its end on its own. The set is copied from
+// `EndingKind` in `internal/agent/pi/protocol.go`, whose own comment says the exclusions of the measurement it
+// splits were kept unchanged: a run the reader stopped, an interrupted run and an errored run each already
+// have their own handling on this machine.
+const finishedStopReasons = new Set(["stop", "end_turn", "end", "completed", "finalized", "eos", ""]);
+
+/** Which ending this run reached, measured on the words it ended with rather than on the words it wrote along the way. */
+function runEndingKind(stopReason: string, words: string, markup: boolean): string {
+	const reason = String(stopReason || "").trim().toLowerCase();
+	// pi spells an aborted run's stop reason "aborted" and carries "This operation was aborted" beside it -
+	// measured 2026-11-09 at 16:08:36, 16:30:46 and 16:34:09, each seconds after a restart this bridge asked
+	// for (the pair is dated in `internal/contract/run_ending.go`). A run stopped mid-work owes the reader a
+	// resume, not a request for words, so this is asked before the words are looked at.
+	if (reason === "aborted") return RUN_ENDING_ABORTED;
+	if (words !== "") return "";
+	if (markup) return RUN_ENDING_CALL_NOT_EXECUTED;
+	return finishedStopReasons.has(reason) ? RUN_ENDING_NO_ANSWER_WORDS : "";
+}
+
+export type RunEndingStatement = {
+	/** Which kind of ending this run reached, spelled as `internal/contract/run_ending.go` spells it; empty for a run that wrote its answer. */
+	kind: string;
+	/** Whether the run wrote answer words - the fact the bridge must not re-measure from the text it happens to hold. */
+	wroteAnswer: boolean;
+	/** pi's own word for why the run stopped, carried unchanged so a journal line can quote it. */
+	stopReason: string;
+	/** How many runes the answer ran to: the 13:26:05 and 13:26:06 pair is quoted in runes, and a count travels better than a sentence. */
+	answerRunes: number;
+	/** Whether an accepted self-restart ask stands for this project directory, read from the marker that outlived the host it ended. */
+	restartAsked: boolean;
+	/** The moment this statement was written, on the clock this process reads. */
+	at: number;
+};
+
+/** The run's own words and pi's own word for why it stopped, read out of the messages this boundary was handed. */
+function runAnswerText(messages: any[]): { text: string; stopReason: string } {
+	let text = "";
+	let stopReason = "";
+	for (const m of messages || []) {
+		if (!m || m.role !== "assistant") continue;
+		if (typeof m.stopReason === "string") stopReason = m.stopReason;
+		for (const c of (Array.isArray(m.content) ? m.content : [])) {
+			if (c && c.type === "text" && typeof c.text === "string") text += c.text;
+		}
+	}
+	return { text: text, stopReason: stopReason };
+}
+
+/** Whether the marker of an accepted self-restart ask still stands for this project directory at `at`. */
+function restartAskStands(deps: Deps, at: number): boolean {
+	if (typeof deps.restartMarkerFile !== "function" || typeof deps.readJson !== "function") return false;
+	const where = deps.restartMarkerFile();
+	if (!where) return false;
+	const marker = deps.readJson(where);
+	return !!(marker && typeof marker.at === "number" && at - marker.at < deps.selfRestartWindowMs);
+}
+
+/**
+ * Measure one run's ending out of the messages pi handed this boundary.
+ *
+ * The assistant message is read the way the agent's own record writes it (`role`, `stopReason`, `content`
+ * blocks of type `text`) - the same description `internal/agent/pi/protocol.go` reads that record with, so
+ * the live reading and the record reading start from one shape of a message.
+ */
+export function runEndingStatement(deps: Deps, messages: any[]): RunEndingStatement {
+	const got = runAnswerText(messages);
+	const words = answerWords(got.text);
+	const at = deps.now();
+	// The marker, not this process's memory, is the fact: it is what outlived the host an accepted ask ended
+	// (git 7b28cb6), so the statement repeats what the marker says instead of what this run remembers.
+	return {
+		kind: runEndingKind(got.stopReason, words, carriesCallMarkup(got.text)),
+		wroteAnswer: words !== "",
+		stopReason: got.stopReason,
+		answerRunes: [...words].length,
+		restartAsked: restartAskStands(deps, at),
+		at: at,
+	};
+}
+
+/**
+ * Write this run's statement into the record the agent keeps, and say out loud when that cannot happen.
+ *
+ * Two shapes of failure are named rather than swallowed: a harness that offers no `appendEntry` at all (the
+ * degradation case `layer-boundaries` requires be recorded, not hidden), and an entry write that the agent's
+ * own record refuses. Neither is allowed to take the rest of this boundary down with it - the same handler
+ * also carries the arrival line the settle probe writes, and the next boundary marks the ends a session did
+ * not name - and neither is allowed to pass silently, because the bridge's next question about this run
+ * ("did the agent side say how it ended?") is answered by exactly this entry.
+ */
+function stateRunEnding(pi: PiHost, deps: Deps, messages: any[]) {
+	if (typeof pi.appendEntry !== "function") {
+		deps.log(RUN_ENDING_LOG + " not written: this harness gives the extension no appendEntry, so nothing states this run's ending in the agent's own record, and a bridge that later finds this process gone has only the fact of the exit to decide from");
+		return;
+	}
+	let statement: RunEndingStatement;
+	try {
+		statement = runEndingStatement(deps, messages);
+	}
+	catch (e: unknown) {
+		deps.log(RUN_ENDING_LOG + " not written: measuring this run's ending failed - " + (e instanceof Error ? e.message : String(e)) + ", and no statement was made about it");
+		return;
+	}
+	try {
+		pi.appendEntry(RUN_ENDING_ENTRY_TYPE, statement);
+	}
+	catch (e: unknown) {
+		deps.log(RUN_ENDING_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
+		return;
+	}
+	deps.log(RUN_ENDING_LOG + " stated: kind=" + statement.kind + " answer=" + statement.wroteAnswer + " runes=" + statement.answerRunes + " stop=" + statement.stopReason + " restartAsked=" + statement.restartAsked + " - written into the agent's own record as a " + RUN_ENDING_ENTRY_TYPE + " entry, where a later process can read it");
 }
