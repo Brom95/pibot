@@ -15,6 +15,10 @@ const (
 	// the one the centre names in ScreenIDs, and the paging controls of the listing carry it: the screen the
 	// reader is on is what his page control has to name.
 	ScreenFileListing = ScreenKind("file-listing")
+	// ScreenDirBrowser is the project-choice browser, which walks directories to pick a project. Its page
+	// controls name the directory they continue by the key this bridge issued for it, exactly as the file
+	// listing's page controls do (row 1.2 of one-directory-screen-for-files-and-projects).
+	ScreenDirBrowser = ScreenKind("dir-browser")
 )
 
 // NavAction categorizes a navigation callback.

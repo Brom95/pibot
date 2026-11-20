@@ -2047,6 +2047,12 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	return b.drawMenuScreen(ctx, cb, chatID, text, b.projectListRows(root, dirs, page))
 }
 
+// dirBrowserOwnRows counts the rows the project-choice browser spends on controls of its own: make a project of
+// this directory, make a new directory, go up to the parent, back to the projects. It is stated so the page size
+// comes from the same arithmetic the file listing uses, and the browser stops putting a directory's whole tail on
+// one keyboard (row 1.2 of one-directory-screen-for-files-and-projects).
+const dirBrowserOwnRows = 4
+
 // SendDirBrowser sends the directory browser for the given root, listing
 // subdirectories so the user can select an existing project directory, choose
 // the current directory as project root, create a new directory, or go up the
@@ -2055,13 +2061,21 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 // ask for a new dir name, up:<parent> to browse the parent directory, and back
 // to the projects browser.
 func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb *telegram.TelegramCallbackQuery) error {
+	return b.SendDirBrowserPage(ctx, chatID, root, 1, cb)
+}
+
+// SendDirBrowserPage answers the same browser at a chosen page. The walk it draws with is the one the file listing
+// walks (directoryEntries in file_listing.go): the same directories, the same order, the same keys, and the page
+// cut by the same screen rule - the browser's own rows counted in, which is why a browser over a wide directory
+// now pages instead of putting sixteen controls on a keyboard that carries ten.
+func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string, page int, cb *telegram.TelegramCallbackQuery) error {
 	if root == "" {
 		root = b.cfg.TelegramProjectRoot
 		if root == "" {
 			root = b.cfg.WorkingDir
 		}
 	}
-	entries, err := os.ReadDir(root)
+	dirs, _, err := directoryEntries(root)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedReadDirectory, err.Error()), "", true, 0); err != nil {
@@ -2069,18 +2083,14 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb 
 		}
 		return nil
 	}
-	dirs := []string{}
-	for _, e := range entries {
-		if e.Type().IsDir() {
-			dirs = append(dirs, filepath.Join(root, e.Name()))
-		}
-	}
-	sortDirs(dirs)
 	// Every directory this browser offers is named by a key first (row 12.5): the button carries the key,
 	// and the press resolves back through the same mapping to the directory the menu was rendered from.
 	keys := b.dirKeys()
+	p, perPage := DirectoryPagination(len(dirs), page, dirBrowserOwnRows)
+	start := min((p.Page-1)*perPage, len(dirs))
+	end := min(start+perPage, len(dirs))
 	rows := []Row{}
-	for _, d := range dirs {
+	for _, d := range dirs[start:end] {
 		name := filepath.Base(d)
 		rows = append(rows, Row{Button{Text: Folder(name), CallbackData: DirActionCallback(keys.KeyFor(d)), StylePrimary: false}})
 	}
@@ -2089,7 +2099,18 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb 
 	parent := filepath.Dir(root)
 	rows = append(rows, Row{Button{Text: Sentence(DirUp), CallbackData: UpDirActionCallback(keys.KeyFor(parent)), StylePrimary: true}})
 	rows = append(rows, Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenProjects), StylePrimary: true}})
-	return b.drawMenuScreen(ctx, cb, chatID, selectDirText, rows)
+	text := selectDirText
+	if p.HasPagination() {
+		// The heading names which entries of the directory this browser shows and how many it holds in all, the
+		// way a file listing names them: a browser that names no total cannot be told apart from one that lost a
+		// tail. The page control names its directory by the key this bridge issued for it, as a directory control
+		// does, so a press lands on the directory the reader is walking.
+		text = fmt.Sprintf("%s %d-%d of %d", text, start+1, end, len(dirs))
+		rows = append(rows, PaginationRows(p, func(pg int) string {
+			return PageCallback(ScreenDirBrowser, keys.KeyFor(root), pg)
+		}, nil)...)
+	}
+	return b.drawMenuScreen(ctx, cb, chatID, text, rows)
 }
 
 // sortDirs sorts a list of directory paths lexicographically by their base name.
@@ -2350,6 +2371,16 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 				return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 			}
 			return b.SendFileListingPage(ctx, cb.Message.Chat.ID, dir, n.Page, cb)
+		}
+		if n.Screen == ScreenDirBrowser {
+			// The page control of the project browser names its directory by the key this bridge issued for it, the
+			// same mapping its directory controls carry: a page of a directory no browser ever showed is refused,
+			// not read (row 1.2 of one-directory-screen-for-files-and-projects).
+			dir, ok := b.dirKeys().Resolve(n.ID)
+			if !ok {
+				return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+			}
+			return b.SendDirBrowserPage(ctx, cb.Message.Chat.ID, dir, n.Page, cb)
 		}
 		if n.Screen == ScreenProjects {
 			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, n.Page, cb)

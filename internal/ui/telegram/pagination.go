@@ -97,14 +97,24 @@ const (
 	FilesPerPagePaginated   = MaxRows - 2
 )
 
-// FileListingPagination paginates a file listing at the number of rows its screen has left for entries, and
-// answers that number with it: a directory that fits the budget is one page, a wider one paginates. The rows the
-// screen spends on its own controls are stated above, so the arithmetic lives in one place rather than as a
-// number copied into the listing.
-func FileListingPagination(total int, page int) (Pagination, int) {
-	perPage := FilesPerPageUnpaginated
-	if total > perPage {
-		perPage = FilesPerPagePaginated
+// DirectoryPageSizes answers how many entries a directory screen carries on one keyboard, given the rows that
+// screen spends on its own controls. It is the screen rule of layout.go unchanged - ten rows, one control each -
+// with the screen's own rows counted in: a directory that fits the budget is one page, and past it the screen pays
+// Prev and Next two rows more. Row 1.2 of one-directory-screen-for-files-and-projects puts both directory screens
+// of the bridge under this one arithmetic, because they spend different rows on themselves: the project-choice
+// browser on choose, create, up and back, the file listing on the row back to its parent, and only when it sits
+// below the project the chat works in. Replaces FileListingPagination, which stated the same rule for one screen.
+func DirectoryPageSizes(ownRows int) (int, int) {
+	return MaxRows - ownRows, MaxRows - ownRows - 2
+}
+
+// DirectoryPagination paginates a directory screen at the page size its own rows leave, and answers that number
+// with it, so a caller never copies a page size out of a comment.
+func DirectoryPagination(total, page, ownRows int) (Pagination, int) {
+	unpaginated, paginated := DirectoryPageSizes(ownRows)
+	perPage := unpaginated
+	if total > unpaginated {
+		perPage = paginated
 	}
 	return PaginateSessions(total, page, perPage), perPage
 }
