@@ -2986,7 +2986,10 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// ticked without its evidence, and does a writing door carry a substitution marker in its text. The guards
 		// stand in one list, each with its own memory, and the first one that answers wins - so adding a guard is
 		// adding it to the list, not rewriting the subscription.
-		const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps), sourceSearchGuard(deps)];
+		const searchPointers = new Map<string, string>();
+	const searchAdvised = new Set<string>();
+	const searchAdvice = sourceSearchAdvice(deps, searchPointers);
+	const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps), sourceSearchGuard(deps, searchPointers, searchAdvised)];
 		pi.on("tool_call", async (event: any) => {
 			// Row 6.1 keeps one memory of its own: whether the run that just finished asked the OpenSpec doors
 			// anything. A run that did already holds the state of the work, so the next one is not handed it again.
@@ -2997,6 +3000,12 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			}
 			return undefined;
 		});
+		// Row 1.2 of guards-declare-instead-of-refusing: the search ran, so its result carries the pointer to the
+		// ready-made doors. Its own subscription because a tool_call handler answers only {block, reason} - holding a
+		// call back is the only thing that channel can do, and that is not this bridge's place (the reader's word of
+		// 2026-11-20). tool_result is the channel that speaks to the model beside a call that ran
+		// (docs/extensions.md: "tool_result ... Can modify result").
+		pi.on("tool_result", searchAdvice);
 		// A session's first run in a project holding an open change is handed the state of that work, unasked, so
 		// a fresh context window does not spend its first turns rediscovering what the checklist already says.
 		// Rows 3.1 and 3.3: the mode reports itself at the start of a run, once per process, and pi's model-side finding
@@ -3169,10 +3178,12 @@ function sourceSuffixOf(word: string): string {
 }
 
 // One refusal per command, then the same command runs: the pointer with a memory the OpenSpec shell leak already uses.
-// A guard that reads paths can be wrong about a path, and a refusal that cannot be answered is worse than a pointer
-// that can be. A search over a whole tree is left to run: no path rule tells a source tree from a tree of records.
-function sourceSearchGuard(deps: Deps) {
-	const refused = new Map<string, boolean>();
+// A guard that reads paths can be wrong about a path, so what it says is said beside a call that ran rather than
+// in front of a call it stopped: the reader's word of 2026-11-20 (in the proposal of guards-declare-instead-of-
+// refusing) is that this side does not block a tool call, and a call the model makes that we did not want means the
+// tools were declared or explained badly. A search over a whole tree is left unmentioned: no path rule tells a
+// source tree from a tree of records.
+function sourceSearchGuard(deps: Deps, pointers: Map<string, string>, advised: Set<string>) {
 	return async function onToolCall(event: any): Promise<unknown> {
 		if (!event || event.toolName !== "bash") return undefined;
 		const command = event.input && typeof event.input.command === "string" ? event.input.command : "";
@@ -3201,21 +3212,35 @@ function sourceSearchGuard(deps: Deps) {
 		if (!hit) return undefined;
 		const replacement = deps.sessionMode() === "only" ? "ast_grep_search, called from a codemode script" : "ast_grep_search";
 		const key = command.trim();
-		if (refused.get(key)) {
-			refused.delete(key);
-			deps.log("source-search: the shell ran " + key.slice(0, 90) + " after the pointer named " + replacement + "; the shell stays open on purpose");
-			return undefined;
+		// Once per search: the same command again is the writer's own reading, not a question to answer twice.
+		if (advised.has(key)) return undefined;
+		if (advised.size >= 256) advised.clear();
+		advised.add(key);
+		const advice =
+			hit.verb + " over " + hit.target + " searches the text of files of a source kind (*." + hit.suffix + "), and that question answers more directly from " + replacement + "." +
+			(hit.pattern ? " The pattern you were looking for stands in the call: " + hit.pattern.slice(0, 120) + "." : "") +
+			" This search ran; the shell is not held back here.";
+		if (event && typeof event.toolCallId === "string" && event.toolCallId) {
+			if (pointers.size >= 256) pointers.clear();
+			pointers.set(event.toolCallId, advice);
 		}
-		if (refused.size >= 256) refused.clear();
-		refused.set(key, true);
-		deps.log("source-search: " + hit.verb + " over " + hit.target + " (suffix ." + hit.suffix + ") was blocked; the same work answers from " + replacement);
-		return {
-			block: true,
-			reason:
-				hit.verb + " over " + hit.target + " searches the text of files of a source kind (*." + hit.suffix + "), and that question is answered by " + replacement + "." +
-				(hit.pattern ? " The pattern you were looking for stands in the call: " + hit.pattern.slice(0, 120) + "." : "") +
-				" A search of logs, configuration or work records is not refused, and the shell stays available when it is really wanted: send the same command again and it runs, with a line in the journal.",
-		};
+		deps.log("source-search: " + hit.verb + " over " + hit.target + " (suffix ." + hit.suffix + ") ran; the pointer to " + replacement + " is carried with its result");
+		return undefined;
+	};
+}
+
+// The second half of the same guard, on the channel that can speak beside a call: the call ran, and the pointer to
+// the ready-made doors is added to what the model reads back.
+function sourceSearchAdvice(deps: Deps, pointers: Map<string, string>) {
+	return async function onToolResult(event: any): Promise<unknown> {
+		if (!event || event.toolName !== "bash" || typeof event.toolCallId !== "string") return undefined;
+		const advice = pointers.get(event.toolCallId);
+		if (!advice) return undefined;
+		pointers.delete(event.toolCallId);
+		const content = Array.isArray(event.content) ? event.content.slice() : [];
+		content.push({ type: "text", text: "pibot: " + advice });
+		deps.log("source-search: the pointer travelled with the result of " + event.toolCallId);
+		return { content };
 	};
 }
 
