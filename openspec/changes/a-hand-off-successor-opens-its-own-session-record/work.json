@@ -57,6 +57,15 @@
       "notes": [
         "The act is installed but not yet running: the binary the live daemon started from answers 0 hits for the string \"was asked for a session of its own\", the binary built from this tree answers 1 hit for each of the four lines the act writes (measured with strings/grep -c over ~/.local/bin/pibot and the rehearsal binary at /tmp/tmp.i1zlyI1BQB/.local/bin/pibot). The harness half is already measured live: a throwaway probe (tmp/rpcprobe/main.go in the checkout, copy at /tmp/handoff-new-session-probe.go.txt, re-run as `go run ./tmp/rpcprobe <scratch-project-dir> <parent record>`) raised pi --mode rpc in a scratch directory and got sessionFile .../2026-11-20T18-24-24-264Z_01a1fa33-....jsonl before the new_session command, {\"cancelled\":false} as its answer, and sessionFile .../2026-11-20T18-24-59-169Z_01a1fa34-....jsonl after it - a different record. The answer carries no session reference, which is why the manager reads the identity afterwards with get_state. Carrying the act out here means: a session arms start_next_session, its host ends, the daemon asks the fresh process for a record of its own before handing it the ordered command. The line to look for is «the fresh process was asked for a session of its own, with <path> named as its parent»."
       ]
+    },
+    "1.5": {
+      "files": [
+        "internal/agent/pi/live.go",
+        "internal/manager/session_handoff.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-20 21:38:38-42 in chat 123456789, read out of the unit journal in this order: 21:38:38 agent notice chat=123456789 kind=exited (the ordering host ended) 21:38:39 session hand-off chat=123456789: the fresh process refused to open a session of its own: the harness process exited while the request was waiting - the successor keeps the record it stands on 21:38:39 startLocked chat=123456789 dir=\"/media/brom/storage/Projects/personal/pibot\" (the fresh process was raised only here) 21:38:42 session hand-off chat=123456789: the ordered command was handed to the fresh process 21:38:42 session hand-off chat=123456789: the successor works in the same record that ordered it: .../2026-11-20T08-05-26-028Z_01a1f7fd-298b-77d0-a4a5-a64eadaa65e7.jsonl So the ask is reached (row 1.1 is live) but it travels on the client of the process that had just ended, and the process that actually serves the successor is raised afterwards - at the prompt delivery, not before it. The ask cannot reach it, and the fresh pi resumes the record the conversation was bound to. What the fix has to hold: the ask is answered by the raised process, and it still happens before the ordered command is delivered. Today the centre's Revive in this wiring does not leave a standing process the ask can speak to."
+      ]
     }
   }
 }

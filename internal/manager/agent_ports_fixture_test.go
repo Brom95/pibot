@@ -80,6 +80,13 @@ type fakeAgent struct {
 	// what the centre does with it.
 	freshRecord string
 
+	// goneAtAsk models the fact measured live on 2026-11-20 21:38:38-39 in chat 123456789: the process the
+	// act replaced was reported gone, so at the moment of the ask the conversation stood in front of no
+	// process at all - the fresh one was raised only when the ordered prompt arrived. With this set, the
+	// fake answers the ask the way the launcher does when nothing stands: the harness is gone.
+	goneAtAsk bool
+	standing  bool
+
 	// session, named and switched belong to the live session port.
 	session    agent.SessionMeta
 	sessionErr error
@@ -141,6 +148,7 @@ func newFakeAgent(m *Manager, conv contract.ConversationID) *fakeAgent {
 
 func (a *fakeAgent) Raise(ctx context.Context, conv contract.ConversationID, dir string, reports agent.RunNotices, asks agent.DialogHost) error {
 	a.raises++
+	a.standing = true
 	a.raiseCtx = ctx
 	if a.raiseHook != nil {
 		a.raiseHook(conv, dir)
@@ -165,6 +173,9 @@ func (a *fakeAgent) Release(_ context.Context, conv contract.ConversationID) err
 func (a *fakeAgent) Revive(_ context.Context, conv contract.ConversationID) error {
 	a.revives++
 	a.revived = append(a.revived, conv)
+	if a.goneAtAsk {
+		a.standing = false
+	}
 	return a.reviveErr
 }
 
@@ -175,6 +186,9 @@ type freshSessionAsk struct {
 }
 
 func (a *fakeAgent) OpenFreshSession(_ context.Context, _ contract.ConversationID, parentSession string) error {
+	if !a.standing {
+		return agent.ErrHarnessGone
+	}
 	a.freshSessions = append(a.freshSessions, freshSessionAsk{parent: parentSession, promptsBefore: len(a.prompts)})
 	if a.openFreshErr == nil && a.freshRecord != "" {
 		a.session = agent.SessionMeta{Ref: agent.SessionRef(a.freshRecord)}

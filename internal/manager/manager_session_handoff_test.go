@@ -135,6 +135,37 @@ func (h noFreshAskHarness) Revive(ctx context.Context, conv contract.Conversatio
 	return h.inner.Revive(ctx, conv)
 }
 
+func TestTheAskForAFreshSessionIsMadeToAProcessTheCentreRaisedAfterTheOneItReplaced(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	fresh := filepath.Join(dir, "successor-record.jsonl")
+	m, _ := aWarmedManager(t, map[int64]map[string]string{15: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(15))
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(ordering)}
+	fake.freshRecord = fresh
+	// The live shape of the act measured in chat 123456789: the replacement left the conversation with no
+	// standing process, and the fresh one was raised only at the ordered prompt.
+	fake.goneAtAsk = true
+	fake.answer = startedRun()
+
+	m.driveSessionHandoff(15)
+
+	if countLines(logs, "the fresh process refused to open a session of its own") != 0 {
+		t.Fatalf("the ask was made to a process that did not stand, and the centre raised none first:\n%s", logs.String())
+	}
+	if countLines(logs, "the fresh process was asked for a session of its own, with "+ordering+" named as its parent") == 0 {
+		t.Fatalf("no ask reached a standing process:\n%s", logs.String())
+	}
+	if len(fake.freshSessions) != 1 || fake.freshSessions[0].promptsBefore != 0 {
+		t.Fatalf("the standing process was asked %d times: %+v", len(fake.freshSessions), fake.freshSessions)
+	}
+	if got := m.LastSession(15); got != fresh {
+		t.Fatalf("the conversation is bound to %q, want the record the process opened (%q)\nlogs:\n%s", got, fresh, logs.String())
+	}
+}
+
 func TestAHostThatRefusesTheNewSessionAskStillGetsTheOrderAndSaysItContinued(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()

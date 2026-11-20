@@ -163,6 +163,13 @@ func handoffSuccessorKind(successor string, ordering string) contract.ReportKind
 	return contract.ReportSessionHandoffOpened
 }
 
+// orderingDir is the project directory the fresh process of this conversation is raised in - the same
+// one the ordered prompt is delivered to. It is read here rather than passed so the ask and the prompt
+// cannot land on different processes.
+func orderingDir(m *Manager, chatID int64) string {
+	return m.LastDir(chatID)
+}
+
 // askFreshSessionRecord asks the harness of this conversation to open a session of its own, naming the
 // record that ordered the hand-off as the parent - the equivalent of the reader typing /new, asked on the
 // session's behalf. A harness that answers no such ask, or refuses it, is named in the journal rather than
@@ -172,6 +179,10 @@ func (m *Manager) askFreshSessionRecord(chatID int64, conv contract.Conversation
 	opener, ok := m.harness.(agent.FreshSessionOpener)
 	if !ok {
 		log.Printf("pibot: session hand-off chat=%d: this harness answers no ask for a session of its own, so the successor may go on reading %s", chatID, ordering)
+		return
+	}
+	if _, err := m.GetSession(context.Background(), chatID, orderingDir(m, chatID)); err != nil {
+		log.Printf("pibot: session hand-off chat=%d: no process could be raised to be asked: %v - the successor keeps the record it stands on", chatID, err)
 		return
 	}
 	if err := opener.OpenFreshSession(context.Background(), conv, ordering); err != nil {
