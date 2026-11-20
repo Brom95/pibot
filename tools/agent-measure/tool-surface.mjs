@@ -3,9 +3,22 @@
 // tool-surface-budget.test.mjs counts them, so a number quoted in a note can be re-taken by either.
 //
 // Run: node tools/agent-measure/tool-surface.mjs
-import { buildTools, makeDeps, makeWorkState, modeNoticeText, TOOL_CATALOG } from "../agent-extensions/workbench.ts";
+import { buildTools as buildWorkbenchTools, makeDeps as makeWorkbenchDeps, makeWorkState, modeNoticeText, TOOL_CATALOG } from "../agent-extensions/workbench.ts";
+import { buildTools as buildBridgeTools, makeDeps as makeBridgeDeps, makeHostRestartState } from "../agent-extensions/pibot-integration.ts";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const tools = buildTools(makeDeps({}), makeWorkState());
+// Row 6.3 of bridge-doors-and-session-handoff: this repository registers its doors in two extension units - the
+// workbench unit and the bridge unit - and a measure that imported only the first one dropped the bridge doors out of
+// the door set without saying so. Every unit file is read, and each row carries the file its door was built from.
+const UNIT_FILES = [
+	resolve(dirname(fileURLToPath(import.meta.url)), "../agent-extensions/workbench.ts"),
+	resolve(dirname(fileURLToPath(import.meta.url)), "../agent-extensions/pibot-integration.ts"),
+];
+const tools = [
+	...buildWorkbenchTools(makeWorkbenchDeps({}), makeWorkState()).map((t) => ({ ...t, unit: UNIT_FILES[0] })),
+	...buildBridgeTools(makeBridgeDeps({}), makeHostRestartState()).map((t) => ({ ...t, unit: UNIT_FILES[1] })),
+];
 const parts = (t) => ({
 	description: String(t.description || "").length,
 	params: Object.values((t.parameters && t.parameters.properties) || {}).reduce((all, p) => all + String((p && p.description) || "").length, 0),
@@ -14,12 +27,17 @@ const parts = (t) => ({
 });
 const rows = tools.map((t) => {
 	const p = parts(t);
-	return { name: t.name, exposure: String(t.exposure || "direct"), ...p, total: p.description + p.params + p.guidelines + p.snippet };
+	return { name: t.name, unit: String(t.unit || ""), exposure: String(t.exposure || "direct"), ...p, total: p.description + p.params + p.guidelines + p.snippet };
 });
 rows.sort((a, b) => b.total - a.total);
 const declared = rows.filter((r) => r.exposure !== "deferred");
 const sum = (list) => list.reduce((all, r) => all + r.total, 0);
-for (const r of rows) console.log(`  ${r.name.padEnd(26)} ${r.exposure.padEnd(9)} description ${String(r.description).padStart(5)}  parameters ${String(r.params).padStart(5)}  guidelines ${String(r.guidelines).padStart(4)}  snippet ${String(r.snippet).padStart(4)}  = ${r.total}`);
+for (const r of rows) console.log(`  ${r.name.padEnd(26)} ${String(r.unit).split("/").pop().padEnd(21)} ${r.exposure.padEnd(9)} description ${String(r.description).padStart(5)}  parameters ${String(r.params).padStart(5)}  guidelines ${String(r.guidelines).padStart(4)}  snippet ${String(r.snippet).padStart(4)}  = ${r.total}`);
+const unitFiles = [...new Set(rows.map((r) => r.unit))];
+const installedDirs = [...new Set((makeWorkbenchDeps({}).surfaceRecords ? makeWorkbenchDeps({}).surfaceRecords() : []).map((r) => String((r && r.path) || "")).filter((p) => /\.(ts|js|mjs)$/.test(p)).map((p) => dirname(p)))];
+console.log(`\nthis repository's doors: ${rows.length} drawn from ${unitFiles.length} extension directories: ${unitFiles.map((d) => d.split("/").pop()).join(", ")}`);
+console.log(`extension directories the installers recorded for this machine (.pibot-installed): ${installedDirs.join(", ") || "none"}`);
+console.log(`door names per unit: ${unitFiles.map((d) => d.split("/").pop() + " " + rows.filter((r) => r.unit === d).length).join(", ")}`);
 console.log(`\ndeclared to the model: ${declared.length} doors, ${sum(declared)} characters`);
 console.log(`deferred, shown only after tool_search loads them: ${rows.length - declared.length} doors, ${sum(rows) - sum(declared)} characters not on every request`);
 const sub = (list, key) => list.reduce((all, r) => all + r[key], 0);
