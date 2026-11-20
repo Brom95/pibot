@@ -52,6 +52,19 @@
         "the numbers to beat, live from 2026-11-20: 701 wrapper calls, 1290 door calls inside them, 63 scripts died (9.0%), failure shapes named by count - three describeTool lookups that do not exist, three openspec_query argument rejections, three edits made without a read, and the syntax errors machine rule 6 already measures.",
         "dead-script reporting is part of the claim: a count that ignores it counts calls that produced nothing."
       ]
+    },
+    "1.5": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs",
+        "tools/agent-measure/wrapper-call-scan.py",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "measured on this session's record 2026-11-20: the JS inside reading answers `read out of the scripts: 188 planning door calls, 27 of them in scripts that died (openspec_query 70, openspec_change 9, openspec_work 72, openspec_row_close 36, openspec_project 1)`, while wrapper-call-scan.py, which counts every tools.<name> with no curated list, names `openspec_write 59 in scripts that died: 7` beside openspec_work 72 and openspec_query 70. The two readings differ by exactly the door PLANNING_DOORS leaves out: 59 calls in one session, and 188 counted where a list that matched the registry would count 247.",
+        "PLANNING_DOORS (session-scan.mjs:503-511) holds openspec_query, openspec_row_close, openspec_change, openspec_work, openspec_project, openspec_install_state, openspec_install_update; openspec_write is absent, although it is one of the doors this repository registers and one the boot surface of a session lists by name. registeredFromSource (session-scan.mjs:387) already reads the registry out of the extension source for --reach, so the list is the leftover of an older hand-written set rather than the only way to know the doors.",
+        "the pair counts the doors by name in two places (planningPair and innerPlanningPair), so a stale list costs both the outer and the inside line."
+      ]
     }
   }
 }

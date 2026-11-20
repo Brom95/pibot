@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { callAt, classify, loadoutOf, nestedRuns, proseLanguageCount, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
+import { callAt, classify, innerPlanningPair, loadoutOf, nestedRuns, proseLanguageCount, proseRule, reachProjects, reachText, reachView, registeredFromSource, report, walk, wrapperShare } from "./session-scan.mjs";
 
 const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
 
@@ -575,4 +575,54 @@ test("the planning pair is counted: the doors called and the shell readings they
 	// Every window line carries its own pair, so a session's total never hides where the reading happened.
 	assert.match(out, /doors 1, shell 1 \| first/, "each window line names its own pair: " + out.split("\n").filter((l) => /doors \d+/.test(l)).join(" / "));
 	assert.match(out, /doors 2, shell 1 \| second/, "including the window that opened later: " + out.split("\n").filter((l) => /doors \d+/.test(l)).join(" / "));
+});
+
+// Row 1.1 of wrapper-aware-session-counts. In a wrapper-only session every call the model made is one wrapper
+// call, and the doors it reached for live inside the script text. Measured live on 2026-11-20 over one session of
+// this machine: this reading answered `0 door calls, 0 shell readings of planning files` for the window and for the
+// session (692 calls), while tools/agent-measure/wrapper-call-scan.py over the same record answered 701 wrapper
+// calls holding 1290 door calls, 63 scripts dead. A zero that stands beside a thousand is the bug these tests name.
+
+function wrapperTurn(code, answer, isError) {
+	const one = call("codemode", { code: code });
+	return [one.line, resultOf(one.id, "codemode", answer, isError)];
+}
+
+test("a wrapper-only session names the doors read out of its scripts, and the reading that goes deeper (1.1)", () => {
+	const walked = walk([
+		sessionHead,
+		user("count what the run called"),
+		...wrapperTurn('const q = await tools.openspec_query({ action: "rows" }); return q;', "rows answered", false),
+		...wrapperTurn('await tools.bash({ command: "cat openspec/specs/telegram-bridge/spec.md" });', "spec text", false),
+		...wrapperTurn('await tools.openspec_row_close({ change: "c", row: "1.1" });', "Script error: PARTIAL APPLY", true),
+	]);
+	const out = report(walked, 20);
+	assert.match(
+		out,
+		/read out of the scripts: 2 planning door calls, 1 of them in scripts that died \(openspec_query 1, openspec_row_close 1\), 1 shell reading of planning files/,
+		"the doors the wrapper hid are counted and split by whether the script that carried them died: " + out
+	);
+	assert.match(out, /tools\/agent-measure\/wrapper-call-scan\.py/, "the deeper reading is named where a reader can run it: " + out);
+	assert.match(out, /doors 0 outer \/ 2 inside the wrapper, shell 0 outer \/ 1 inside/, "the window line says which of its two numbers it means: " + out);
+});
+
+test("a session whose calls are the doors themselves gains no wrapper lines (1.1)", () => {
+	const one = call("openspec_query", { action: "changes" });
+	const out = report(walk([sessionHead, user("ask the door"), one.line, resultOf(one.id, "openspec_query", "changes", false)]), 20);
+	assert.doesNotMatch(out, /read out of the scripts/, "a session that calls doors directly is not a wrapper session: " + out);
+	assert.doesNotMatch(out, /inside the wrapper/, "and its window lines stay as they were: " + out);
+	assert.match(out, /session \(1 calls\): 1 door call, 0 shell readings of planning files/, "the pair line still carries its own number: " + out);
+});
+
+test("the inside reading counts each door and keeps the dead scripts apart (1.1)", () => {
+	const alive = call("codemode", { code: 'await tools.openspec_work({ action: "next" }); await tools.openspec_work({ action: "goal" });' });
+	const dead = call("codemode", { code: 'await tools.openspec_query({ action: "rows" }); tools.openspec_row_close({ change: "c", row: "1" });' });
+	const walked = walk([sessionHead, user("two scripts"), alive.line, resultOf(alive.id, "codemode", "next row", false), dead.line, resultOf(dead.id, "codemode", "Script error: expected one of", true)]);
+	const flat = walked.windows.reduce((all, one) => all.concat(one.calls), []);
+	const share = wrapperShare(flat);
+	const inside = innerPlanningPair(flat, walked.results);
+	assert.equal(share.only, true, "the mode: every call of the session is the wrapper");
+	assert.deepEqual(inside.byDoor, [["openspec_work", 2], ["openspec_query", 1], ["openspec_row_close", 1]], "every door the scripts called is counted by name");
+	assert.equal(inside.doors, 4, "the doors the outer pair line cannot see");
+	assert.equal(inside.deadDoors, 2, "the doors that sat in a script which came back an error");
 });

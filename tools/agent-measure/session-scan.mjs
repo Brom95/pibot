@@ -545,6 +545,71 @@ export function planningPair(calls, results) {
 	return { doors: doors, shellReads: shellReads, planningFiles: planningFiles, cliVerbs: cliVerbs, otherDocs: otherDocs };
 }
 
+/** The tool a wrapper-only session shows its model: one script tool, and every real call sits inside it. */
+export const WRAPPER_TOOL = "codemode";
+
+const INNER_DOOR_CALL = /\btools\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+
+/** How much of a session's calls are the wrapper tool. `only` is the case the outer counts cannot read: every
+ * call is one script, so a door count taken from the call names counts scripts, not doors. Measured live on
+ * 2026-11-20: 701 of 701 calls were the wrapper in one session of this machine, and the pair line that reads the
+ * call names answered 0 while the scripts held 1290 door calls.
+ */
+export function wrapperShare(calls) {
+	const total = calls.length;
+	const wrapper = calls.filter((call) => call.name === WRAPPER_TOOL).length;
+	return { total: total, wrapper: wrapper, only: total > 0 && wrapper === total };
+}
+
+/** The planning pair read out of the wrapper scripts instead of out of the call names: the doors each script
+ * called, named one by one, and the readings of planning files whose command sits in a script's literal.
+ *
+ * The doors that rode in a script which came back an error are counted apart (`deadDoors`), because a door call
+ * in a script that died asked for nothing to happen afterwards: measured the same day, bash 669 with 47 in dead
+ * scripts and edit 164 with 35, so a reading that folds them in counts work that produced nothing. The deeper
+ * reading - the one naming each dead script and the error it died on - is
+ * tools/agent-measure/wrapper-call-scan.py, and the report points at it rather than repeating it.
+ */
+export function innerPlanningPair(calls, results) {
+	let doors = 0;
+	let deadDoors = 0;
+	let shellReads = 0;
+	let planningFiles = 0;
+	let cliVerbs = 0;
+	let otherDocs = 0;
+	const byDoor = new Map();
+	for (const call of calls) {
+		if (call.name !== WRAPPER_TOOL) continue;
+		const code = call.arguments && call.arguments.code;
+		if (code === undefined) continue;
+		const died = Boolean(results.get(call.id) && results.get(call.id).isError);
+		for (const match of String(code).matchAll(INNER_DOOR_CALL)) {
+			const door = match[1];
+			if (PLANNING_DOORS.indexOf(door) === -1) continue;
+			doors += 1;
+			byDoor.set(door, (byDoor.get(door) || 0) + 1);
+			if (died) deadDoors += 1;
+		}
+		if (died) continue;
+		// The script is prose to the shell; only a command literal inside it can be a reading, the same rule the
+		// prose section already applies to a codemode call.
+		const counted = new Set();
+		for (const literal of stringLiteralsOf(String(code))) {
+			// One reading is one reading: the rules overlap (a change document matches both the planning-file rule
+			// and the catch-all), and the outer pair counts a call once through classify(). The specific rule comes
+			// first in SHELL_FOR_A_TOOL, so first match is the honest attribution.
+			const rule = SHELL_FOR_A_TOOL.find((each) => each.pattern.test(literal));
+			if (!rule || counted.has(literal)) continue;
+			counted.add(literal);
+			shellReads += 1;
+			if (rule.repeatOfADoorCall === false) otherDocs += 1;
+			else if (rule.name === "openspec CLI by shell") cliVerbs += 1;
+			else planningFiles += 1;
+		}
+	}
+	return { doors: doors, deadDoors: deadDoors, shellReads: shellReads, planningFiles: planningFiles, cliVerbs: cliVerbs, otherDocs: otherDocs, byDoor: [...byDoor.entries()] };
+}
+
 /** The prose language rule and the shell's source searches: the two counts row 1.1 of
  * enforced-drafts-and-mechanical-tool-choice built, retargeted by row 5.2 of the same change. Row 1.1 paired a long
  * non-English answer with a record that a draft had been measured for it, because a gate was going to refuse the answer
@@ -744,6 +809,23 @@ export function report(walked, depth, rule) {
 	lines.push(`  planning files read by shell (${PLANNING_FILES.join(", ")}): ${pairSession.planningFiles} in the session, ${pairWindow.planningFiles} in the window`);
 	lines.push(`  planning CLI verbs run in the shell: ${pairSession.cliVerbs} in the session, ${pairWindow.cliVerbs} in the window`);
 	lines.push(`  documents under the planning tree that no planning door answers: ${pairSession.otherDocs} in the session, ${pairWindow.otherDocs} in the window - a research note, a report kept with a change, a drafted artifact`);
+	// Row 1.1 of wrapper-aware-session-counts: in a wrapper-only session the two pair lines above count scripts, not
+	// doors, and they read 0 while the scripts hold hundreds of door calls (measured: 0 answered beside 1290). The
+	// mode is named where the zeros stand, the doors are read out of the scripts, and the deeper reading - the one
+	// naming every dead script and its error - is pointed at, not repeated here.
+	const share = wrapperShare(flat);
+	if (share.wrapper > 0) {
+		const inside = innerPlanningPair(flat, walked.results);
+		const named = inside.byDoor.map(([name, count]) => `${name} ${count}`).join(", ");
+		lines.push(
+			`  wrapper-only session: ${share.wrapper} of ${share.total} calls are the wrapper tool (${WRAPPER_TOOL}), so the two lines above count the wrapper and cannot see the doors; ` +
+				`read out of the scripts: ${inside.doors} planning door calls` +
+				(inside.deadDoors ? `, ${inside.deadDoors} of them in scripts that died` : "") +
+				(named ? ` (${named})` : "") +
+				`, ${plural(inside.shellReads, "shell reading")} of planning files`
+		);
+		lines.push("  the deeper reading names every script that died and the error it died on: tools/agent-measure/wrapper-call-scan.py <session.jsonl> --top 12 --show-failures");
+	}
 
 	const gateRule = Array.isArray(rule) ? proseRule(rule) : rule && typeof rule === "object" ? rule : proseRule([]);
 	const gateSession = proseLanguageCount(walked, gateRule);
@@ -764,10 +846,14 @@ export function report(walked, depth, rule) {
 	walked.windows.slice(-12).forEach((window) => {
 		const bad = window.calls.filter((call) => wastedReason(call, walked.results.get(call.id), walked.inFlight)).length;
 		const pair = planningPair(window.calls, walked.results);
+		const insideWindow = share.wrapper > 0 ? innerPlanningPair(window.calls, walked.results) : null;
+		const pairWords = insideWindow
+			? `doors ${pair.doors} outer / ${insideWindow.doors} inside the wrapper, shell ${pair.shellReads} outer / ${insideWindow.shellReads} inside`
+			: `doors ${pair.doors}, shell ${pair.shellReads}`;
 		const tokens = window.tokens;
 		lines.push(
 			`  ${String(window.calls.length).padStart(2)} calls, ${bad} wasted, ` +
-				`in=${tokens[0]} out=${tokens[1]} cacheR=${tokens[2]} | nested ${nestedRuns(window.calls).length}, doors ${pair.doors}, shell ${pair.shellReads} | ${window.reader}`
+				`in=${tokens[0]} out=${tokens[1]} cacheR=${tokens[2]} | nested ${nestedRuns(window.calls).length}, ${pairWords} | ${window.reader}`
 		);
 	});
 	return lines.join("\n");
