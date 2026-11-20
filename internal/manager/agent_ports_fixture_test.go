@@ -75,6 +75,11 @@ type fakeAgent struct {
 	freshSessions []freshSessionAsk
 	openFreshErr  error
 
+	// freshRecord is what this fake host starts working in when it is asked to open a session of its
+	// own - the fact the new_session command of the pi adapter produces, modelled here so a test can ask
+	// what the centre does with it.
+	freshRecord string
+
 	// session, named and switched belong to the live session port.
 	session    agent.SessionMeta
 	sessionErr error
@@ -171,6 +176,9 @@ type freshSessionAsk struct {
 
 func (a *fakeAgent) OpenFreshSession(_ context.Context, _ contract.ConversationID, parentSession string) error {
 	a.freshSessions = append(a.freshSessions, freshSessionAsk{parent: parentSession, promptsBefore: len(a.prompts)})
+	if a.openFreshErr == nil && a.freshRecord != "" {
+		a.session = agent.SessionMeta{Ref: agent.SessionRef(a.freshRecord)}
+	}
 	return a.openFreshErr
 }
 

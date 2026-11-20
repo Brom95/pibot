@@ -89,6 +89,33 @@ func TestTheSuccessorOfAnOrderIsAskedForASessionOfItsOwnBeforeTheOrderedPromptAr
 	}
 }
 
+func TestASuccessorThatOpenedItsOwnRecordIsBoundToItAndReportedByName(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	ordering := writeHandoffRecord(t, dir, handoffSessionLine, handoffAssistantLine, handoffOrderLine)
+	fresh := filepath.Join(dir, "successor-record.jsonl")
+	m, _ := aWarmedManager(t, map[int64]map[string]string{12: rememberedChat(dir, ordering)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	fake := newFakeAgent(m, contract.ConversationIDFromInt64(12))
+	// The host comes up reading the record that ordered the hand-off - the fact measured live on 2026-11-20 -
+	// and moves to a record of its own only once it is asked for one.
+	fake.session = agent.SessionMeta{Ref: agent.SessionRef(ordering)}
+	fake.freshRecord = fresh
+	fake.answer = startedRun()
+
+	m.driveSessionHandoff(12)
+
+	if got := m.LastSession(12); got != fresh {
+		t.Fatalf("after the act the conversation is bound to %q, want the record the fresh process opened (%q); the ordering record was %q\nlogs:\n%s", got, fresh, ordering, logs.String())
+	}
+	if countLines(logs, "the successor works in " + fresh + " rather than in the record that ordered it") == 0 {
+		t.Fatalf("the journal does not name the two records apart: %s -> %s\nlogs:\n%s", fresh, ordering, logs.String())
+	}
+	if countLines(logs, "session_handoff_continued") != 0 {
+		t.Fatalf("a successor working in a record of its own was reported as a continuation:\n%s", logs.String())
+	}
+}
+
 func TestOneOrderEndsOneHostEvenWhenTheSameEntryIsReadTwice(t *testing.T) {
 	logs := captureLog(t)
 	dir := t.TempDir()
