@@ -341,6 +341,30 @@ test("the hand-off entry type is one spelling in the writer and in the adapter t
 	assert.ok(found, "no string constant ending in EntryType stands in " + goFile + " - the type this unit writes is not spelled on the side that reads it");
 	assert.equal(found[1], unit.HANDOFF_ENTRY_TYPE, "the Go constant and the constant this unit writes are not the same bytes: Go says \"" + found[1] + "\", this unit says \"" + unit.HANDOFF_ENTRY_TYPE + "\"");
 	console.log("HAND-OFF TYPE PINNED both sides=" + found[1] + " (read out of internal/agent/pi/session_handoff.go)");
+
+// Row 3.4 of bridge-doors-and-session-handoff: one session arms one order. The guard is in this process, and it
+// says what is already standing rather than quietly replacing it - a run that changes its mind deserves to see
+// the command it would have replaced. Whether the order was already spent is a fact the bridge owns (row 4.4),
+// not something this process remembers across processes.
+test("one session arms one order: the second ask is refused naming the command already standing (3.4)", async () => {
+	const f = restartHarness();
+	const built = [];
+	activate({ registerTool: (t) => built.push(t), on: () => undefined }, f.deps);
+	const door = built.find((t) => String(t.name) === "start_next_session");
+	assert.ok(door, "no hand-off door was registered: " + built.map((t) => String(t.name)).join(", "));
+	const first = await door.execute("k1", { command: "Finish the review the last run started." }, undefined, undefined, f.ctx);
+	assert.equal(first.details.armed, true, "the first ask arms the order: " + JSON.stringify(first.details));
+	const second = await door.execute("k2", { command: "Actually, check the tests instead." }, undefined, undefined, f.ctx);
+	const refused = text(second);
+	assert.match(refused, /refused/, "the second ask in the same session is refused out loud: " + refused.slice(0, 260));
+	assert.ok(refused.indexOf("Finish the review the last run started.") >= 0, "and the refusal names the command that already stands, rather than replacing it in silence: " + refused.slice(0, 460));
+	assert.equal(second.details.armed, false, "and nothing new is armed: " + JSON.stringify(second.details));
+	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 1, "one armed ask writes one journal line: " + f.lines.join(" | "));
+	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: refused")).length, 1, "the refusal writes one line of its own: " + f.lines.join(" | "));
+	console.log("HAND-OFF SECOND ASK refused, first command named in the refusal");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
 });
 
 	rmSync(f.dir, { recursive: true, force: true });

@@ -458,6 +458,13 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 			const raw = params && typeof params.command === "string" ? params.command : "";
 			const command = raw.replace(/\s+/g, " ").trim();
 			const reason = String((params && params.reason) || "").replace(/\s+/g, " ").trim().slice(0, HANDOFF_REASON_BOUND);
+			if (handoff.armed) {
+				deps.log(HANDOFF_LOG + " refused: this session already armed an order, so a second command was not taken");
+				return textResult(
+					"start_next_session: refused, and nothing new was armed. This session already armed one order, and the command standing for it is: \u00ab" + handoff.command + "\u00bb An armed order is one next session of this conversation, written once at this run's ending - a second ask would replace that command in silence, and a run that changed its mind deserves to read what it would have replaced. This door neither overwrites nor queues: finish this run, and the order stands as it was armed. What a spent order means for the session that already carried one is the bridge's reading, not something this process can undo.",
+					{ refused: true, armed: false, alreadyArmed: true, standingCommand: handoff.command },
+				);
+			}
 			if (command === "") {
 				deps.log(HANDOFF_LOG + " refused: no command was given, so there is nothing to hand to a later session");
 				return textResult(
