@@ -297,6 +297,65 @@ test("the unit registers the hand-off door, measures the ask, and refuses one wi
 	assert.ok(answer.indexOf("Check what the previous session committed and report what is still unverified.") >= 0, "with the command carried whole rather than summarised: " + answer.slice(0, 420));
 	assert.equal(asked.details.armed, true, "the ask is armed for this session's ending, which is what the ending writes: " + JSON.stringify(asked.details));
 	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 1, "and one accepted ask writes exactly one journal line: " + f.lines.join(" | "));
+// Row 3.2 of bridge-doors-and-session-handoff (design decision 3): the order is armed at the call and written at
+// the run's ending as ONE entry of custom type `pibot:session-handoff`, beside the `pibot:run-ending` statement -
+// at the boundary pi hands the run's own messages, because a write made from the tool call would sit before this
+// run's messages in the record and break the positional reading the bridge uses to find the order of a run.
+test("the armed order is written once, at the run's ending, beside the statement of the ending (3.2)", async () => {
+	const f = restartHarness();
+	const handlers = {};
+	const appended = [];
+	// The ask and the boundary that writes it must be the same unit's: the door this activation registered is the
+	// one whose armed state the ending reads, so the fixture keeps what registerTool was handed rather than
+	// building a second door from a second host state.
+	const built = [];
+	activate({
+		registerTool: (t) => built.push(t),
+		on: (name, handler) => { handlers[name] = handler; },
+		appendEntry: (customType, data) => appended.push({ customType: customType, data: data }),
+	}, f.deps);
+	const door = built.find((t) => String(t.name) === "start_next_session");
+	assert.ok(door, "this activation registered no hand-off door: " + built.map((t) => String(t.name)).join(", "));
+	const asked = await door.execute("h1", { command: "Check what the previous session committed and report what is still unverified.", reason: "the change is worked in more than one session" }, undefined, undefined, f.ctx);
+	assert.equal(asked.details.armed, true, "the call arms the order: " + JSON.stringify(asked.details));
+	assert.equal(appended.length, 0, "and nothing stands in the record yet: the order is this run's, and it is written only when the run reaches its ending - the tool-call write would sit before this run's messages. Appended so far: " + JSON.stringify(appended.map((e) => e.customType)));
+	await handlers.agent_end({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "The answer this run wrote." }] }] }, { cwd: f.dir });
+	const orders = appended.filter((e) => e.customType === "pibot:session-handoff");
+	assert.equal(orders.length, 1, "exactly one hand-off order stands in the agent's own record: " + JSON.stringify(appended.map((e) => e.customType)));
+	assert.deepEqual(appended.map((e) => e.customType), ["pibot:run-ending", "pibot:session-handoff"], "the order is written at the same boundary as the statement of the ending, and beside it: " + JSON.stringify(appended.map((e) => e.customType)));
+	const order = orders[0].data;
+	assert.equal(order.command, "Check what the previous session committed and report what is still unverified.", "the command travels whole, not summarised: " + JSON.stringify(order));
+	assert.equal(order.reason, "the change is worked in more than one session", "and the ordering reason travels with it: " + JSON.stringify(order));
+	assert.equal(typeof order.at, "number", "the moment is a number on the clock this process reads, the shape the bridge's reader already accepts: " + JSON.stringify(order));
+	console.log("HAND-OFF ENTRY written type=pibot:session-handoff at=" + order.at + " commandRunes=" + [...order.command].length);
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a run that asked nothing writes no order, and a settled run that never reached its ending writes none (3.2)", async () => {
+	const f = restartHarness();
+	const handlers = {};
+	const appended = [];
+	activate({
+		registerTool: () => undefined,
+		on: (name, handler) => { handlers[name] = handler; },
+		appendEntry: (customType, data) => appended.push({ customType: customType, data: data }),
+	}, f.deps);
+	await handlers.agent_end({ type: "agent_end", messages: [{ role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: "An ordinary answer." }] }] }, { cwd: f.dir });
+	assert.deepEqual(appended.map((e) => e.customType), ["pibot:run-ending"], "a run that asked nothing appends the statement of its ending and no order: " + JSON.stringify(appended.map((e) => e.customType)));
+	const second = restartHarness();
+	const handlers2 = {};
+	const appended2 = [];
+	const built2 = [];
+	activate({ registerTool: (t) => built2.push(t), on: (name, handler) => { handlers2[name] = handler; }, appendEntry: (t, d) => appended2.push({ customType: t, data: d }) }, second.deps);
+	const door2 = built2.find((t) => String(t.name) === "start_next_session");
+	assert.ok(door2, "the second activation registered no hand-off door: " + built2.map((t) => String(t.name)).join(", "));
+	await door2.execute("h2", { command: "Carry the unfinished review into the next session." }, undefined, undefined, second.ctx);
+	await handlers2.agent_settled({ type: "agent_settled", outcome: {} }, { cwd: second.dir });
+	assert.deepEqual(appended2.map((e) => e.customType), [], "the settle boundary is not where an order is written, and the armed ask does not turn into an entry there: " + JSON.stringify(appended2.map((e) => e.customType)));
+	rmSync(f.dir, { recursive: true, force: true });
+	rmSync(second.dir, { recursive: true, force: true });
+});
+
 	console.log("HAND-OFF DOOR armed commandRunes=" + asked.details.commandRunes);
 	rmSync(f.dir, { recursive: true, force: true });
 });

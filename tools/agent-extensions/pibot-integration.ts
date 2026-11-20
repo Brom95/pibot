@@ -420,6 +420,7 @@ export function makeHandoffState(): HandoffState {
 
 // The bounds of the ask, measured the way this machine measures the bounds it was burned by: the command is the
 // whole of what travels to the next session, so it is carried as written or the call is refused naming the bound.
+export const HANDOFF_ENTRY_TYPE = "pibot:session-handoff";
 const HANDOFF_COMMAND_BOUND = 4000;
 const HANDOFF_REASON_BOUND = 200;
 const HANDOFF_LOG = "hand-off:";
@@ -724,6 +725,11 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// entry that carries it outlives the process that writes it.
 		pi.on("agent_end", async (event: any) => {
 			stateRunEnding(pi, deps, (event && event.messages) || []);
+			// Row 3.2 of bridge-doors-and-session-handoff (decision 3): the order a run armed is written here and
+			// nowhere else - at the boundary pi hands the run's own messages, beside the statement of the ending.
+			// Written from the tool call it would sit before this run's messages in the record, and the bridge
+			// reads an order by where it stands after the run it belongs to.
+			stateSessionHandoff(pi, deps, handoff);
 		});
 	}
 }
@@ -876,6 +882,31 @@ export function runEndingStatement(deps: Deps, messages: any[]): RunEndingStatem
  * not name - and neither is allowed to pass silently, because the bridge's next question about this run
  * ("did the agent side say how it ended?") is answered by exactly this entry.
  */
+/**
+ * Write the order this run armed into the record the agent keeps, once, and say out loud when it cannot.
+ *
+ * Only an armed ask travels: a run that asked nothing appends nothing here, and a run whose ask was refused never
+ * armed anything. The moment is the moment of the ending - the read at the next host starts from it - and an ask
+ * that cannot be written is named rather than dropped, because the bridge's next question is whether an order
+ * stands for this conversation at all.
+ */
+function stateSessionHandoff(pi: PiHost, deps: Deps, handoff: HandoffState) {
+	if (!handoff.armed) return;
+	if (typeof pi.appendEntry !== "function") {
+		deps.log(HANDOFF_LOG + " not written: this harness gives the extension no appendEntry, so the order this run armed stands in no record a later process can read");
+		return;
+	}
+	const order = { command: handoff.command, reason: handoff.reason, at: handoff.at === null ? deps.now() : handoff.at };
+	try {
+		pi.appendEntry(HANDOFF_ENTRY_TYPE, order);
+	}
+	catch (e: unknown) {
+		deps.log(HANDOFF_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
+		return;
+	}
+	deps.log(HANDOFF_LOG + " written: one " + HANDOFF_ENTRY_TYPE + " entry carrying a " + [...order.command].length + "-rune command at " + new Date(order.at).toISOString() + ", appended at this run's ending where the bridge reads it");
+}
+
 function stateRunEnding(pi: PiHost, deps: Deps, messages: any[]) {
 	if (typeof pi.appendEntry !== "function") {
 		deps.log(RUN_ENDING_LOG + " not written: this harness gives the extension no appendEntry, so nothing states this run's ending in the agent's own record, and a bridge that later finds this process gone has only the fact of the exit to decide from");

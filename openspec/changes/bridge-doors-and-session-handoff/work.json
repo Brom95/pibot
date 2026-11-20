@@ -1,15 +1,43 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Carrying the split and the hand-off order end to end in this session.",
+    "reason": "returned to active by the reader's word: the record held paused (This session's context ended with 1.1, 1.2, 2.1, 2.2 and 3.1 closed (5 of 19, 14 open) and the tree green at 356 tests / 0 fail, committed at 3a03a08. The seam holds: no import crosses the two units, each unit directory carries its own copy of unit-support-core.js, and the run's ending statement is written only by the bridge unit (the workbench's wiring test asserts it appends no pibot:run-ending entry). What waits, in order: 3.2 (the armed hand-off ask written as one entry at the run's ending), 3.3 (its entry type pinned against the Go constant), 3.4 (one ask armed per session), then the Go side 4.1-4.3 (the adapter reads the order out of the record; the centre ends that conversation's host and raises a fresh one; the command arrives as a prompt tagged with the bridge's word), 5.x (spec deltas and the README/agent.md word), 6.x (surface counts across both units, and the catalog line for start_next_session), 7.x (install both units, restart, read the live counts). Until 3.2 and 4.x stand an armed hand-off ask changes nothing on this machine - which is why the door's answer says the act is the bridge's.) set by agent",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T08:50:42Z",
+    "set_at": "2026-11-20T11:53:19Z",
     "set_by": "agent",
     "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "left_row": "",
     "unfinished_at": "",
     "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "Carrying the split and the hand-off order end to end in this session.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T08:50:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "paused",
+        "reason": "This session's context ended with rows 1.1-1.2, 2.1-2.3 and 3.1 closed (6 of 19) and the tree green at 356 tests, 0 fail, committed at 3a03a08. What waits, in order: 3.2 (the armed hand-off ask written as one entry at the run's ending), 3.3 (its entry type pinned against the Go constant), 3.4 (one ask armed per session), then the Go side 4.1-4.3 (the adapter reads the order out of the record, the centre ends that conversation's host and raises a fresh one, the command arrives as a prompt tagged with the bridge's word), 5.x (the spec deltas and the README/agent.md word), 6.x (the surface counts and the catalog line for start_next_session), 7.x (install both units, restart, read the live counts). The hand-off door exists and arms an ask, but the bridge does not read it yet: until 3.2 and 4.x stand, an armed ask changes nothing on this machine - the door's own answer says the act is the bridge's for exactly that reason.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T11:49:38Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "paused",
+        "reason": "This session's context ended with 1.1, 1.2, 2.1, 2.2 and 3.1 closed (5 of 19, 14 open) and the tree green at 356 tests / 0 fail, committed at 3a03a08. The seam holds: no import crosses the two units, each unit directory carries its own copy of unit-support-core.js, and the run's ending statement is written only by the bridge unit (the workbench's wiring test asserts it appends no pibot:run-ending entry). What waits, in order: 3.2 (the armed hand-off ask written as one entry at the run's ending), 3.3 (its entry type pinned against the Go constant), 3.4 (one ask armed per session), then the Go side 4.1-4.3 (the adapter reads the order out of the record; the centre ends that conversation's host and raises a fresh one; the command arrives as a prompt tagged with the bridge's word), 5.x (spec deltas and the README/agent.md word), 6.x (surface counts across both units, and the catalog line for start_next_session), 7.x (install both units, restart, read the live counts). Until 3.2 and 4.x stand an armed hand-off ask changes nothing on this machine - which is why the door's answer says the act is the bridge's.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T11:50:36Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
