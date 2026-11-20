@@ -2044,6 +2044,10 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	if len(dirs) == 0 {
 		text = "No projects yet. Add one!"
 	}
+	// The projects screen browses a directory too, and its add-project control acts on that root: the root it
+	// browses from is named on the screen (row 1.3 of
+	// the-directory-picker-walks-deeper-and-names-where-it-is).
+	text = text + "\n" + directoryHereLine(root)
 	return b.drawMenuScreen(ctx, cb, chatID, text, b.projectListRows(root, dirs, page), DirectoryMaxRows)
 }
 
@@ -2052,6 +2056,16 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 // comes from the same arithmetic the file listing uses, and the browser stops putting a directory's whole tail on
 // one keyboard (row 1.2 of one-directory-screen-for-files-and-projects).
 const dirBrowserOwnRows = 4
+
+// directoryHereLine names, on the screen itself, the directory a directory screen lists: the folder mark its
+// buttons already carry, and the full path. Row 1.3 of
+// the-directory-picker-walks-deeper-and-names-where-it-is, on the reader's word of 2026-11-20 «нигде не видно
+// текущую директорию»: a page range like "1-24 of 40" counts entries of a directory the body never named, and a
+// walk that shows no position is a walk the reader cannot place. The path needs no wording of its own - it reads
+// the same in any chat language.
+func directoryHereLine(dir string) string {
+	return Folder(dir)
+}
 
 // SendDirBrowser sends the directory browser for the given root, listing
 // subdirectories so the user can select an existing project directory, choose
@@ -2110,6 +2124,9 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 			return PageCallback(ScreenDirBrowser, keys.KeyFor(root), pg)
 		}, nil)...)
 	}
+	// Row 1.3 of the-directory-picker-walks-deeper-and-names-where-it-is: the screen says which directory it
+	// lists, beside the range it names when it paginates.
+	text = text + "\n" + directoryHereLine(root)
 	// The picker is drawn against the directory budget (layout.go), the same column a file listing is drawn on.
 	return b.drawMenuScreen(ctx, cb, chatID, text, rows, DirectoryMaxRows)
 }

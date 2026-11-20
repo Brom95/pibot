@@ -112,6 +112,9 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 			return PageCallback(ScreenFileListing, b.dirKeys().KeyFor(dir), pg)
 		}, nil)...)
 	}
+	// Row 1.3 of the-directory-picker-walks-deeper-and-names-where-it-is: the listing names the directory it
+	// lists, not only that it lists something.
+	text = text + "\n" + directoryHereLine(dir)
 	// The file listing is drawn on the directory column too (layout.go's DirectoryMaxRows), the budget its page
 	// size was cut from.
 	return b.drawMenuScreen(ctx, cb, chatID, text, rows, DirectoryMaxRows)
