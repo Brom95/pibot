@@ -117,8 +117,9 @@ themselves.
 ## Who states an ending, and who closes a draft
 
 **The agent side states its own ending.** The extension this machine installs with its agent files writes it:
-`tools/agent-extensions/workbench.ts` declares `RUN_ENDING_ENTRY_TYPE = "pibot:run-ending"` and appends one
-custom entry to the agent's own session record at the `agent_end` boundary — the call site is one, line 2975.
+`tools/agent-extensions/pibot-integration.ts` — the bridge unit, installed beside the workbench unit — declares
+`RUN_ENDING_ENTRY_TYPE = "pibot:run-ending"` (line 768) and appends one custom entry to the agent's own session record at the
+`agent_end` boundary: the call site is one, `pibot-integration.ts:931`.
 A run that never reaches that boundary says nothing about itself, and naming that absence is the centre's job,
 below. The adapter is the only reader of the entry (`internal/agent/pi/run_ending_statement.go`), and what it
 gives back is one question answered in this project's words: `agent.SessionRecords.EndingStatement` returning
@@ -136,9 +137,11 @@ nobody state anything — then the exit names the absence itself, `contract.RunE
 replaced, `stop="" kind=""`, is what the journal carried at 2026-11-14 19:27:54 and again at 2026-11-17
 13:26:06. The three kind names a statement can carry — `without_answer_words`, `call_not_executed`,
 `run_aborted` — are spelled once in `internal/contract/run_ending.go`, and the extension copies those spellings
-(`workbench.ts:2512-2514`), because a name that drifts by one word arrives as an unrecognised cause. The
+(`pibot-integration.ts:774-776`), because a name that drifts by one word arrives as an unrecognised cause. The
 fourth name above, `process_death_without_statement`, is never stated by the agent side: it names an absence,
-and only the side that watched the process go can name one. The
+and only the side that watched the process go can name one. The same unit writes the statement of an
+ordered hand-off: `HANDOFF_ENTRY_TYPE = "pibot:session-handoff"` (line 423), appended at `pibot-integration.ts:908` — the
+workbench unit appends no such entry. The
 reading that owns the exit's order is `internal/manager/exit_uses_the_statement_test.go`; the sentence a reader
 is given for an undeclared death is pinned in `internal/ui/telegram/undeclared_death_notice_test.go`.
 

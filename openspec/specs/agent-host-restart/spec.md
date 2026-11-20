@@ -2,7 +2,9 @@
 
 ## Purpose
 Lets the run that is answering a chat end the one process that is answering it, so code the project has already
-installed is read without restarting every other chat with it — and bounds that act so it cannot become a loop.
+installed is read without restarting every other chat with it — and bounds that act so it cannot become a loop. A run may also
+order the next session of this conversation to carry on the work it did not finish, which ends this host and raises a fresh
+process for the same chat; the same bounds keep a chain of such orders from running.
 
 ## Requirements
 
