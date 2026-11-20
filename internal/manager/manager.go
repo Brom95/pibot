@@ -2029,6 +2029,14 @@ func (s *Session) handleNotice(n agent.Notice) {
 		s.applyWords(n.Block)
 	case agent.NoticeEnds:
 		s.finish(n.Ending)
+		// The order a run placed for its own next session is acted on after the run ending is finished, and on a
+		// goroutine of its own: the act ends this conversation host, so it must not run inside the handler of a
+		// notice the process being ended is still sending (row 4.2 of bridge-doors-and-session-handoff).
+		if s.Manager != nil {
+			if chatID, ok := s.ConvID.Int64(); ok {
+				go s.Manager.driveSessionHandoff(chatID)
+			}
+		}
 	case agent.NoticeSettled:
 		// An ending held for a closing ask is not final just because pi settled. Measured on this daemon on
 		// 2026-11-03 at 22:31:55: agent_end and agent_settled arrived in the same second, and the
