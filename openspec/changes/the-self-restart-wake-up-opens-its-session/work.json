@@ -3,7 +3,7 @@
     "state": "active",
     "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T15:31:45Z",
+    "set_at": "2026-11-20T15:32:46Z",
     "set_by": "agent",
     "left_row": "",
     "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
@@ -16,8 +16,44 @@
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T15:31:45Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
       }
     ]
   },
-  "tasks": {}
+  "tasks": {
+    "2.1": {
+      "files": [
+        "internal/agent/pi/live.go"
+      ],
+      "notes": [
+        "Measured in the exploration: 7 journal lines match self-restart wake-up today; could not open its session appears 5 times since 2026-11-18, twice today (14:54:31, 15:11:14). The raise probes with answersAStateRead -> cli.SessionInfo bounded by probeContext (internal/agent/pi/live.go); two unusable answers end it as errNoUsableRead at live.go:202. Not yet known: whether SessionInfo never answers on a freshly raised host, answers later than the probe bound allows, or answers in a shape the client cannot read. The fix differs per answer - a longer or staged readiness wait, versus a different state read to probe with."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/self_restart.go"
+      ],
+      "notes": [
+        "Journal today: 15:10:44 self-restart exit ... the accepted ask of 2026-11-20T18:04:37+03:00 is owed to the next process of this conversation; 15:11:14 the wake-up failed and the line says the wake-up stays owed to the next ... The conversation sat idle until the reader typed. The reader had to poke the session twice today (his word 2026-11-20: you restarted but again could not start yourself)."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/agent/pi/live.go"
+      ],
+      "notes": [
+        "Measured 2026-11-20: the conversation has one session record today, 2026-11-20T08-05-26-028Z_01a1f7fd-298b-77d0-a4a5-a64eadaa65e7.jsonl, last written 18:27. The ordered hand-off at 14:27 and the self-restarts at 14:54 and 15:11 all continued that same session id - no new session file for either mechanism. The reader measured the same fact as a context status that did not change after a restart. The hand-off spec promises a fresh session of the same conversation, separate from the one that changed code."
+      ]
+    }
+  }
 }
