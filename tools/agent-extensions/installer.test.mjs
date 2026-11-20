@@ -333,7 +333,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// Row 2.1: the bridge unit holds the doors whose act is the bridge's - the reader's question door, the one
 		// host restart a run may reach, the journal reader. One claimant each, which is what the retired `user-ask`
 		// unit and the workbench's own list are held against (row 1.2's guarantee, read here as well as in bash).
-		"pibot-integration": ["ask_user_question", "restart_own_host", "service_journal"],
+		"pibot-integration": ["ask_user_question", "restart_own_host", "service_journal", "start_next_session"],
 		// The two lists are held against each other below: one tool name claimed by both units is the state this
 		// split exists to end.
 	};

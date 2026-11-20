@@ -66,7 +66,7 @@ test("a session in another mode keeps the exposure the doors carry today, unit b
 	const bridgeDeferred = doors.bridge.filter((t) => t.exposure === "deferred").map((t) => String(t.name));
 	assert.deepStrictEqual(bridgeDeferred, [], "the bridge unit defers nothing of its own in another mode: " + bridgeDeferred.join(", "));
 	const bridgeDeclared = doors.bridge.map((t) => String(t.name)).sort();
-	assert.deepStrictEqual(bridgeDeclared, ["restart_own_host", "service_journal"], "the bridge unit declares in another mode: " + bridgeDeclared.join(", "));
+	assert.deepStrictEqual(bridgeDeclared, ["restart_own_host", "service_journal", "start_next_session"], "the bridge unit declares in another mode: " + bridgeDeclared.join(", "));
 });
 
 // Row 3.2 of the-rules-name-the-way-to-a-tool-not-the-tools: the mode these doors follow is the harness's own, read at
@@ -99,11 +99,11 @@ test("the mode the exposure rule follows is read from the harness, not defaulted
 	const handDeferred = ["agent_surface", "openspec_install_state", "openspec_install_update", "openspec_project"];
 	// In that mode every machine door of both units stands deferred - the workbench's nine and the two the
 	// bridge unit took - and only the question door keeps its own direct reach.
-	const machineDeferred = ["agent_surface", "openspec_change", "openspec_install_state", "openspec_install_update", "openspec_project", "openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal"].sort();
-	assert.strictEqual(surfaces.only.deferred.length, 11, "a host reporting codemode.mode only got " + surfaces.only.deferred.length + " deferred doors of 11 machine doors; declared: " + surfaces.only.declared.join(", "));
+	const machineDeferred = ["agent_surface", "openspec_change", "openspec_install_state", "openspec_install_update", "openspec_project", "openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal", "start_next_session"].sort();
+	assert.strictEqual(surfaces.only.deferred.length, 12, "a host reporting codemode.mode only got " + surfaces.only.deferred.length + " deferred doors of the 12 machine doors of both units; declared: " + surfaces.only.declared.join(", "));
 	assert.deepStrictEqual(surfaces.only.deferred, machineDeferred, "the machine doors a codemode-only session is not shown: " + surfaces.only.deferred.join(", "));
 	assert.deepStrictEqual(surfaces.only.declared, ["ask_user_question"], "the one name declared to a codemode-only session: " + surfaces.only.declared.join(", "));
 	assert.deepStrictEqual(surfaces.on.deferred, handDeferred, "a host reporting codemode.mode on deferred the doors the workbench's own definitions defer by hand; expected " + handDeferred.join(", ") + ", got " + surfaces.on.deferred.join(", "));
-	assert.strictEqual(surfaces.on.declared.length, 8, "a host reporting codemode.mode on declared " + surfaces.on.declared.length + " doors (five of the workbench's own, two of the bridge unit's, and the question door): " + surfaces.on.declared.join(", "));
-	assert.strictEqual(surfaces.unknown.deferred.length, 11, "a host naming no mode got " + surfaces.unknown.deferred.length + " deferred doors; the surface this repository registers today is the fallback: " + surfaces.unknown.declared.join(", "));
+	assert.strictEqual(surfaces.on.declared.length, 9, "a host reporting codemode.mode on declared " + surfaces.on.declared.length + " doors (five of the workbench's own, three of the bridge unit's, and the question door): " + surfaces.on.declared.join(", "));
+	assert.strictEqual(surfaces.unknown.deferred.length, 12, "a host naming no mode got " + surfaces.unknown.deferred.length + " deferred doors; the surface this repository registers today is the fallback: " + surfaces.unknown.declared.join(", "));
 });

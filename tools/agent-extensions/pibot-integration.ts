@@ -405,6 +405,88 @@ function clockWords(ms: number): string {
 	return s < 60 ? s + "s" : Math.floor(s / 60) + "m" + (s % 60) + "s";
 }
 
+
+/** The next session of this conversation, asked for by the run that ends before it exists (row 3.1). */
+export type HandoffState = {
+	armed: boolean;
+	command: string;
+	reason: string;
+	at: number | null;
+};
+
+export function makeHandoffState(): HandoffState {
+	return { armed: false, command: "", reason: "", at: null };
+}
+
+// The bounds of the ask, measured the way this machine measures the bounds it was burned by: the command is the
+// whole of what travels to the next session, so it is carried as written or the call is refused naming the bound.
+const HANDOFF_COMMAND_BOUND = 4000;
+const HANDOFF_REASON_BOUND = 200;
+const HANDOFF_LOG = "hand-off:";
+
+function startNextSessionTool(deps: Deps, handoff: HandoffState) {
+	return {
+		name: "start_next_session",
+		label: "Ask the bridge to open this conversation's next session with a command",
+		description:
+			"Hand a piece of work to the session that comes after this one. The act is" +
+			" the bridge's, never this process's: at this run's ending the bridge ends" +
+			" the host of this conversation and raises a fresh session of the same" +
+			" conversation whose first prompt is your command, tagged in its own words as" +
+			" the bridge's. The moment is after this run ends - never during it: this" +
+			" process keeps answering until its run settles, and nothing you are asked to" +
+			" do here is done by the session you name. Use it to separate a session that" +
+			" changes code from a session that checks it, or to carry on work this run" +
+			" cannot finish inside itself. What this tool never does: it starts no session," +
+			" ends no process, reaches no other chat and no service, waits for nothing, and" +
+			" never reads the answer of the session it asks for. The command is required," +
+			" carried whole, and bounded at " + HANDOFF_COMMAND_BOUND + " runes; a blank" +
+			" one is refused because there is then nothing to hand over.",
+		promptSnippet: "Ask the bridge to open this conversation's next session with your command as its first prompt; the act is the bridge's, after this run ends.",
+		promptGuidelines: [
+			"Say out loud in your answer that the next session, not this one, will do the work, and what you expect it to report. This run keeps going after the ask: arming it changes nothing about what you do now.",
+		],
+		parameters: {
+			type: "object",
+			properties: {
+				command: { type: "string", description: "Required. What the next session is to begin with, in your own words - it arrives as that session's first prompt, whole. Up to " + HANDOFF_COMMAND_BOUND + " runes; blank or absent is refused." },
+				reason: { type: "string", description: "Optional. Why this belongs to a session that does not exist yet (up to " + HANDOFF_REASON_BOUND + " characters). It travels with the ask for whoever reads the record; nothing branches on it." },
+			},
+		},
+		async execute(_id: string, params: Record<string, unknown>) {
+			const raw = params && typeof params.command === "string" ? params.command : "";
+			const command = raw.replace(/\s+/g, " ").trim();
+			const reason = String((params && params.reason) || "").replace(/\s+/g, " ").trim().slice(0, HANDOFF_REASON_BOUND);
+			if (command === "") {
+				deps.log(HANDOFF_LOG + " refused: no command was given, so there is nothing to hand to a later session");
+				return textResult(
+					"start_next_session: refused, and nothing was armed. The ask exists to hand a piece of work to a session that does not exist yet, and `command` was " + (raw === "" ? "absent" : "blank") + " - with no command there is nothing for that session to begin with. Send the instruction in your own words, up to " + HANDOFF_COMMAND_BOUND + " runes. `reason` stays optional.",
+					{ refused: true, armed: false },
+				);
+			}
+			if ([...command].length > HANDOFF_COMMAND_BOUND) {
+				const runes = [...command].length;
+				deps.log(HANDOFF_LOG + " refused: the command is " + runes + " runes, over the bound of " + HANDOFF_COMMAND_BOUND);
+				return textResult(
+					"start_next_session: refused, and nothing was armed. The command is " + runes + " runes, over the bound this door holds (" + HANDOFF_COMMAND_BOUND + "), and it is carried whole rather than cut: a command trimmed by a tool is not the command its author wrote. Write it shorter, or name the file and the change you mean.",
+					{ refused: true, armed: false, commandRunes: runes, bound: HANDOFF_COMMAND_BOUND },
+				);
+			}
+			handoff.armed = true;
+			handoff.command = command;
+			handoff.reason = reason;
+			handoff.at = deps.now();
+			deps.log(HANDOFF_LOG + " armed: the next session of this conversation is asked for, the command is " + [...command].length + " runes" + (reason === "" ? "" : ", the reason given: " + reason) + "; the act is the bridge's, at this run's ending");
+			return textResult(
+				"start_next_session: armed. Nothing is opened by this call and nothing ends: the ask is this session's, and the act that carries it out is the bridge's - at this run's ending it ends the host of this conversation and raises a fresh session of it, whose first prompt is the command below, tagged as the bridge's own words. That moment is after this run ends, never during it, and this run keeps going: you are not being asked to stop, and the work you name will not be done by you now.\n" +
+					"The command, carried whole: \u00ab" + command + "\u00bb" + (reason === "" ? "" : "\nWhy it belongs to a later session: " + reason) + "\n" +
+					"What this never does: no session is started here, no process is ended here, no other chat or any service is reached, nothing is waited for, and the answer of that next session is not read back into this one.",
+				{ refused: false, armed: true, commandRunes: [...command].length, reason: reason, at: new Date(handoff.at).toISOString() },
+			);
+		},
+	};
+}
+
 function selfRestartTool(deps: Deps, host: HostRestartState) {
 	return {
 		name: "restart_own_host",
@@ -512,7 +594,7 @@ export function hostSettledGuard(deps: Deps, host: HostRestartState) {
 	};
 }
 
-export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), mode: string = SCRIPT_ONLY_MODE) {
+export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), mode: string = SCRIPT_ONLY_MODE, handoff: HandoffState = makeHandoffState()) {
 	// The journal reader. Everything in it is a question asked of the machine's own journal and unit files: it
 	// starts nothing, stops nothing, restarts nothing - the reading of a control is the operator's or the
 	// reader's named word, and this tool holds no such word. Its reason for existing is measured: 23 hand-built
@@ -595,7 +677,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	// that moved: in a codemode-only session every door this unit registers is deferred, and the mode comes from
 	// the harness, not from a name this repository keeps to itself. The question door keeps the reach its own
 	// definition gives it, which is what it had while it stood beside the workbench's doors.
-	const doors = [restartOwnHost, serviceJournalTool];
+	const handOffTool = startNextSessionTool(deps, handoff);
+	const doors = [restartOwnHost, serviceJournalTool, handOffTool];
 	if (mode !== SCRIPT_ONLY_MODE) return doors;
 	return doors.map((door: Record<string, unknown>) => ({ ...door, exposure: "deferred" }));
 }
@@ -621,12 +704,13 @@ function rawHarnessMode(pi: PiHost): string {
 export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
 	const host = makeHostRestartState();
+	const handoff = makeHandoffState();
 	// The mode is asked when the doors are registered, not when the module loads: a session resumed under its own
 	// transcript restores the loadout recorded there, and a deferral decided at load time would be a claim about a
 	// session that has not started yet.
 	const mode = modeFromHarness(deps.sessionMode() !== "" ? deps.sessionMode() : rawHarnessMode(pi));
 	pi.registerTool(askDoorTool(deps));
-	for (const tool of buildTools(deps, host, mode)) pi.registerTool(tool);
+	for (const tool of buildTools(deps, host, mode, handoff)) pi.registerTool(tool);
 	if (typeof pi.on === "function") {
 		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
 		// pi's final boundary - after the answer this run wrote has been delivered. Row 2.1 of

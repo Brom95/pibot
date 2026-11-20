@@ -67,14 +67,14 @@ function restartHarness(o) {
 	return f;
 }
 
-test("the bridge extension registers the question door, the host-restart door and the journal door, and nothing else", () => {
+test("the bridge extension registers the question door, the two machine doors and the hand-off door, and nothing else", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t) }, {
 		runProgram: async () => ({ code: 0, stdout: "", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 	});
 	const names = registered.map((t) => String(t.name)).sort();
-	assert.deepEqual(names, ["ask_user_question", "restart_own_host", "service_journal"], "registered: " + names.join(", "));
+	assert.deepEqual(names, ["ask_user_question", "restart_own_host", "service_journal", "start_next_session"], "registered: " + names.join(", "));
 	// The reach each door carries on this unit's first day of its own is pinned here, because row 2.1 is a move and
 	// not a change of reach: the question door is declared today (user-ask.ts sets no exposure field on it), and the
 	// two machine doors follow the mode rule the workbench applied to them while they stood there.
@@ -83,15 +83,15 @@ test("the bridge extension registers the question door, the host-restart door an
 	assert.notEqual(String(byName.ask_user_question.exposure || "direct"), "deferred", "the question door keeps the reach its own definition gives it");
 });
 
-test("a codemode-only session is handed the two machine doors of this unit deferred, and another mode declares them", () => {
+test("a codemode-only session is handed this unit's machine doors deferred, and another mode declares them", () => {
 	const doors = buildTools(makeDeps({}), makeHostRestartState());
 	const declared = doors.filter((t) => String(t.exposure || "direct") !== "deferred").map((t) => String(t.name));
 	assert.deepStrictEqual(declared, [], declared.length + " door(s) of this unit stand declared to a codemode-only session: " + declared.join(", "));
 	const names = doors.map((t) => String(t.name)).sort();
-	assert.deepEqual(names, ["restart_own_host", "service_journal"], "the machine doors this unit registers: " + names.join(", "));
+	assert.deepEqual(names, ["restart_own_host", "service_journal", "start_next_session"], "the machine doors this unit registers: " + names.join(", "));
 	const other = buildTools(makeDeps({}), makeHostRestartState(), "plain-tools");
 	const deferred = other.filter((t) => t.exposure === "deferred").map((t) => String(t.name));
-	assert.deepStrictEqual(deferred, [], "in another mode neither machine door is deferred: " + deferred.join(", "));
+	assert.deepStrictEqual(deferred, [], "in another mode no machine door of this unit is deferred: " + deferred.join(", "));
 });
 
 // ---- restart_own_host (change the-agent-restarts-its-own-host) ----
@@ -277,6 +277,30 @@ test("the unit that writes a run's ending statement writes it in the Go side's o
 		assert.ok(spellings.includes(writerKinds[name]), name + " is spelled as \"" + writerKinds[name] + "\" here and appears in no spelling of internal/contract/run_ending.go (" + spellings.join(", ") + ")");
 	}
 	console.log("ENDING STATEMENT BY pibot-integration entry=" + appended[0].customType + " kind=" + written + " spellings=" + spellings.join(","));
+// Row 3.1 of bridge-doors-and-session-handoff: a run may ask for the session that comes after its own, and the
+// door that takes the ask says whose act carries it out. The precedent for the words is restart_own_host: a door
+// that arms an act this process never performs has to say so, because an answer that promised a session this
+// process opens would be read as one that already happened.
+test("the unit registers the hand-off door, measures the ask, and refuses one with no command (3.1)", async () => {
+	const f = restartHarness();
+	const door = tool(f, "start_next_session");
+	const empty = await door.execute("h1", { command: "   " }, undefined, undefined, f.ctx);
+	assert.match(text(empty), /refused/, "an ask with no command is refused out loud: " + text(empty).slice(0, 220));
+	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 0, "a refused ask arms nothing and writes no journal line: " + f.lines.join(" | "));
+	const missing = await door.execute("h2", {}, undefined, undefined, f.ctx);
+	assert.match(text(missing), /command/, "and the refusal names the argument that was missing: " + text(missing).slice(0, 220));
+	const asked = await door.execute("h3", { command: "Check what the previous session committed and report what is still unverified.", reason: "the change is worked in more than one session" }, undefined, undefined, f.ctx);
+	const answer = text(asked);
+	assert.match(answer, /bridge/, "the answer names whose act carries the ask out: " + answer.slice(0, 300));
+	assert.match(answer, /after this run ends|at this run's settle/, "and the moment it is carried out, which is never during this run: " + answer.slice(0, 300));
+	assert.match(answer, /never|no session/, "and it says what this process does not do: " + answer.slice(0, 300));
+	assert.ok(answer.indexOf("Check what the previous session committed and report what is still unverified.") >= 0, "with the command carried whole rather than summarised: " + answer.slice(0, 420));
+	assert.equal(asked.details.armed, true, "the ask is armed for this session's ending, which is what the ending writes: " + JSON.stringify(asked.details));
+	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 1, "and one accepted ask writes exactly one journal line: " + f.lines.join(" | "));
+	console.log("HAND-OFF DOOR armed commandRunes=" + asked.details.commandRunes);
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
 	rmSync(f.dir, { recursive: true, force: true });
 });
 

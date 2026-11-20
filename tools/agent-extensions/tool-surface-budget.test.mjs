@@ -71,7 +71,12 @@ const QUESTIONNAIRE_DESCRIPTION_BOUND = 1900;
 // because the plain 1800 would ask for the bounds to come out of a description whose whole job is to keep a
 // refusal from happening.
 
-const DEFERRED_TOTAL_BOUND = 33000;
+// Row 3.1 of bridge-doors-and-session-handoff added a door to this set: the hand-off door, whose own text
+// measures 1599 characters. The deferred total this test measured on 2026-11-20 is 34584 over 12 doors, and the
+// bound moves to the figure reached for the same reason it sat at 33000 - growth back into a door is a failing
+// test rather than a note. The trim debt is unchanged: 4447 characters were taken out of deferred text on
+// 2026-11-19, and the hand-off door is the newest reason to trim the three OpenSpec doors that weigh most.
+const DEFERRED_TOTAL_BOUND = 34600;
 
 // Row 1.1 of deferred-door-text-is-bounded-and-guidelines-become-refusals: the deferred doors are what a session
 // actually pays, so they get a bound of their own. Measured by this same test on 2026-11-19, before any trim: 11
