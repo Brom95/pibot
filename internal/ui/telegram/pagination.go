@@ -93,19 +93,31 @@ func PaginateSessions(total int, page int, perPage int) Pagination {
 // on one page; past that the listing pays Prev and Next two rows more and shows 8. Row 2.2 of
 // files-travel-between-the-chat-and-the-project, and the numbers a test quotes.
 const (
-	FilesPerPageUnpaginated = MaxRows
-	FilesPerPagePaginated   = MaxRows - 2
+	FilesPerPageUnpaginated = DirectoryMaxRows
+	FilesPerPagePaginated   = DirectoryMaxRows - 2
 )
 
+// projectListOwnRows is how many rows the projects screen spends on controls of its own: add-project, and the way
+// back to the start menu. Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is adds the row back to
+// the directory one level up, and this number moves with it.
+const projectListOwnRows = 2
+
+// ProjectListPagination paginates the projects screen at the rows its own controls leave it, which is what the
+// screen rule of telegram-ui-menu says the bound must come from. It used to take its page size from
+// GeneralPagination's hardcoded five (the same file), a number no screen was measured against.
+func ProjectListPagination(total, page int) (Pagination, int) {
+	return DirectoryPagination(total, page, projectListOwnRows)
+}
+
 // DirectoryPageSizes answers how many entries a directory screen carries on one keyboard, given the rows that
-// screen spends on its own controls. It is the screen rule of layout.go unchanged - ten rows, one control each -
-// with the screen's own rows counted in: a directory that fits the budget is one page, and past it the screen pays
+// screen spends on its own controls. It is the screen rule of layout.go - one control per row - read against the
+// directory budget (DirectoryMaxRows) with the screen's own rows counted in: a directory that fits the budget is one page, and past it the screen pays
 // Prev and Next two rows more. Row 1.2 of one-directory-screen-for-files-and-projects puts both directory screens
 // of the bridge under this one arithmetic, because they spend different rows on themselves: the project-choice
 // browser on choose, create, up and back, the file listing on the row back to its parent, and only when it sits
 // below the project the chat works in. Replaces FileListingPagination, which stated the same rule for one screen.
 func DirectoryPageSizes(ownRows int) (int, int) {
-	return MaxRows - ownRows, MaxRows - ownRows - 2
+	return DirectoryMaxRows - ownRows, DirectoryMaxRows - ownRows - 2
 }
 
 // DirectoryPagination paginates a directory screen at the page size its own rows leave, and answers that number

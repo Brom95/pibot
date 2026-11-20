@@ -2,6 +2,8 @@ package telegram
 
 import (
 	"context"
+	"strconv"
+
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/telegram"
 	"path/filepath"
@@ -17,7 +19,9 @@ import (
 //
 // Every screen is drawn here through the path the reader reaches it by, and every row of the keyboard that path
 // produced is counted. The row budget is checked in the same sweep, because one control per row is what makes a
-// long column, and the budget is what stops it (MaxRows, ten rows).
+// long column, and the budget is what stops it: MaxRows, ten rows, for a menu; DirectoryMaxRows for a screen that
+// lists a directory tree (row 1.2 of the-directory-picker-walks-deeper-and-names-where-it-is). The sweep names
+// which budget each screen is measured against, so a longer column is checked and not excused.
 func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 	root := t.TempDir()
 	project := filepath.Join(root, "project")
@@ -28,9 +32,11 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 			Ref: agent.SessionRef(filepath.Join(project, "20261114-120000-sessio000000000abcdef.jsonl")),
 		})
 	}
+	// A projects list that runs over the page it is given, so the paging controls of the screen are drawn and
+	// measured rather than described.
 	dirs := []string{project}
-	for i := 0; i < 6; i++ {
-		dirs = append(dirs, filepath.Join(root, "project-"+string(rune('a'+i))))
+	for i := 1; i <= 29; i++ {
+		dirs = append(dirs, filepath.Join(root, "project-"+strconv.Itoa(i)))
 	}
 
 	h := &stubAgent{dirs: dirs, lastDir: project, sessions: sessions}
@@ -120,9 +126,10 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 		}},
 	}
 
-	// The projects screen keeps the five-item page it has today (row 4.2), and five projects plus Add, Back
-	// and the paging controls sit inside the ten-row budget: the screen builder is checked directly here so
-	// the number is quoted rather than inferred from the keyboard.
+	// The projects screen takes its page size from the rows its own controls leave it (row 1.2 of
+	// the-directory-picker-walks-deeper-and-names-where-it-is), not from the five that GeneralPagination wrote
+	// into it: the directory budget less add-project and back, and two rows less again once the list paginates.
+	// The screen builder is checked directly here so the number is quoted rather than inferred from the keyboard.
 	prows := b.projectListRows(root, dirs, 1)
 	projectItems := 0
 	for _, row := range prows {
@@ -130,12 +137,15 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 			projectItems++
 		}
 	}
-	t.Logf("projects screen: %d projects on a page, %d rows in total (the budget is %d)", projectItems, len(prows), MaxRows)
-	if projectItems != 5 {
-		t.Errorf("the projects screen shows %d projects on a page, want the 5 it has always shown", projectItems)
+	unpaginated, paginated := DirectoryPageSizes(projectListOwnRows)
+	t.Logf("projects screen: %d projects on a page of %d, %d rows in total (the directory budget is %d, its page sizes %d and %d)",
+		projectItems, len(dirs), len(prows), DirectoryMaxRows, unpaginated, paginated)
+	if projectItems != paginated {
+		t.Errorf("the projects screen shows %d projects on a page of %d, want the %d its own rows leave it (the %d-row directory budget less add-project, back, Prev and Next)",
+			projectItems, len(dirs), paginated, DirectoryMaxRows)
 	}
-	if len(prows) > MaxRows {
-		t.Errorf("the projects screen carries %d rows, the budget is %d", len(prows), MaxRows)
+	if len(prows) > DirectoryMaxRows {
+		t.Errorf("the projects screen carries %d rows, the directory budget is %d", len(prows), DirectoryMaxRows)
 	}
 
 	for _, s := range screens {
@@ -148,7 +158,8 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 		for _, row := range rows {
 			widths = append(widths, len(row))
 		}
-		t.Logf("%s: %d rows, widths %v (the budget is %d)", s.what, len(rows), widths, MaxRows)
+		limit := screenRowBudget(s.what)
+		t.Logf("%s: %d rows, widths %v (the budget is %d)", s.what, len(rows), widths, limit)
 		for i, row := range rows {
 			if len(row) != 1 {
 				words := make([]string, 0, len(row))
@@ -159,9 +170,21 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 				t.Errorf("%s: row %d carries %d controls (%v); a row of a menu carries one", s.what, i, len(row), words)
 			}
 		}
-		if len(rows) > MaxRows {
-			t.Errorf("%s: the screen carries %d rows, the budget is %d", s.what, len(rows), MaxRows)
+		if len(rows) > limit {
+			t.Errorf("%s: the screen carries %d rows, the budget is %d", s.what, len(rows), limit)
 		}
+	}
+}
+
+// screenRowBudget names the row budget each screen of the sweep is measured against: the ten rows of a menu, or
+// the directory column of a screen that lists a directory tree (layout.go, row 1.2 of
+// the-directory-picker-walks-deeper-and-names-where-it-is).
+func screenRowBudget(what string) int {
+	switch what {
+	case "the projects screen, a page of a list that runs over", "the directory browser":
+		return DirectoryMaxRows
+	default:
+		return MaxRows
 	}
 }
 

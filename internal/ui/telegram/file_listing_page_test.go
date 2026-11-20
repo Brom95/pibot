@@ -15,10 +15,12 @@ import (
 	"github.com/brom/pibot/internal/telegram"
 )
 
-// listingPages is the fixture's file count and the count of controls one keyboard carries: past that number
-// the listing has to continue, and the fixture is deliberately two entries over the limit so a listing that
-// drops a tail drops a known count.
-const listingPages = MaxRows + 2
+// listingPages is the fixture's file count, set two entries over the count of entries one page of a file
+// listing carries (DirectoryMaxRows, layout.go - the column row 1.2 of
+// the-directory-picker-walks-deeper-and-names-where-it-is gives a directory screen): past that number the
+// listing has to continue, and the fixture is deliberately two entries over the limit so a listing that drops a
+// tail drops a known count.
+const listingPages = DirectoryMaxRows + 2
 
 // writeListingFixture fills one directory with listingPages files named a01.txt ... a12.txt, and answers the
 // names in the order the listing sorts them.
@@ -145,16 +147,16 @@ func TestFileListingCarriesOneKeyboardWorthAtMost(t *testing.T) {
 		t.Fatalf("the file listing failed: %v", err)
 	}
 	rows := sentListingKeyboard(t, ft)
-	if len(rows) > MaxRows {
+	if len(rows) > DirectoryMaxRows {
 		t.Fatalf("the first listing carries %d controls on one keyboard, which carries %d: %d of the directory's %d entries have no page to be shown on",
-			len(rows), MaxRows, len(rows)-MaxRows, listingPages)
+			len(rows), DirectoryMaxRows, len(rows)-DirectoryMaxRows, listingPages)
 	}
 	// The listing that cannot fit one message has to say so with a control, not with a shorter answer.
 	data, labels := pageControlData(rows)
 	// The numbers this screen states, printed for the journal: the two page sizes the screen rule leaves
 	// the listing, and what the first listing actually carried.
 	t.Logf("the file listing's page sizes: %d on a screen that fits, %d once it paginates, row budget %d; the first listing carried %d entries and %d continuation control(s)",
-		FilesPerPageUnpaginated, FilesPerPagePaginated, MaxRows, len(listedEntries(t, rows, b)), len(data))
+		FilesPerPageUnpaginated, FilesPerPagePaginated, DirectoryMaxRows, len(listedEntries(t, rows, b)), len(data))
 	if len(data) == 0 {
 		t.Fatalf("the first listing carries %d of %d entries and offers no control to continue with: %d entries are out of the reader's reach, and the labels were %v",
 			len(listedEntries(t, rows, b)), listingPages, listingPages-len(listedEntries(t, rows, b)), labels)
@@ -207,8 +209,8 @@ func TestFileListingPagesTogetherCoverTheDirectory(t *testing.T) {
 			t.Fatalf("the press on %q failed: %v", next, err)
 		}
 		rows = pressedListingKeyboard(t, ft)
-		if len(rows) > MaxRows {
-			t.Fatalf("page %d carries %d controls, past the %d the screen rule carries", walked, len(rows), MaxRows)
+		if len(rows) > DirectoryMaxRows {
+			t.Fatalf("page %d carries %d controls, past the %d the screen rule carries", walked, len(rows), DirectoryMaxRows)
 		}
 	}
 

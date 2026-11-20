@@ -36,13 +36,15 @@ func richMenuMessage(text string) map[string]any {
 // change is not the shape the rich edit wants — the screen still reaches him: as a message of its own, with its
 // controls. The message id that would not take the edit is named in the journal, because how often that happens
 // is a fact the next reading should be able to measure instead of guess.
-func (b *Bot) drawMenuScreen(ctx context.Context, cb *telegram.TelegramCallbackQuery, chatID int64, text string, rows []Row) error {
+// The budget is the last argument, and it travels with the keyboard through both rungs of the redraw and the
+// message of its own, so a screen is measured against the same budget whichever way it was drawn.
+func (b *Bot) drawMenuScreen(ctx context.Context, cb *telegram.TelegramCallbackQuery, chatID int64, text string, rows []Row, budget ...int) error {
 	if cb == nil || cb.Message == nil || cb.Message.ID == 0 {
-		return b.SendRichMenu(ctx, chatID, text, rows)
+		return b.SendRichMenu(ctx, chatID, text, rows, budget...)
 	}
-	if err := b.editMenuScreen(ctx, chatID, cb.Message.ID, text, rows); err != nil {
+	if err := b.editMenuScreen(ctx, chatID, cb.Message.ID, text, rows, budget...); err != nil {
 		log.Printf("pibot: menu redraw refused chat=%d message=%d: %v; the screen goes to the reader in a message of its own", chatID, cb.Message.ID, err)
-		return b.SendRichMenu(ctx, chatID, text, rows)
+		return b.SendRichMenu(ctx, chatID, text, rows, budget...)
 	}
 	return nil
 }
@@ -53,8 +55,8 @@ func (b *Bot) drawMenuScreen(ctx context.Context, cb *telegram.TelegramCallbackQ
 // restart would empty any such memory, and it would be wrong for exactly the messages it was written for. So the
 // shape is tried rather than remembered. An error out of this function is the failure of the last rung: the
 // caller logs it once and falls back to a message of its own.
-func (b *Bot) editMenuScreen(ctx context.Context, chatID int64, messageID int64, text string, rows []Row) error {
-	markup := b.replyMarkup(rows)
+func (b *Bot) editMenuScreen(ctx context.Context, chatID int64, messageID int64, text string, rows []Row, budget ...int) error {
+	markup := b.replyMarkup(rows, budget...)
 	richErr := b.tg.EditMessageTextRich(ctx, chatID, messageID, richMenuMessage(text), markup)
 	if richErr == nil {
 		return nil

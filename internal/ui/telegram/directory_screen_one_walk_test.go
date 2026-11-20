@@ -170,7 +170,8 @@ func TestBothDirectoryScreensWalkTheSameDirectoryTheSameWay(t *testing.T) {
 // puts every directory on one keyboard and offers no way to continue, which is both over the screen's budget and short
 // of the reader's reach.
 func TestProjectBrowserPagesAWideDirectoryAtTheScreenRule(t *testing.T) {
-	wide := MaxRows + 2
+	// Two directories over what one page of the picker carries (DirectoryMaxRows less its own controls).
+	wide := DirectoryMaxRows + 2
 	root, dirNames, _ := directoryFixtureWith(t, wide, 0)
 	b, ft := listingBot(t, root)
 
@@ -181,9 +182,9 @@ func TestProjectBrowserPagesAWideDirectoryAtTheScreenRule(t *testing.T) {
 	first := directoryOrder(t, rows, b, "dir")
 	data, labels := pageControlData(rows)
 	t.Logf("the project browser carried %d keyboard rows on a screen of %d, %d directory control(s), %d continuation control(s); directories in the fixture: %d",
-		len(rows), MaxRows, len(first), len(data), wide)
-	if len(rows) > MaxRows {
-		t.Fatalf("the project browser puts %d rows on a keyboard that carries %d: the tail of the directory has no room and no page to be shown on", len(rows), MaxRows)
+		len(rows), DirectoryMaxRows, len(first), len(data), wide)
+	if len(rows) > DirectoryMaxRows {
+		t.Fatalf("the project browser puts %d rows on a keyboard that carries %d: the tail of the directory has no room and no page to be shown on", len(rows), DirectoryMaxRows)
 	}
 	if len(data) == 0 {
 		t.Fatalf("the project browser carries %d of %d directories and offers no control to continue with: %d directories are out of the reader's reach (labels %v)",
@@ -237,7 +238,7 @@ func TestProjectBrowserPagesAWideDirectoryAtTheScreenRule(t *testing.T) {
 // A listing below the project root spends one row on the way back to the parent (row 1.1), and a listing that paginates
 // spends two more on Prev and Next: the entries it shows has to shrink by what the screen spends on itself.
 func TestFileScreenBelowItsProjectRootPaysForItsOwnRow(t *testing.T) {
-	wide := 2*MaxRows - 2
+	wide := 2*DirectoryMaxRows - 2
 	root, _, _ := directoryFixtureWith(t, 1, 0)
 	walked := filepath.Join(root, "d01")
 	for i := 1; i <= wide; i++ {
@@ -261,9 +262,9 @@ func TestFileScreenBelowItsProjectRootPaysForItsOwnRow(t *testing.T) {
 	entries := listedEntries(t, rows, b)
 	nextControls, _ := pageControlData(rows)
 	t.Logf("a file listing below its project root carried %d keyboard rows on a screen of %d: %d entries, %d continuation control(s), plus the row back to the parent",
-		len(rows), MaxRows, len(entries), len(nextControls))
-	if len(rows) > MaxRows {
-		t.Fatalf("a file listing below its project root puts %d rows on a keyboard that carries %d: the row it spends on the way back to the parent was not paid for by fewer entries", len(rows), MaxRows)
+		len(rows), DirectoryMaxRows, len(entries), len(nextControls))
+	if len(rows) > DirectoryMaxRows {
+		t.Fatalf("a file listing below its project root puts %d rows on a keyboard that carries %d: the row it spends on the way back to the parent was not paid for by fewer entries", len(rows), DirectoryMaxRows)
 	}
 	// The second page is where the row shows its price: a full page of entries plus Prev, Next and the row back
 	// to the parent is one row over the keyboard when the page was cut without counting that row.
@@ -283,8 +284,8 @@ func TestFileScreenBelowItsProjectRootPaysForItsOwnRow(t *testing.T) {
 	}
 	secondRows := pressedListingKeyboard(t, ft)
 	t.Logf("the second page of that listing carried %d keyboard rows on a screen of %d: %d entries plus the row back to the parent and both paging controls",
-		len(secondRows), MaxRows, len(listedEntries(t, secondRows, b)))
-	if len(secondRows) > MaxRows {
-		t.Fatalf("the second page of a file listing below its project root puts %d rows on a keyboard that carries %d: the row for the parent was counted only after the page was cut", len(secondRows), MaxRows)
+		len(secondRows), DirectoryMaxRows, len(listedEntries(t, secondRows, b)))
+	if len(secondRows) > DirectoryMaxRows {
+		t.Fatalf("the second page of a file listing below its project root puts %d rows on a keyboard that carries %d: the row for the parent was counted only after the page was cut", len(secondRows), DirectoryMaxRows)
 	}
 }

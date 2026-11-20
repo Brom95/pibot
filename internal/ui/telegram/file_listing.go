@@ -112,7 +112,9 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 			return PageCallback(ScreenFileListing, b.dirKeys().KeyFor(dir), pg)
 		}, nil)...)
 	}
-	return b.drawMenuScreen(ctx, cb, chatID, text, rows)
+	// The file listing is drawn on the directory column too (layout.go's DirectoryMaxRows), the budget its page
+	// size was cut from.
+	return b.drawMenuScreen(ctx, cb, chatID, text, rows, DirectoryMaxRows)
 }
 
 // directoryEntries answers the entries of one directory in the order every directory screen of the bridge uses:

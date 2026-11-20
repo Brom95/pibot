@@ -2044,7 +2044,7 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	if len(dirs) == 0 {
 		text = "No projects yet. Add one!"
 	}
-	return b.drawMenuScreen(ctx, cb, chatID, text, b.projectListRows(root, dirs, page))
+	return b.drawMenuScreen(ctx, cb, chatID, text, b.projectListRows(root, dirs, page), DirectoryMaxRows)
 }
 
 // dirBrowserOwnRows counts the rows the project-choice browser spends on controls of its own: make a project of
@@ -2110,7 +2110,8 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 			return PageCallback(ScreenDirBrowser, keys.KeyFor(root), pg)
 		}, nil)...)
 	}
-	return b.drawMenuScreen(ctx, cb, chatID, text, rows)
+	// The picker is drawn against the directory budget (layout.go), the same column a file listing is drawn on.
+	return b.drawMenuScreen(ctx, cb, chatID, text, rows, DirectoryMaxRows)
 }
 
 // sortDirs sorts a list of directory paths lexicographically by their base name.
@@ -2123,18 +2124,15 @@ func sortDirs(dirs []string) {
 // projectListRows builds the project selector menu rows: one project per
 // row, an "Add project" row and a "back" row that returns to the start menu.
 func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
-	p := GeneralPagination(len(dirs), page)
+	// The page size comes from the rows this screen's own controls leave it (pagination.go), not from a number
+	// written into the pagination code. Row 1.2 of
+	// the-directory-picker-walks-deeper-and-names-where-it-is: the reader's page was too small.
+	p, perPage := ProjectListPagination(len(dirs), page)
 	start := 0
 	end := len(dirs)
 	if p.TotalPages > 1 {
-		start = (p.Page - 1) * 5
-		if start > len(dirs) {
-			start = len(dirs)
-		}
-		end = start + 5
-		if end > len(dirs) {
-			end = len(dirs)
-		}
+		start = min((p.Page-1)*perPage, len(dirs))
+		end = min(start+perPage, len(dirs))
 	}
 	rows := []Row{}
 	for i, d := range dirs[start:end] {
@@ -2977,11 +2975,11 @@ func (b *Bot) SendDetailLevelMenu(ctx context.Context, chatID int64, stream stri
 // replyMarkup shows a keyboard only when there are rows to show, and shows it through the same funnel
 // keyboard uses. A nil result means "no markup at all", which is what the rich-message edit paths need
 // to tell apart from an empty keyboard.
-func (b *Bot) replyMarkup(rows []Row) map[string]any {
+func (b *Bot) replyMarkup(rows []Row, budget ...int) map[string]any {
 	if len(rows) == 0 {
 		return nil
 	}
-	return b.keyboard(rows)
+	return b.keyboard(rows, budget...)
 }
 
 // keyboard is the only way this bridge turns rows into a Telegram reply markup. It goes through the
@@ -2989,8 +2987,10 @@ func (b *Bot) replyMarkup(rows []Row) map[string]any {
 // project's own row limits for the keyboard. What it finds is logged: a button whose key Telegram will
 // not deliver is a button the reader can press and get nothing from, and until the key mapping lands
 // that is the only place the fact appears.
-func (b *Bot) keyboard(rows []Row) map[string]any {
-	payload, reports := Assemble(rows, telegram.CheckCallbackKey)
+// The budget travels to the funnel: a directory screen states DirectoryMaxRows, a menu says nothing and gets the
+// ten rows of a menu (layout.go).
+func (b *Bot) keyboard(rows []Row, budget ...int) map[string]any {
+	payload, reports := Assemble(rows, telegram.CheckCallbackKey, budget...)
 	for _, r := range reports {
 		log.Printf("pibot: keyboard %s: %s — %s", r.Kind, r.Subject, r.Reason)
 	}
@@ -5417,7 +5417,7 @@ func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contra
 
 // SendRichMenu sends a menu (start screen or project list) as a rich message with
 // rich-text buttons, silently and with the same inline keyboard attached.
-func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []Row) error {
+func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []Row, budget ...int) error {
 	blocks := RichBlocksFromMarkdown(text, true, richTextLimit)
 	if len(blocks) == 0 {
 		blocks = []map[string]any{RichBlockParagraph(ProseRichText(strings.TrimSpace(text)))}
@@ -5426,7 +5426,7 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
-		if markup := b.replyMarkup(rows); markup != nil {
+		if markup := b.replyMarkup(rows, budget...); markup != nil {
 			replyMarkup = markup
 		}
 	}

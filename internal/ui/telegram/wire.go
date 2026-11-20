@@ -56,8 +56,11 @@ const ReportKeyboardShape = "keyboard_shape"
 // and removing it is the job of the key mapping 4.3 names, which needs the screen state group 5 lands.
 // Before this funnel, the byte rule was checked at one build site out of many and the shape rule was
 // checked nowhere.
-func Assemble(rows []Row, check KeyCheck) (map[string]any, []Report) {
-	return assemble(rows, BuildInlineKeyboard(rows), check)
+// The budget is the one the calling screen states: MaxRows for a menu, DirectoryMaxRows for a screen that lists
+// a directory tree (layout.go, row 1.2 of the-directory-picker-walks-deeper-and-names-where-it-is). Left unset it
+// is the menu budget, which is what every call site that predates that row means.
+func Assemble(rows []Row, check KeyCheck, budget ...int) (map[string]any, []Report) {
+	return assemble(rows, BuildInlineKeyboard(rows), check, budget...)
 }
 
 // KeyCheck is the byte rule a keyboard is checked against. The presentation holds no Telegram
@@ -65,13 +68,13 @@ func Assemble(rows []Row, check KeyCheck) (map[string]any, []Report) {
 type KeyCheck func(string) error
 
 // assemble builds the payload and reports what it found.
-func assemble(rows []Row, payload map[string]any, check KeyCheck) (map[string]any, []Report) {
-	return payload, reportsFor(rows, check)
+func assemble(rows []Row, payload map[string]any, check KeyCheck, budget ...int) (map[string]any, []Report) {
+	return payload, reportsFor(rows, check, budget...)
 }
 
-func reportsFor(rows []Row, check KeyCheck) []Report {
+func reportsFor(rows []Row, check KeyCheck, budget ...int) []Report {
 	var reports []Report
-	if err := Validate(rows); err != nil {
+	if err := Validate(rows, budget...); err != nil {
 		reports = append(reports, Report{Kind: ReportKeyboardShape, Subject: fmt.Sprintf("%d rows", len(rows)), Reason: err.Error()})
 	}
 	for i, row := range rows {
