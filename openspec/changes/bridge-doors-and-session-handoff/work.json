@@ -1,14 +1,12 @@
 {
   "goal": {
     "state": "active",
-    "reason": "returned to active by the reader's word: the record held paused (This session's context ended with 1.1, 1.2, 2.1, 2.2 and 3.1 closed (5 of 19, 14 open) and the tree green at 356 tests / 0 fail, committed at 3a03a08. The seam holds: no import crosses the two units, each unit directory carries its own copy of unit-support-core.js, and the run's ending statement is written only by the bridge unit (the workbench's wiring test asserts it appends no pibot:run-ending entry). What waits, in order: 3.2 (the armed hand-off ask written as one entry at the run's ending), 3.3 (its entry type pinned against the Go constant), 3.4 (one ask armed per session), then the Go side 4.1-4.3 (the adapter reads the order out of the record; the centre ends that conversation's host and raises a fresh one; the command arrives as a prompt tagged with the bridge's word), 5.x (spec deltas and the README/agent.md word), 6.x (surface counts across both units, and the catalog line for start_next_session), 7.x (install both units, restart, read the live counts). Until 3.2 and 4.x stand an armed hand-off ask changes nothing on this machine - which is why the door's answer says the act is the bridge's.) set by agent",
+    "reason": "8 of 19 closed (1.1, 1.2, 2.1, 2.2, 3.1-3.4), tree green: 360 tests 0 fail, `npx tsc -p tsconfig.json` exits 0, go build/vet/test clean; HEAD 62280d2. The hand-off order is now armed by the door, refused twice in one session, written at agent_end as one pibot:session-handoff entry, and pinned byte-for-byte against internal/agent/pi/session_handoff.go - nothing on the Go side reads it yet. Next in order: 4.1 (the adapter reads a run's order out of the record - red first on agent.SessionRecords with no HandoffAsk), 4.2 (the centre ends that conversation's host and raises a fresh one), 4.3 (the command arrives as a prompt tagged agent.HarnessPromptTag, covered by TestEveryPromptThisBridgeWritesNamesItself), 4.4 (the spend fact belongs to the bridge), 5.x spec deltas, 6.x counts and the catalog line for start_next_session, 7.x install/restart/live counts. A toolchain now stands here (package.json + tsconfig.json, `npm run typecheck`); its first run caught a real defect from row 2.1: pibot-integration.ts used statSync without importing it, and the try/catch around the read hid the ReferenceError, so the journal door's artifact stamp read answered \"no stamp\". Import fixed; the coverage gap it exposed stays named - no wiring case drives the journal door's `state` action against a real artifact file, so the stat path is guarded only by tsc today.",
     "at": "2026-11-20",
-    "set_at": "2026-11-20T11:53:19Z",
+    "set_at": "2026-11-20T12:06:20Z",
     "set_by": "agent",
-    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
     "history": [
       {
         "state": "active",
@@ -33,6 +31,15 @@
         "reason": "This session's context ended with 1.1, 1.2, 2.1, 2.2 and 3.1 closed (5 of 19, 14 open) and the tree green at 356 tests / 0 fail, committed at 3a03a08. The seam holds: no import crosses the two units, each unit directory carries its own copy of unit-support-core.js, and the run's ending statement is written only by the bridge unit (the workbench's wiring test asserts it appends no pibot:run-ending entry). What waits, in order: 3.2 (the armed hand-off ask written as one entry at the run's ending), 3.3 (its entry type pinned against the Go constant), 3.4 (one ask armed per session), then the Go side 4.1-4.3 (the adapter reads the order out of the record; the centre ends that conversation's host and raises a fresh one; the command arrives as a prompt tagged with the bridge's word), 5.x (spec deltas and the README/agent.md word), 6.x (surface counts across both units, and the catalog line for start_next_session), 7.x (install both units, restart, read the live counts). Until 3.2 and 4.x stand an armed hand-off ask changes nothing on this machine - which is why the door's answer says the act is the bridge's.",
         "at": "2026-11-20",
         "set_at": "2026-11-20T11:50:36Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (This session's context ended with 1.1, 1.2, 2.1, 2.2 and 3.1 closed (5 of 19, 14 open) and the tree green at 356 tests / 0 fail, committed at 3a03a08. The seam holds: no import crosses the two units, each unit directory carries its own copy of unit-support-core.js, and the run's ending statement is written only by the bridge unit (the workbench's wiring test asserts it appends no pibot:run-ending entry). What waits, in order: 3.2 (the armed hand-off ask written as one entry at the run's ending), 3.3 (its entry type pinned against the Go constant), 3.4 (one ask armed per session), then the Go side 4.1-4.3 (the adapter reads the order out of the record; the centre ends that conversation's host and raises a fresh one; the command arrives as a prompt tagged with the bridge's word), 5.x (spec deltas and the README/agent.md word), 6.x (surface counts across both units, and the catalog line for start_next_session), 7.x (install both units, restart, read the live counts). Until 3.2 and 4.x stand an armed hand-off ask changes nothing on this machine - which is why the door's answer says the act is the bridge's.) set by agent",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T11:53:19Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
