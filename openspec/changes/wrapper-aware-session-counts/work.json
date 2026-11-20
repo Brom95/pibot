@@ -5,9 +5,53 @@
     "at": "2026-11-20",
     "set_at": "2026-11-20T05:52:52Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
-  "tasks": {}
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs",
+        "tools/agent-measure/wrapper-call-scan.py"
+      ],
+      "notes": [
+        "measured live: `node tools/agent-measure/session-scan.mjs \"$PI_SESSION_FILE\"` for session 01a1f3df printed `window (the last 100 calls): 0 door calls, 0 shell readings of planning files` and the same zeros for the session (692 calls), while `python3 tools/agent-measure/wrapper-call-scan.py \"$PI_SESSION_FILE\" --top 12 --show-failures` printed `tool calls the model made: 701 of which the wrapper: 701` and `door calls read out of the wrapper scripts: 1290`, named by door down to ast_grep_search 11.",
+        "the section carrying the claim is the one the output headings name: the planning pair: the doors called, and the shell readings of planning files they were to replace; its twelve per-window lines also read `doors 0, shell 0`.",
+        "the inside reading matches doors by the shape tools.<name>( inside script source (INNER_CALL, WRAPPER = codemode) and keeps the scripts that died apart from the ones that carried doors - bash 669 with 47 in dead scripts, edit 164 with 35; a fold-in that drops that split counts calls that produced nothing."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-measure/wrapper-call-scan.py"
+      ],
+      "notes": [
+        "the usage block sits in the module doc string between the opening paragraph and the line 'Reads only. Writes nothing.'; the file is tools/agent-measure/wrapper-call-scan.py and its arguments are SESSION.jsonl [--top N] [--show-failures]."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "openspec/specs/agent-tool-review/spec.md",
+        "openspec/changes/wrapper-aware-session-counts/specs/agent-tool-review/spec.md"
+      ],
+      "notes": [
+        "copy whole from openspec/specs/agent-tool-review/spec.md:72, '### Requirement: A claim about a tool carries where its number can be re-run'.",
+        "write the delta with openspec_write (action artifact, kind specs, capability agent-tool-review), and name that capability under '### Modified Capabilities' in the proposal: the archive prints 'spec deltas this change holds that no capability line in its proposal names' when the subsections are missing, measured twice on 2026-11-20."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs",
+        "tools/agent-measure/wrapper-call-scan.py"
+      ],
+      "notes": [
+        "the numbers to beat, live from 2026-11-20: 701 wrapper calls, 1290 door calls inside them, 63 scripts died (9.0%), failure shapes named by count - three describeTool lookups that do not exist, three openspec_query argument rejections, three edits made without a read, and the syntax errors machine rule 6 already measures.",
+        "dead-script reporting is part of the claim: a count that ignores it counts calls that produced nothing."
+      ]
+    }
+  }
 }
