@@ -17,7 +17,7 @@ The reader cannot reach the directory he means. The project picker lists a direc
 
 ### New Capabilities
 
-- none — the behaviour belongs to two capabilities this repository already keeps.
+*(none — the behaviour belongs to two capabilities this repository already keeps.)*
 
 ### Modified Capabilities
 
