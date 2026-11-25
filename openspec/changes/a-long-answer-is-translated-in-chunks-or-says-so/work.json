@@ -1,0 +1,94 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader's word 2026-11-25 «Give the next», taken over the list recorded in BACKLOG: the translator is live on this machine, and the live journal already showed the gap this change closes - a 12060-character source answered half-translated with finish_reason length, and a 11869-byte answer timed out and travelled untranslated.",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T18:24:54Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Measured 2026-11-25 on the installed service (llama-server --ctx-size 4096, Hy-MT3-1.8B Q4_K_M): 12060 source characters answered in 79.6 s with finish_reason length, 1998 completion tokens, 5172 output characters - half an answer, indistinguishable from a whole one in the chat.",
+        "The client today reads only choices[0].message.content; finish_reason is never looked at."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Row 3.1 of the archived change the-readers-side-of-the-bridge-speaks-his-language put the answer hook in sendAnswerBlocks; this row changes only what a failure looks like there, not where the hook sits."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Design decision 1: cut at paragraph boundaries, then sentence boundaries, never inside a fenced block. A prose run between fences stays the unit."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Measured cost of pieces on the installed service: 3500 characters in 34.5 s plus 280 characters in 2.7 s, 37.1 s stitched; about 9 ms per source character overall.",
+        "Design decision 6: only the answer direction is chunked; the reader-message direction keeps one call (644 ms for 91 characters)."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Design decision 5: no background job finishes the translation later - the reader reads the message once."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Measured: GET /props on this llama-server exposes no n_ctx or total_tokens (its keys: bos_token, build_info, chat_template, chat_template_caps, cors_proxy_enabled, default_generation_settings, endpoint_metrics, endpoint_props, endpoint_slots, eos_token, is_sleeping, media_marker, modalities, model_alias, model_ftype, model_path, total_slots, ui, ui_settings) - so the budgets are settings, not something read off the service.",
+        "Defaults the design names: maxBytesPerCall 3000, answerBudgetMs 45000; timeoutMs stays the deadline of one call."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/config/config.go"
+      ],
+      "notes": [
+        "Row 1.2 of the archived change quoted the single-call cost (644 ms for 91 characters, 2598 ms for ~100 words); this row quotes the piecewise run against the same service."
+      ]
+    }
+  }
+}
