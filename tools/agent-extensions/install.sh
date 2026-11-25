@@ -152,6 +152,50 @@ for name in ${names}; do
   entries="${entries}${entries:+ }$(printf "%s" "${one}" | paste -sd" " -)"
 done
 
+# The manifest is a declaration too, and it is GENERATED rather than shipped: it has to name exactly the units
+# this run installs, because a run asked for one unit (--extension) must not leave a manifest pointing pi at a
+# file the machine does not hold. @generated is the marker the two walks below read as this source is the one
+# this installer just wrote, and the record names the installer as where it came from.
+MANIFEST_DIR="$(mktemp -d)"
+trap 'rm -rf "${MANIFEST_DIR}"' EXIT
+MANIFEST_FILE="${MANIFEST_DIR}/package.json"
+INSTALLER_SOURCE="${SOURCE_DIR}/install.sh"
+
+unit_indexes=""
+unit_names=""
+for entry in ${entries}; do
+  rel="${entry#*=}"
+  case "${rel}" in
+    units/*/index.ts) ;;
+    *) continue ;;
+  esac
+  unit="${rel#units/}"; unit="${unit%/index.ts}"
+  unit_indexes="${unit_indexes}${unit_indexes:+ }./${rel}"
+  unit_names="${unit_names}${unit_names:+, }${unit}"
+done
+build_manifest() {
+  {
+    printf '{\n'
+    printf '  "name": "pibot-agent",\n'
+    printf '  "version": "1.0.0",\n'
+    printf '  "private": true,\n'
+    printf '  "type": "module",\n'
+    printf '  "description": "Agent-side tools this repository installs for pi processes: %s.",\n' "${unit_names}"
+    printf '  "pi": {\n'
+    printf '    "extensions": ['
+    first=1
+    for idx in ${unit_indexes}; do
+      [[ "${first}" == 1 ]] || printf ', '
+      first=0
+      printf '"%s"' "${idx}"
+    done
+    printf ']\n  }\n'
+    printf '}\n\n'
+  } > "${MANIFEST_FILE}"
+}
+build_manifest
+entries="${entries} @generated=package.json"
+
 # --check: the same walk over the same declarations, reading. The check of the whole machine asked only the
 # agent environment how it stood and never looked at the files this repository ships, so a missing tool of a
 # table row passed as "everything declared is installed or absent" (measured on the machine the day
@@ -165,7 +209,7 @@ if [[ "${CHECK}" == "1" ]]; then
   for entry in ${entries}; do
     src="${entry%%=*}"
     rel="${entry#*=}"
-    src_file="${SOURCE_DIR}/${src}"
+    if [[ "${src}" == "@generated" ]]; then src_file="${MANIFEST_FILE}"; else src_file="${SOURCE_DIR}/${src}"; fi
     dst="${PACKAGE_DIR}/${rel}"
     if [[ ! -f "${src_file}" ]]; then
       printf "missing-source %s (this checkout does not hold it) -> %s\n" "${src_file}" "${rel}"
@@ -219,7 +263,11 @@ updated=0
 # everything - which is the same as having no check at all. With it, the refusal keeps the precision it was
 # written for: this installer refuses a file whose bytes are not the bytes it left there, and replaces its own.
 record_touch() {
-  [[ -f "${RECORD}" ]] || : > "${RECORD}" || return 0
+  [[ -f "${RECORD}" ]] && return 0
+  # A fresh machine has no package directory yet, and the record lives inside it. Creating it here and not
+  # earlier keeps --check from writing anything at all.
+  mkdir -p "$(dirname "${RECORD}")" || return 0
+  : > "${RECORD}" || return 0
 }
 
 record_get() {
@@ -246,6 +294,7 @@ record_touch
 for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
+  [[ "${src}" != "@generated" ]] || continue
   dst="${PACKAGE_DIR}/${rel}"
   stale="${EXTENSIONS_DIR}/${src}"
   [[ -f "${stale}" && "${stale}" != "${dst}" ]] || continue
@@ -268,19 +317,23 @@ done
 for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
-  src_file="${SOURCE_DIR}/${src}"
+  if [[ "${src}" == "@generated" ]]; then
+    src_file="${MANIFEST_FILE}"; record_src="${INSTALLER_SOURCE}"; src_label="the manifest this installer writes"
+  else
+    src_file="${SOURCE_DIR}/${src}"; record_src="${SOURCE_DIR}/${src}"; src_label="${src}"
+  fi
   dst="${PACKAGE_DIR}/${rel}"
   [[ -f "${src_file}" ]] || fail "this installer is missing its source: ${src_file}"
   if [[ -f "${dst}" ]] && ! cmp -s "${src_file}" "${dst}"; then
     recorded="$(record_get "${dst}")"
     if [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${dst}")" ]]; then
       install -D -m 644 "${src_file}" "${dst}"
-      record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
-      log "updated ${dst} - the bytes here were the ones this installer left, and ${src} has moved on"
+      record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
+      log "updated ${dst} - the bytes here were the ones this installer left, and ${src_label} has moved on"
       updated=$((updated + 1))
     elif [[ "${FORCE}" == "1" ]]; then
       install -D -m 644 "${src_file}" "${dst}"
-      record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
+      record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
       log "replaced ${dst} (the bytes here are not the ones this installer wrote; --force)"
       installed=$((installed + 1))
     else
@@ -294,12 +347,12 @@ for entry in ${entries}; do
       fail "refusing to overwrite a file it did not install; rerun with --force to replace it"
     fi
   elif [[ -f "${dst}" ]]; then
-    record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
+    record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
     log "unchanged ${dst}"
     unchanged=$((unchanged + 1))
   else
     install -D -m 644 "${src_file}" "${dst}"
-    record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
+    record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
     log "installed ${dst}"
     installed=$((installed + 1))
   fi

@@ -35,11 +35,11 @@ const SOURCES = ["workbench.ts", "openspec-core.js", "unit-support-core.js", "pi
 // the two units ship different bytes now: the workbench keeps the OpenSpec core, the bridge unit keeps the
 // question core and the journal core. unit-support-core.js is the one source both units need, and the installer
 // writes it twice - once per directory - so the record holds two lines for it and the check reads each on its own.
-const LAYOUT = ["units/workbench/index.ts", "units/workbench/openspec-core.js", "units/workbench/unit-support-core.js",
+const LAYOUT = ["package.json", "units/workbench/index.ts", "units/workbench/openspec-core.js", "units/workbench/unit-support-core.js",
 	"units/pibot-integration/index.ts", "units/pibot-integration/user-ask-core.js", "units/pibot-integration/journal-core.js",
 	"units/pibot-integration/unit-support-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
-const ONE_LAYOUT = ["units/workbench/index.ts", "units/workbench/openspec-core.js", "units/workbench/unit-support-core.js"];
+const ONE_LAYOUT = ["package.json", "units/workbench/index.ts", "units/workbench/openspec-core.js", "units/workbench/unit-support-core.js"];
 // Row 1.1 of agent-surface-travels-as-one-declared-package: the units travel as ONE package the machine's own
 // package commands can name. --dest names the directory pi keeps its agent-side state in; the units live in
 // <dest>/packages/pibot-agent/units/<unit>/, and the directory pi discovers extensions in holds nothing this
@@ -113,6 +113,36 @@ test("both units are installed inside one package directory, not loose under the
 	const discoveryDir = join(agentDir, "extensions");
 	assert.ok(!existsSync(discoveryDir) || topLevelCodeFiles(discoveryDir).length === 0, "a unit of this installer still stands where pi discovers extensions by directory");
 	assert.ok(!existsSync(join(agentDir, "workbench")), "the loose unit directory this change retires is still installed");
+});
+
+test("the package manifest names exactly the units this run installs, and no module file", () => {
+	// pi reads the manifest of a package to learn which of its files are extensions. A core module named there
+	// is the reader's bug of 2026-11-08 back again ("Extension does not export a valid factory function"), and a
+	// manifest naming a unit the run did not install is a package pi cannot load.
+	const agentDir = scratch();
+	const pkg = PACKAGE_DIR_OF(agentDir);
+	const ran = runExt(["--dest", pkg]);
+	assert.equal(ran.status, 0, ran.stderr);
+	const manifestPath = join(pkg, "package.json");
+	assert.ok(existsSync(manifestPath), "the installer wrote no manifest at " + manifestPath);
+	const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+	assert.equal(manifest.type, "module", "the units import their cores as ES modules, so the package says so: " + manifestPath);
+	const named = ((manifest.pi || {}).extensions) || [];
+	assert.deepEqual(named.slice().sort(), ["./units/pibot-integration/index.ts", "./units/workbench/index.ts"], "one entry point per unit, and nothing else: " + JSON.stringify(manifest));
+	assert.ok(!named.some((p) => !/\/index\.ts$/.test(p)), "a module file named as an extension is what pi refuses to load: " + named.join(", "));
+	assert.equal(manifest.dependencies, undefined, "the package bundles no dependency; the harness supplies the ones an extension runs against: " + manifestPath);
+
+	// The subset case: one named unit is one named entry point, not a manifest pointing at a file that is not there.
+	const onlyPkg = PACKAGE_DIR_OF(scratch());
+	const only = runExt(["--dest", onlyPkg, "--extension=pibot-integration"]);
+	assert.equal(only.status, 0, only.stderr);
+	const onlyManifest = JSON.parse(readFileSync(join(onlyPkg, "package.json"), "utf8"));
+	assert.deepEqual(onlyManifest.pi.extensions, ["./units/pibot-integration/index.ts"], "a manifest must name what the run installed: " + JSON.stringify(onlyManifest));
+
+	// A re-run is an ordinary unchanged install, manifest included.
+	const again = runExt(["--dest", pkg]);
+	assert.equal(again.status, 0, again.stderr);
+	assert.match(again.stdout, new RegExp(`0 installed, 0 updated, ${LAYOUT.length} unchanged`), again.stdout);
 });
 
 test("the installed tree is a subdirectory with index.ts, and no code file sits at the top of it", () => {
@@ -402,7 +432,7 @@ test("the installer knows two units: the workbench and the bridge integration (1
 	const dest = PACKAGE_DIR_OF(scratch());
 	const bridge = runExt(["--dest", dest, "--extension=pibot-integration"]);
 	assert.equal(bridge.status, 0, bridge.stderr);
-	assert.deepEqual(tree(dest), ["units/pibot-integration/index.ts", "units/pibot-integration/journal-core.js", "units/pibot-integration/user-ask-core.js", "units/pibot-integration/unit-support-core.js"].sort(), "the bridge unit lands under its own directory: " + bridge.stdout);
+	assert.deepEqual(tree(dest), ["package.json", "units/pibot-integration/index.ts", "units/pibot-integration/journal-core.js", "units/pibot-integration/user-ask-core.js", "units/pibot-integration/unit-support-core.js"].sort(), "the bridge unit lands under its own directory, with the manifest naming it: " + bridge.stdout);
 
 	// The retired unit: named on the command line, it is refused by name, with the known units named back.
 	const retired = runExt(["--dest", PACKAGE_DIR_OF(scratch()), "--extension=user-ask"]);

@@ -40,7 +40,9 @@
       ],
       "notes": [
         "PI_CONFIG_DIR does not move where pi keeps its settings (measured 2026-11-23: a probe declaration landed in the machine's own settings.json), so the fake binary is the only safe stand-in.",
-        "The installer reads the harness's current listing first and skips the declaration when the package is already named."
+        "The installer reads the harness's current listing first and skips the declaration when the package is already named.",
+        "The installer writes the package but does not yet declare it: no call to a pi binary exists in install.sh today.",
+        "PIBOT_PI_BIN names the harness binary for the declaration and the listing; the test fakes it. Never set PI_CONFIG_DIR in a test: measured 2026-11-23, it does not move where pi keeps its settings."
       ]
     },
     "2.2": {
