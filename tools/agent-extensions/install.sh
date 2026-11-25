@@ -133,6 +133,33 @@ EXTENSIONS_DIR="${EXTENSIONS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/ex
 RECORD="${PACKAGE_DIR}/.pibot-installed"
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
+# Files on disk are not a surface until the harness that runs sessions knows about them, and the check has to
+# answer that too. The declaration is asked for with the harness's own command, never written into its settings
+# by hand: pi owns the shape of a package entry - scope, relative versus absolute path, what pi update
+# reconciles afterwards. PIBOT_PI_BIN names the binary, which is how the installer test watches the asking
+# instead of editing this machine's settings.
+PI_BIN="${PIBOT_PI_BIN:-pi}"
+pi_listing() {
+  "${PI_BIN}" list 2>/dev/null || true
+}
+declared_already() {
+  local listing
+  listing="$(pi_listing)"
+  grep -Fq -- "${PACKAGE_DIR}" <<<"${listing}"
+}
+# A package under the system temporary directory is a rehearsal, not a machine install. Asking the harness to
+# declare one would leave a throwaway path in the machine's own package settings - measured 2026-11-25, when a
+# row of this change put 57 scratch paths there and every later pi start read them. PIBOT_PI_BIN is the caller's
+# own word about which harness to ask, so naming it (as the installer test does) is the opt-in.
+scratch_destination=0
+case "${PACKAGE_DIR}/" in
+  "${TMPDIR:-/tmp}/"*) scratch_destination=1 ;;
+esac
+ask_the_harness=1
+if [[ "${scratch_destination}" == 1 && -z "${PIBOT_PI_BIN:-}" ]]; then
+  ask_the_harness=0
+fi
+
 if [[ "${PIBOT_AGENT_EXTENSIONS:-1}" == "0" ]]; then
   printf "agent extensions: skipped (PIBOT_AGENT_EXTENSIONS=0), %s untouched\n" "${DEST_DIR}"
   exit 0
@@ -225,8 +252,19 @@ if [[ "${CHECK}" == "1" ]]; then
       differs=$((differs + 1))
     fi
   done
+  # The declaration is a state of the machine, not of this checkout: a package that stands on disk while pi
+  # does not name it is a surface no session runs on. It gets its own line and its own share of the exit code.
+  declare_failure=0
+  if [[ "${ask_the_harness}" == 0 ]]; then
+    printf "declaration: not asked (scratch destination)  %s\n" "${PACKAGE_DIR}"
+  elif declared_already; then
+    printf "declaration: declared  %s\n" "${PACKAGE_DIR}"
+  else
+    printf "declaration: not declared  %s  (the harness's own package listing does not name it)\n" "${PACKAGE_DIR}"
+    declare_failure=1
+  fi
   printf "agent extensions check: %d same, %d differ, %d missing - %d declarations -> %s\n" "${same}" "${differs}" "${absent}" "$((same + differs + absent))" "${PACKAGE_DIR}"
-  if [[ $((absent + differs)) -gt 0 ]]; then
+  if [[ $((absent + differs + declare_failure)) -gt 0 ]]; then
     printf "install would bring these parts back; --check wrote nothing\n"
     exit 1
   fi
@@ -517,29 +555,10 @@ for dir in "${EXTENSIONS_DIR}"/*/; do
   log "left alone, not installed by this tool: ${base:"${#EXTENSIONS_DIR}"+1}/${stray:"${#base}"+1} (${stray_count} code file(s) here pi reads as an extension of its own)"
 done
 
-# Files on disk are not a surface until the harness that runs sessions knows about them. The declaration is
-# asked for with the harness's own command, never written into its settings by hand: pi owns the shape of a
-# package entry - scope, relative versus absolute path, what pi update reconciles afterwards. PIBOT_PI_BIN names
-# the binary, which is how the installer test watches the asking instead of editing this machine's settings.
-PI_BIN="${PIBOT_PI_BIN:-pi}"
-pi_listing() {
-  "${PI_BIN}" list 2>/dev/null || true
-}
-declared_already() {
-  local listing
-  listing="$(pi_listing)"
-  grep -Fq -- "${PACKAGE_DIR}" <<<"${listing}"
-}
+# The declaration, after the files stand. Where the asking itself lives (PI_BIN, declared_already, the scratch
+# rule) is beside the record, because --check answers the same question without writing anything.
 declaration="not declared"
-# A package under the system temporary directory is a rehearsal, not a machine install. Asking the harness to
-# declare one would leave a throwaway path in the machine's own package settings - measured 2026-11-25, when
-# this row's own tests put 57 scratch paths there and every later pi start read them. PIBOT_PI_BIN is the
-# caller's own word about which harness to ask, so naming it (as the installer test does) is the opt-in.
-scratch_destination=0
-case "${PACKAGE_DIR}/" in
-  "${TMPDIR:-/tmp}/"*) scratch_destination=1 ;;
-esac
-if [[ "${scratch_destination}" == 1 && -z "${PIBOT_PI_BIN:-}" ]]; then
+if [[ "${ask_the_harness}" == 0 ]]; then
   declaration="scratch destination: nothing asked of the harness"
 elif declared_already; then
   declaration="already declared by the machine"

@@ -364,6 +364,27 @@ test("the loose unit directories this installer wrote earlier are retired, and a
 	assert.ok(!existsSync(join(ext2, "workbench")), "--force retires it");
 });
 
+// Row 3.1 of agent-surface-travels-as-one-declared-package: the machine's own check is what says whether this
+// repository's surface is in place. A package sitting on disk and unknown to the harness is not in place.
+test("the check answers the declaration beside the files it checks", () => {
+	const where = scratch();
+	const pkg = PACKAGE_DIR_OF(where);
+	const harness = fakeHarness(where);
+	writeFileSync(harness.answer, "  pibot-agent\n    " + pkg + "\n");
+	assert.equal(runExt(["--dest", pkg], { env: harness.env }).status, 0);
+
+	const clean = runExt(["--dest", pkg, "--check"], { env: harness.env });
+	assert.equal(clean.status, 0, "a machine that carries the package and declares it must pass its own check: " + clean.stdout + clean.stderr);
+	assert.ok(clean.stdout.includes("declaration: declared  " + pkg), "the check names the declaration as its own line: " + clean.stdout);
+	assert.match(clean.stdout, /agent extensions check: \d+ same, 0 differ, 0 missing/, "the per-file answer is unchanged: " + clean.stdout);
+
+	// The package stands on the machine and the harness does not know it: that is drift, and the exit carries it.
+	writeFileSync(harness.answer, "");
+	const undeclared = runExt(["--dest", pkg, "--check"], { env: harness.env });
+	assert.notEqual(undeclared.status, 0, "an undeclared package is not an installed surface");
+	assert.ok(undeclared.stdout.includes("not declared  " + pkg), "and the line says which package is missing from the listing: " + undeclared.stdout);
+});
+
 test("one named extension alone installs that extension and nothing else in the directory", () => {
 	const dest = PACKAGE_DIR_OF(scratch());
 	const ran = runExt(["--dest", dest, "--extension=workbench"]);
