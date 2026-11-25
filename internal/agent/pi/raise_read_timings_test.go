@@ -72,7 +72,7 @@ func TestRaiseStateReadTimings(t *testing.T) {
 				time.Sleep(wait - waited)
 			}
 			probeStart := time.Now()
-			path, id, err := cli.SessionInfo(probeContext(context.Background()))
+			path, id, err := cli.SessionInfo(probeContext(context.Background(), quickReadWait))
 			took := time.Since(probeStart)
 			t.Logf("%s: probe at +%s answered in %s: path=%q id=%q err=%v",
 				tc.name, time.Since(started).Round(time.Millisecond), took.Round(time.Millisecond), path, id, err)

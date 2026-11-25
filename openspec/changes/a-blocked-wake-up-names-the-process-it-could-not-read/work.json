@@ -1,0 +1,57 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.3",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T15:09:14Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/client.go",
+        "internal/agent/pi/raise_names_the_process_test.go"
+      ],
+      "notes": [
+        "The client already holds what is needed and never reports it: the exec.Cmd, the frame count it reads, and onExit for the process going away.",
+        "Measured 2026-11-25 with PIBOT_RAISE_PROBE=1: a fresh raise answers its first usable state read at +450ms (no session), +1.214s (largest session record on this machine), +1.009s (this project). The bound is 15s, so the failure is not a slow harness."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/ui/telegram",
+        "internal/agent/pi/live.go"
+      ],
+      "notes": [
+        "Existing shape to build on: internal/ui/telegram/selfrestart_blocked_wording_test.go, and contract.ReportSelfRestartWakeBlocked (internal/contract/content.go:103).",
+        "Requirement already binding these three carriers: the failure text, the journal line and any report built from the failure (agent-host-restart, A raise that gives up names the read it asked and what it answered)."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/raise_names_the_process_test.go"
+      ],
+      "notes": [
+        "Today's failure, quoted from the journal: the harness raised for /media/brom/storage/Projects/personal/pibot answered no usable read of itself, twice; attempt 1 - probe asked at +0s and answered in 15.001s: the read get_state failed: pi rpc timeout: the harness did not answer the read: context deadline exceeded.",
+        "The raise composes the command in client.go (piCommand, argv --mode rpc plus the launcher args); the launcher holds cliPath and args, which is where the reading comes from."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/raise_read_timings_test.go"
+      ],
+      "notes": [
+        "Row 1.1 added Launcher.probeWait so a unit test bounds its own probes; the production bound stays quickReadWait (15s) and now says why.",
+        "Today's run of that probe test: +450ms (no session), +1.214s (largest session record on this machine), +1.009s (this project)."
+      ]
+    }
+  }
+}

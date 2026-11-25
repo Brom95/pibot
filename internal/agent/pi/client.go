@@ -122,6 +122,11 @@ type Client struct {
 	pending   map[string]chan rpcReply
 	listeners []func(map[string]any)
 	stopped   bool
+	// framesRead counts the protocol lines this client has read from the process, and exited says the
+	// process is gone. A raise that gives up reports both, because a timeout says different things when
+	// nothing came back, when something else came back, and when the process is no longer there.
+	framesRead int
+	exited     bool
 	// onExit, when set, runs once the underlying pi process has exited.
 	onExit func()
 	// dialogHost, when set, receives a question the agent asked its reader and returns the
@@ -355,6 +360,7 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 		// session whose senders have already been answered.
 		c.releasePending(ErrProcessGone)
 		c.mu.Lock()
+		c.exited = true
 		fn := c.onExit
 		c.mu.Unlock()
 		if fn != nil {
@@ -390,6 +396,9 @@ func (c *Client) handleLine(line string) {
 	if strings.TrimSpace(line) == "" {
 		return
 	}
+	c.mu.Lock()
+	c.framesRead++
+	c.mu.Unlock()
 	var raw map[string]any
 	if err := json.Unmarshal([]byte(line), &raw); err != nil {
 		return
@@ -801,6 +810,21 @@ func (c *Client) GetState(ctx context.Context) (*RpcResponse, error) {
 
 // SessionInfo returns the current session file path and id via get_state.
 // new_session only returns {cancelled}, so the reference must be captured here.
+// ChannelState says what the channel to this client's process produced and whether that process is still
+// there: how many protocol lines were read, whether the process exited, and the tail of its error stream.
+// A raise that gives up reports it, because three different failures - a process that is gone, a process
+// that says nothing, and a process that says something other than the reply asked for - all arrive at the
+// caller as the same timeout.
+func (c *Client) ChannelState() (framesRead int, exited bool, stderrTail string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	tail := ""
+	if sink, ok := c.stderr.(*stderrSink); ok && sink != nil {
+		tail = strings.TrimSpace(sink.StderrTail())
+	}
+	return c.framesRead, c.exited || c.stopped, tail
+}
+
 func (c *Client) SessionInfo(ctx context.Context) (sessionPath string, sessionID string, err error) {
 	resp, err := c.GetState(ctx)
 	if err != nil {
