@@ -330,6 +330,40 @@ test("the check names every file this repository ships, and the tool of a table 
 	assert.equal(tree(dest).map((rel) => rel + "\u0000" + readFileSync(join(dest, rel), "utf8")).join("\n"), bytes, "the check wrote nothing");
 });
 
+// Row 2.2 of agent-surface-travels-as-one-declared-package: the machine being upgraded still carries the
+// layout this installer wrote before the package - a unit directory in the directory pi discovers extensions
+// in. Left there, one unit loads twice; a directory the installer never wrote is not its to touch.
+test("the loose unit directories this installer wrote earlier are retired, and a directory it never wrote is named", () => {
+	const agentDir = scratch();
+	const extDir = join(agentDir, "extensions");
+	mkdirSync(join(extDir, "workbench"), { recursive: true });
+	// The bytes an earlier install of this very installer left there.
+	copyFileSync(join(HERE, "workbench.ts"), join(extDir, "workbench", "index.ts"));
+	copyFileSync(join(HERE, "openspec-core.js"), join(extDir, "workbench", "openspec-core.js"));
+	copyFileSync(join(HERE, "unit-support-core.js"), join(extDir, "workbench", "unit-support-core.js"));
+	mkdirSync(join(extDir, "somebody-else"), { recursive: true });
+	writeFileSync(join(extDir, "somebody-else", "index.ts"), "not this installer\'s\n");
+
+	const ran = runExt(["--dest", PACKAGE_DIR_OF(agentDir)]);
+	assert.equal(ran.status, 0, ran.stderr);
+	assert.ok(!existsSync(join(extDir, "workbench")), "the loose unit directory this installer wrote must be gone: " + ran.stdout);
+	assert.match(ran.stdout, /retired .*extensions\/workbench\/index\.ts/, "the retirement is said with the path: " + ran.stdout);
+	assert.equal(readFileSync(join(extDir, "somebody-else", "index.ts"), "utf8"), "not this installer\'s\n", "left where it stands");
+	assert.ok(ran.stdout.includes("somebody-else/index.ts"), "and named, so nobody reads it as installed by this run: " + ran.stdout);
+
+	// A loose copy somebody edited is not this installer\'s to delete, exactly as a live file is not.
+	const agent2 = scratch();
+	const ext2 = join(agent2, "extensions");
+	mkdirSync(join(ext2, "workbench"), { recursive: true });
+	writeFileSync(join(ext2, "workbench", "index.ts"), "edited on the machine\n");
+	const refused = runExt(["--dest", PACKAGE_DIR_OF(agent2)]);
+	assert.notEqual(refused.status, 0, "bytes that are not the shipped ones stop the retirement: " + refused.stdout);
+	assert.ok(existsSync(join(ext2, "workbench", "index.ts")), "and the file is kept");
+	const forced = runExt(["--dest", PACKAGE_DIR_OF(agent2), "--force"]);
+	assert.equal(forced.status, 0, forced.stderr);
+	assert.ok(!existsSync(join(ext2, "workbench")), "--force retires it");
+});
+
 test("one named extension alone installs that extension and nothing else in the directory", () => {
 	const dest = PACKAGE_DIR_OF(scratch());
 	const ran = runExt(["--dest", dest, "--extension=workbench"]);

@@ -255,6 +255,9 @@ done
 installed=0
 unchanged=0
 updated=0
+# Row 2.2 retires the layout before the package, and its count belongs to the same summary line; a counter first
+# named inside one branch is the unbound-variable trap this file has fallen into before.
+retired=0
 
 # What this installer wrote, and the bytes it wrote: one line per destination, tab-separated
 # `destination<TAB>sha256<TAB>source`. The record exists because a plain re-run of the installer is an UPDATE,
@@ -288,6 +291,91 @@ record_drop() {
   tmp="${RECORD}.tmp.$$"
   awk -F'\t' -v want="$1" '$1 != want' "${RECORD}" > "${tmp}" && mv "${tmp}" "${RECORD}"
 }
+
+# Row 2.2 of agent-surface-travels-as-one-declared-package: the layout before the package. An installed machine
+# carries each unit as a directory in the directory pi discovers extensions in, with this installer's record
+# beside them. Left in place, a unit loads twice - once from there, once from the package - and the reader has
+# no way to see which copy a session is running. A directory this installer owns is retired; a directory whose
+# bytes are neither the shipped ones nor the record's is refused, exactly as an overwritten live file is.
+LEGACY_RECORD="${EXTENSIONS_DIR}/.pibot-installed"
+legacy_record_sha() {
+  [[ -f "${LEGACY_RECORD}" ]] || return 0
+  awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${LEGACY_RECORD}" || true
+}
+
+# rel inside the old layout -> the source file this installer ships for it.
+legacy_map=""
+for entry in ${entries}; do
+  src="${entry%%=*}"
+  rel="${entry#*=}"
+  case "${rel}" in units/*) ;; *) continue ;; esac
+  legacy_map="${legacy_map}${legacy_map:+ }${rel#units/}=${src}"
+done
+legacy_src_of() {
+  local rel="$1" pair
+  for pair in ${legacy_map}; do
+    [[ "${pair%%=*}" == "${rel}" ]] && { printf '%s' "${SOURCE_DIR}/${pair#*=}"; return 0; }
+  done
+  return 1
+}
+
+legacy_dirs=""
+for pair in ${legacy_map}; do
+  dir="${EXTENSIONS_DIR}/$(dirname "${pair%%=*}")"
+  case " ${legacy_dirs} " in *" ${dir} "*) ;; *) legacy_dirs="${legacy_dirs}${legacy_dirs:+ }${dir}" ;; esac
+done
+
+retire_legacy_dir() {
+  local dir="$1" files file rel src recorded unowned=""
+  [[ -d "${dir}" ]] || return 0
+  files="$(find "${dir}" -type f | sort)"
+  while IFS= read -r file; do
+    [[ -n "${file}" ]] || continue
+    rel="${file#"${EXTENSIONS_DIR}/"}"
+    src="$(legacy_src_of "${rel}" || true)"
+    if [[ -n "${src}" && -f "${src}" ]] && cmp -s "${src}" "${file}"; then
+      continue
+    fi
+    recorded="$(legacy_record_sha "${file}" || true)"
+    if [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${file}")" ]]; then
+      continue
+    fi
+    [[ "${FORCE}" == "1" ]] && continue
+    unowned="${file}"
+    break
+  done <<< "${files}"
+  if [[ -n "${unowned}" ]]; then
+    printf "ERROR: %s stands where the layout before the package wrote it, and its bytes are neither the ones this installer ships nor the ones its record says were left there.\n" "${unowned}" >&2
+    src="$(legacy_src_of "${unowned#"${EXTENSIONS_DIR}/"}" || true)"
+    if [[ -n "${src}" && -f "${src}" ]]; then diff -u "${unowned}" "${src}" >&2 || true; fi
+    fail "pi reads it as an extension of its own, beside the package copy; remove it yourself, or run with --force to retire it"
+  fi
+  while IFS= read -r file; do
+    [[ -n "${file}" ]] || continue
+    rm -f "${file}"
+    log "retired ${file} - the loose layout this installer wrote before the package"
+    retired=$((retired + 1))
+  done <<< "${files}"
+  rmdir "${dir}" 2>/dev/null || true
+}
+for dir in ${legacy_dirs}; do
+  retire_legacy_dir "${dir}"
+done
+
+# The record of that layout describes files that no longer exist. Once nothing it names stands, it goes with
+# them - a stale record would otherwise answer the provenance question with directories this machine no longer
+# runs.
+if [[ -f "${LEGACY_RECORD}" ]]; then
+  legacy_still=0
+  while IFS=$'\t' read -r legacy_path _legacy_rest; do
+    [[ -n "${legacy_path}" && -e "${legacy_path}" ]] && legacy_still=1
+  done < "${LEGACY_RECORD}"
+  if [[ "${legacy_still}" == 0 ]]; then
+    rm -f "${LEGACY_RECORD}"
+    log "retired ${LEGACY_RECORD} - the record of the layout this installer no longer writes"
+    rmdir "${EXTENSIONS_DIR}" 2>/dev/null || true
+  fi
+fi
 
 record_touch
 
@@ -380,7 +468,8 @@ claim_recorded() {
   [[ -n "$(record_get "$1")" ]]
 }
 
-retired=0
+# retired counts from where the counters are defaulted: the layout before the package is retired first, and
+# its lines belong to the same summary.
 if [[ -f "${RECORD}" ]]; then
   while IFS=$'\t' read -r rec_path rec_sha rec_src; do
     [[ -n "${rec_path}" ]] || continue
