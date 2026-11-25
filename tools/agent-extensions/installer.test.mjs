@@ -18,7 +18,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -157,6 +157,48 @@ test("the installed tree is a subdirectory with index.ts, and no code file sits 
 	// The whole point of the layout: pi would read a top-level module as a broken extension.
 	assert.deepEqual(topLevelCodeFiles(dest), [], "no code file stands at the top of the package; pi loads the entry points the manifest names");
 	assert.match(ran.stdout, /subdirectory with index.ts/, "the report must say which layout it wrote");
+});
+
+// Row 2.1 of agent-surface-travels-as-one-declared-package: files on disk are not a surface until the harness
+// that runs sessions knows about them. The installer asks pi to install the package, and the binary it calls is
+// named by PIBOT_PI_BIN so this case can watch the asking instead of writing the machine's settings.json.
+function fakeHarness(where) {
+	const fake = join(where, "fake-pi");
+	const calls = join(where, "pi-calls.log");
+	const answer = join(where, "pi-list-answer.txt");
+	writeFileSync(fake, "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$PI_CALLS\"\nif [ \"$1\" = list ]; then cat \"$PI_ANSWER\" 2>/dev/null; fi\nexit \"${PI_EXIT:-0}\"\n");
+	chmodSync(fake, 0o755);
+	writeFileSync(answer, "");
+	return { fake, calls, answer, env: Object.assign({}, process.env, { PIBOT_PI_BIN: fake, PI_CALLS: calls, PI_ANSWER: answer }) };
+}
+
+test("the installer asks the harness to declare the package, and asks once", () => {
+	const where = scratch();
+	const pkg = PACKAGE_DIR_OF(where);
+	const harness = fakeHarness(where);
+
+	const first = runExt(["--dest", pkg], { env: harness.env });
+	assert.equal(first.status, 0, first.stderr);
+	const afterFirst = readFileSync(harness.calls, "utf8").trim().split("\n");
+	assert.ok(afterFirst.some((line) => line === "list"), "the installer asks what the machine declares before it declares anything: " + afterFirst.join(" | "));
+	const installs = afterFirst.filter((line) => line.startsWith("install "));
+	assert.deepEqual(installs, ["install " + pkg], "one install call naming the package directory: " + afterFirst.join(" | "));
+	assert.match(first.stdout, /declared .*pibot-agent/, "the answer says the declaration happened: " + first.stdout);
+
+	// The machine already declares it: a re-run reads the listing and does not ask twice.
+	writeFileSync(harness.answer, "  pibot-agent\n    " + pkg + "\n");
+	const second = runExt(["--dest", pkg], { env: harness.env });
+	assert.equal(second.status, 0, second.stderr);
+	const afterSecond = readFileSync(harness.calls, "utf8").trim().split("\n").slice(afterFirst.length);
+	assert.ok(afterSecond.some((line) => line === "list"), "the second run still reads the listing: " + afterSecond.join(" | "));
+	assert.deepEqual(afterSecond.filter((line) => line.startsWith("install ")), [], "an already declared package is not declared again: " + afterSecond.join(" | "));
+	assert.match(second.stdout, /already declared/, second.stdout);
+
+	// A harness that refuses is said, not swallowed: the files stand, the machine does not know them.
+	writeFileSync(harness.answer, "");
+	const refused = runExt(["--dest", PACKAGE_DIR_OF(scratch())], { env: Object.assign({}, harness.env, { PI_EXIT: "1" }) });
+	assert.notEqual(refused.status, 0, "a failed declaration is not a finished install");
+	assert.match(refused.stderr, /not declared/, refused.stderr);
 });
 
 test("run twice, the same installer reports unchanged and changes nothing", () => {

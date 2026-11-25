@@ -428,7 +428,41 @@ for dir in "${EXTENSIONS_DIR}"/*/; do
   log "left alone, not installed by this tool: ${base:"${#EXTENSIONS_DIR}"+1}/${stray:"${#base}"+1} (${stray_count} code file(s) here pi reads as an extension of its own)"
 done
 
+# Files on disk are not a surface until the harness that runs sessions knows about them. The declaration is
+# asked for with the harness's own command, never written into its settings by hand: pi owns the shape of a
+# package entry - scope, relative versus absolute path, what pi update reconciles afterwards. PIBOT_PI_BIN names
+# the binary, which is how the installer test watches the asking instead of editing this machine's settings.
+PI_BIN="${PIBOT_PI_BIN:-pi}"
+pi_listing() {
+  "${PI_BIN}" list 2>/dev/null || true
+}
+declared_already() {
+  local listing
+  listing="$(pi_listing)"
+  grep -Fq -- "${PACKAGE_DIR}" <<<"${listing}"
+}
+declaration="not declared"
+# A package under the system temporary directory is a rehearsal, not a machine install. Asking the harness to
+# declare one would leave a throwaway path in the machine's own package settings - measured 2026-11-25, when
+# this row's own tests put 57 scratch paths there and every later pi start read them. PIBOT_PI_BIN is the
+# caller's own word about which harness to ask, so naming it (as the installer test does) is the opt-in.
+scratch_destination=0
+case "${PACKAGE_DIR}/" in
+  "${TMPDIR:-/tmp}/"*) scratch_destination=1 ;;
+esac
+if [[ "${scratch_destination}" == 1 && -z "${PIBOT_PI_BIN:-}" ]]; then
+  declaration="scratch destination: nothing asked of the harness"
+elif declared_already; then
+  declaration="already declared by the machine"
+elif "${PI_BIN}" install "${PACKAGE_DIR}" >/dev/null 2>&1; then
+  declaration="declared through ${PI_BIN} install ${PACKAGE_DIR}"
+else
+  printf "ERROR: %s install %s failed. The files of this repository stand on the machine, and pi does not know about them.\n" "${PI_BIN}" "${PACKAGE_DIR}" >&2
+  fail "the package is written but not declared; fix the harness call, or run it yourself"
+fi
+
 printf "agent extensions: %d installed, %d updated, %d unchanged, %d retired -> %s\n" "${installed}" "${updated}" "${unchanged}" "${retired}" "${PACKAGE_DIR}"
+printf "declaration: %s\n" "${declaration}"
 
 printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
 printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"
