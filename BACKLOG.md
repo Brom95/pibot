@@ -1,0 +1,225 @@
+# Backlog — the reader's list of 2026-11-23
+
+Recorded as it was given, with what this run found under each item. Nothing here is implemented beyond
+the item marked as opened; behaviour the reader can feel goes through OpenSpec, and the change a record
+opened is named under the item.
+
+---
+
+## P0 (first priority). The agent surface this repository builds must land in the machine-wide install and show in pi list
+
+Status: change opened — agent-surface-travels-as-one-declared-package.
+
+What is true on the machine today (measured 2026-11-23). pi list prints exactly three packages:
+
+    npm:pi-unsloth-webtools    /home/brom/.pi/agent/npm/node_modules/pi-unsloth-webtools
+    npm:@sting8k/pi-vcc        /home/brom/.pi/agent/npm/node_modules/@sting8k/pi-vcc
+    npm:pi-lens                /home/brom/.pi/agent/npm/node_modules/pi-lens
+
+Neither pibot unit is listed. workbench and pibot-integration are installed as plain directories under
+/home/brom/.pi/agent/extensions/ (tools/agent-extensions/install.sh, record .pibot-installed beside the
+destination), so pi picks them up by directory discovery and neither pi list nor pi config can see them.
+
+A probe run settled the mechanism. A scratch package (package.json carrying a pi manifest, one extension
+under extensions/) installed with pi install <abs dir> appeared in pi list as a local package, and a
+later pi -p run loaded its extension (its session_start handler printed). pi remove took the declaration
+out again, and the settings array was restored to the three npm entries above.
+
+Side effect found in the same probe: PI_CONFIG_DIR does not move where pi keeps its settings — the probe's
+declaration landed in /home/brom/.pi/agent/settings.json anyway. An installer test that wants a scratch
+machine must fake the harness binary, not that variable.
+
+Design consequence: the surface becomes one declared package — a package.json with a pi manifest naming
+both extension units, installed at a stable path and declared through pi install — and the old per-unit
+directories under extensions/ go away so no unit loads twice.
+
+## Q1. Where the "my previous thinking was empty" reflections come from
+
+Finding: they are the local model's own training memory, not something pi or the bridge injects.
+
+Measured 2026-11-23 over this machine's session store (95 session files, thinking blocks only):
+18 files carry one of the markers, 172 thinking lines carry one. Marker counts: "audit tool" 86,
+"previous thinking" 110, "/home/alex/projects/webapp" 9, "Explore, general-purpose, Plan" 4,
+"Understood. I will follow these instructions" 89. Every hit belongs to the locally served
+fine-tuned checkpoints: qwen3.8-flash-next-unsloth-ud-iq3_xxs 67, qwen3.8-flash-next-iq3_s 58,
+qwen3.8-flash-next-coder-iq1_m 27, qwen3.8-flash-next-iq3_xxs 20.
+
+The instruction the model is answering never appears in our transcripts. In the pibot session where
+"audit tool" appears 16 times, the only other uses of that word are this repository's own file names
+(tools/agent-measure/archive-delta-audit.mjs and similar) and the phrase "npm audit --no-fund". No run
+on this machine has ever been handed a tool named audit. A grep over the installed harness
+(/home/brom/.bun/install/global/node_modules/@earendil-works/pi-coding-agent) finds no
+"previous thinking", no "reproduce your", no "Understood", and no "Always invoke a function call in
+response to user queries" — the line the model quotes as if it were this session's prompt.
+
+Reading: the checkpoint family is distilled from synthetic agent trajectories produced under a different
+harness — one whose fixture cwd is /home/alex/projects/webapp, whose subagent types are Explore,
+general-purpose and Plan, and whose training loop contains an audit turn asking the model to reproduce
+its previous thinking verbatim. The model recalls that episode and takes it for this session's history,
+so it reports an empty prior turn it never had and a tool that does not exist.
+
+What it costs, and what could be done (not chosen yet):
+- It can name a tool that is not in the loadout, invent a prior turn, and stall on "no task was given".
+- A cheap detector exists already in shape: the mode notice knows the declared tool set, so a thinking
+  block that names an absent tool or a foreign cwd can be flagged and the run steered (prompt-steering
+  capability already exists).
+- The frequency per model is now measurable (the scan above is re-runnable); a model choice or a
+  thinking-off default for these checkpoints can be argued from that number rather than from anecdotes.
+
+## Q2. Skill-Pro (arXiv 2602.01869v2) against our self-improvement practice
+
+The paper: Skill-Pro — Learning Reusable Skills from Experience via Non-Parametric PPO for LLM Agents
+(Mi et al., Institute of Automation CAS / UCL, v2 2026-04-16, code at github.com/Miracle1207/Skill-Pro).
+Its claim: agents re-derive solutions in recurring situations because experience is stored as episodic
+narratives; instead, store procedural units and evolve that pool without touching model weights.
+
+Four mechanisms worth taking, and what they map to here:
+1. Skill structure — activation condition, execution procedure, termination condition, all in natural
+   language. Our skills (openspec-pipeline, review-agent-tools, ask-the-master) carry a description that
+   says when to load them, but no termination condition: nothing says when the session should stop
+   following the skill and go back to plain work. Adding the third field is a cheap, testable change to
+   the skill files.
+2. Semantic gradients — per-trajectory hindsight attribution to the activation / execution / termination
+   part, then batch aggregation over several trajectories that keeps recurring patterns and drops
+   one-off signals. That is the shape our session analysis should take: today one analysis reads one
+   session. Aggregating over a batch of sessions is what makes a "keep / rework / narrow / widen /
+   retire" verdict about a skill rather than an opinion about a run.
+3. The PPO gate — a candidate skill is admitted only if it beats the behaviour skill on the recorded
+   trajectories, best-of-k by a clipped score, so a hallucinated refinement never enters the pool. Our
+   equivalent is the repository's red-first rule plus a re-runnable measurement; what we do not have is
+   a *before/after comparison against the old wording*. A skill edit should quote a number measured with
+   the old text and the same number measured with the new one — the "measured" lines in the standing
+   rules already lean that way, and this makes it a rule with a gate.
+4. Score-based maintenance — each skill keeps a cumulative gain and an invocation count; skills with
+   non-positive gain and semantic duplicates are pruned, the pool has fixed capacity. Our skills grow
+   and are never pruned, and the tool surface has a measured budget while skills have none. An
+   invocation count per skill is available from the session store (which sessions loaded which SKILL.md).
+
+What not to take: the importance-ratio machinery of Eq. 6 (likelihood of an action under a candidate
+skill) has no cheap stand-in here — our "trajectories" are text, and a semantic-judge score is what we
+would actually run. Treat the gate as "candidate verified by a re-runnable measurement against the
+previous text", not as a probability ratio.
+
+Decision for the next change: one change that (a) rewrites each SKILL.md in the activation / execution /
+termination shape, (b) adds a per-skill invocation and outcome count read from the session store, and
+(c) makes the analysis of 2026-11-16 (keep / rework / narrow / widen / retire) require the before/after
+number the gate asks for.
+
+## Q3. Inject the OpenSpec skills when the work is OpenSpec work
+
+Today the four skills are installed machine-wide (tools/agent-skills/install.sh into
+/home/brom/.pi/agent/skills) and are always listed in every session's prompt, whatever the session is
+about. The cost is paid in every session; the benefit is paid in the few that plan work.
+
+What to decide in that change:
+- Which skills a run is told about, chosen from what the run is doing. pi supports per-run loading
+  (--skill <path>, --no-skills), and the workbench already rewrites the declared tool set at run start,
+  so narrowing the skill list per session is within the harness's own doors.
+- Whether the explore stage runs at all, and the skill that carries it. The pipeline's step 1 is
+  propose; the reader's word is that a dynamically chosen skill should cover the exploration that a
+  change's first rows need. That means a decision rule: what makes a change need exploration (a
+  capability the specs do not hold, a file the session has not read, an external fact) and what the
+  explore skill then owes the change (its findings written into the row notes, not remembered).
+
+Not decided here: whether skills stay machine-wide and only the *list* narrows, or the package carries
+them and pi config decides. See P0 — a declared package is what makes either choice visible to pi config.
+
+## Q4. Why the runs write so many tests, and treat every task as a code problem
+
+Sources of the behaviour, in the order they are enforced on a run:
+- Standing rule 5 (test goes red before the code): a row whose test was written after the code "stands
+  unguarded". A run that writes one test per behaviour is following the rule; a run that writes a test
+  for a helper the behaviour test already covers is over-fitting to it.
+- OpenSpec's row shape: every row must carry a Verify line that can fail (openspec-artifact-writing).
+  The cheapest thing that can fail is a test, so a checklist grows tests by construction — including
+  tests about the writing of the checklist itself (this repository has installer.test.mjs,
+  tool-surface-budget.test.mjs, guards-against-the-readers-rule.test.mjs: guards over its own work files).
+- The tool surface: openspec_row_close refuses a tick without measured evidence. A test is the only
+  measurement a run can produce without the reader's hands, so a run that wants to close rows produces tests.
+- Codemode: several tool calls in one script is cheap, so a run measures several things per step.
+
+Where it goes wrong (the reader's complaint, restated): testing the testing — a test that only checks
+that another test ran, or a guard whose subject is the shape of the checklist rather than the behaviour.
+Candidate narrowing, to be argued with a number rather than by taste: count test files and cases whose
+assertions never name a behaviour the reader can feel (they name a file's existence, a heading, a row's
+Verify line), and cap them: one guard per rule the standing text states, and one behaviour test per
+spec requirement. The count is available from the test files themselves.
+
+## Q5. A run does not know it has web tools
+
+Measured 2026-11-23 over the session store: web_search appears in 55 of 95 sessions (373 calls),
+web_fetch in 55 sessions (425 calls), codemode in 91 sessions (14348 calls). So the doors exist and are
+used — but nothing tells a run they are there. The mode notice that names the machine's hidden tools
+(workbench.ts) never names a web door; a grep for web_search / web_fetch in workbench.ts returns nothing.
+Standing rule 4 (a research step goes beyond the checkout) is the only place a run is told to search.
+
+The gap the reader hit is therefore not absence of the door but absence of the *announcement*, and it
+bites hardest in a fresh or resumed session that has not yet read the standing rules: in codemode-only
+mode the web doors arrive as nested tools inside the codemode declaration, which the model reads as part
+of one tool's schema rather than as tools of their own. Fix shape: name the web doors in the mode
+notice / tool catalog the way the other hidden doors are named, with the shell work they replace.
+
+## F1. A background-task extension: fire, keep working, be told when it lands
+
+Two halves the reader named, both open:
+- A task extension: start a job, do not wait for it, get a notification when it ends, run several at once
+  under the machine's resource limits (a CPU and memory budget the extension reads before starting).
+- Or first teach the run, in the codemode instructions, that tool calls inside a script may be launched
+  together and awaited as a set (Promise.allSettled) or raced (Promise.race), and that waiting on each
+  call in sequence is a choice, not a necessity. QuickJS gives Promise.all / allSettled / race over the
+  tool-call promises, which is what this run already uses for independent calls; what it does not give
+  is a way to keep working while a call is in flight inside one script, or to be woken by a call that
+  finished in an earlier script.
+- This is a separate extension that changes the philosophy of a run: measure the wall time a run spends
+  waiting in tool calls before building it, because that number says whether the win is parallel calls
+  inside one script (free today) or an extension that keeps jobs alive across turns (not free).
+Related work already here: tools/agent-measure has fan-out readings in its session scans, and the
+diagnostic journal records per-call durations.
+
+## F2. /files does not let anything through
+
+Known today: the command exists and is covered by tests (internal/ui/telegram/file_listing_test.go,
+file_listing_no_project_test.go, file_send_test.go, file_send_containment_test.go), so the failure the
+reader hits is a limit or an error path, not a missing feature. Open questions to answer in the change:
+which limit bites (Telegram's own file-size ceiling, the bridge's listing depth, path containment),
+what the reader sees when it bites (a silent nothing or a refusal), and what downloading out means
+(split, archive, or hand the path to a tool instead of the chat).
+
+## F3. Inside a codemode block, the nested calls should be collapsed
+
+The bridge already distinguishes a codemode call from its nested calls (internal/agent/pi/protocol.go
+carries codemodeCarriesToolName and the nested-call tests), so the rendering question is presentation:
+one open block for the codemode call, its inner calls folded under it rather than streamed as separate
+top-level actions. The stream-rendering capability (agent-stream-reports, agent-message-streaming) is
+where the requirement belongs.
+
+## F4. A python tool that behaves like bash
+
+A door that runs python the way bash runs shell: same shape (command in, stdout/stderr/exit code back,
+timeout, truncation to a temp file), so a run does not have to write a here-document through bash to
+reach python. Today python reaches the machine through bash here-documents (this backlog's own scan
+scripts did exactly that) and through a pi-lens pip environment at /home/brom/.pi-lens/pip-tools.
+Questions the change must answer: which interpreter and which environment (system python3 versus the
+pi-lens pip tools), how a script travels (code string versus a file it writes), and whether the run gets
+a persistent kernel or one process per call — the reader's ask is the bash-like one, so one process per
+call.
+
+## F5. Delegate the language to a small translation model
+
+The ask: run Hy-MT3-1.8B on CPU, translate the reader's non-English input into English for the agent,
+and translate the model's answer back to the reader's language. The agent is told it works in English
+only, so every language difficulty leaves the conversation. Open questions: where the translation sits
+(inside the bridge, before the prompt reaches pi, and after the answer leaves it), how the target
+language is chosen (the reader's language is already known per chat: pibot.json / tg-runtime state), how
+a code block or a tool name survives the round trip (translate prose, never code — the safest rule is to
+translate only the reader's message and the final answer text, not streams or tool payloads), and what
+CPU cost is acceptable for 1.8B (measure the seconds per thousand words on this machine before choosing
+a quantisation).
+
+---
+
+## What is open right now
+
+    agent-surface-travels-as-one-declared-package   (P0, opened 2026-11-23)
+
+Items Q2, Q3, Q4, Q5, F1–F5 stay records until the reader names which one becomes a change next.

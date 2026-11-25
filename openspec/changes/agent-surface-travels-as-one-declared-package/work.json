@@ -1,0 +1,103 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T13:12:59Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "The install record moves with the destination, so its source=destination lines stay readable by the agent_surface door.",
+        "install.sh keys everything on DEST_DIR today; --dest stays the agent directory and the package root becomes a directory below it."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "Conventional package discovery takes every top-level .ts or .js of an extensions directory as an extension of its own; unit-support-core.js is exactly the file that rule would mistake for one.",
+        "Row 1.1 landed the layout: --dest names the package directory; the units live at <dest>/units/<unit>/index.ts; the record stands at <dest>/.pibot-installed; the directory pi discovers extensions in is EXTENSIONS_DIR (--extensions-dir).",
+        "The manifest must name both entry points and nothing else; units/ is deliberately not a conventional resource directory name, so a manifest and discovery cannot both find the same file."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "PI_CONFIG_DIR does not move where pi keeps its settings (measured 2026-11-23: a probe declaration landed in the machine's own settings.json), so the fake binary is the only safe stand-in.",
+        "The installer reads the harness's current listing first and skips the declaration when the package is already named."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "Copies the shape of agent-tool-review's scenario about a directory the installer did not write; the retirement keys on the install record, not on the directory name."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "Keep the existing per-file same/differ/missing counts line byte-identical so the machine's own check keeps quoting the same numbers."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs",
+        "tools/agent-extensions/surface-provenance.test.mjs"
+      ],
+      "notes": [
+        "agent_surface reads the installers' own records; a record left at the old destination would describe directories that no longer exist."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-extensions/install.sh"
+      ],
+      "notes": [
+        "Run the installer once on the installed machine, then re-read pi list in the same run."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "Take the before numbers before the installer is run on this machine, in the same run that runs it."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "ARCHITECTURE.md",
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "Both extension sources' headers still say the file is installed as ~/.pi/agent/extensions/<unit>/index.ts - they move with this row."
+      ]
+    }
+  }
+}

@@ -2,15 +2,21 @@
 # pibot agent extensions installer
 #
 # Installs the tools this repository ships for pi processes - the workbench and the bridge integration,
-# from tools/agent-extensions/ - into a pi extensions directory, and reports what it did.
+# from tools/agent-extensions/ - as ONE pi package the machine can name with its own package commands, and
+# reports what it did.
 #
-# THE LAYOUT IS NOT COSMETICS. pi takes EVERY .ts and .js file sitting at the top of the extensions
-# directory for an extension (docs/extensions.md, "Extension Locations"), so a plain module there
-# makes pi refuse to start with "Extension does not export a valid factory function". A multi-file
-# extension therefore installs into a subdirectory whose entry point is index.ts:
+# THE LAYOUT IS NOT COSMETICS. pi takes EVERY .ts and .js file sitting at the top of the directory it
+# discovers extensions in for an extension of its own (docs/extensions.md, "Extension Locations"), so a plain
+# module there makes pi refuse to start with "Extension does not export a valid factory function". Each unit
+# therefore lives inside the package, in its own directory, with its own entry point, and the manifest names
+# the entry points instead of leaving the package to conventional discovery:
 #
-#   <dest>/workbench/index.ts               the extension pi loads
-#   <dest>/workbench/openspec-core.js       the verb table it imports by a relative name
+#   <dest>/package.json                        the manifest pi reads  (--dest IS this package directory)
+#   <dest>/units/workbench/index.ts            the extension pi loads
+#   <dest>/units/workbench/openspec-core.js    the verb table it imports by a relative name
+#
+# The directory is named units/, not extensions/, on purpose: a manifest and a conventional resource directory
+# in one package are two ways for pi to find the same file, and a path only the manifest knows ends that.
 #
 # ACTIVATION NEEDS A NEW PI PROCESS. A pi that is already running keeps the tools it loaded when it
 # started: copying these files does not reach it. The step is complete when the next pi process starts
@@ -28,7 +34,7 @@
 set -euo pipefail
 
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEST_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}/extensions"
+DEST_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}/packages/pibot-agent"
 FORCE=0
 # The check verb, defaulted where FORCE is defaulted: this file runs under `set -u`, and a variable first named
 # inside `--check` kills the ordinary install path instead - the trap this file fell into once, when the check
@@ -42,10 +48,16 @@ fail() { printf "ERROR: %s\n" "$*" >&2; exit 1; }
 
 usage() {
   cat <<EOF
-Usage: tools/agent-extensions/install.sh [--dest DIR] [--extension NAME[,NAME...]]
-                                                [--force] [--list] [-h|--help]
+Usage: tools/agent-extensions/install.sh [--dest DIR] [--extensions-dir DIR]
+                                                [--extension NAME[,NAME...]] [--force] [--list] [-h|--help]
 
-  --dest DIR        pi's extensions directory (default ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
+  --dest DIR        The package directory this installer writes (default
+                    ${PI_CONFIG_DIR:-~/.pi/agent}/packages/pibot-agent). The machine is told about it through
+                    pi own package install command, so pi list can name it.
+  --extensions-dir DIR
+                    The directory pi discovers extensions by directory - where the layouts this installer used
+                    to write still stand on a machine being upgraded, and where a second copy of a unit would
+                    load twice (default: extensions two levels above --dest). No unit of this installer stands there.
   --extension NAME  Install only the named extensions, comma-separated (known: workbench,
                     pibot-integration).
   --force           Replace the files in the destination even when they differ from the repository copies.
@@ -72,9 +84,9 @@ files_for() {
     # into a tool, or into a rewrite of a tool description that already exists. Its core keeps the name of the CLI
     # it wraps, because that is the fact the file holds.
     workbench|workbench.ts|openspec|openspec.ts)
-      printf "workbench.ts=workbench/index.ts\n"
-      printf "openspec-core.js=workbench/openspec-core.js\n"
-      printf "unit-support-core.js=workbench/unit-support-core.js\n"
+      printf "workbench.ts=units/workbench/index.ts\n"
+      printf "openspec-core.js=units/workbench/openspec-core.js\n"
+      printf "unit-support-core.js=units/workbench/unit-support-core.js\n"
       ;;
     # The bridge unit: the doors whose act is the bridge's, or whose subject is the process and the service that
     # carry this conversation - the question door for the reader, the one host restart a run may reach, the
@@ -84,10 +96,10 @@ files_for() {
     # unit-support-core.js stands in BOTH directories as a byte-identical copy: no import crosses an extension
     # directory, because pi reads every top-level .ts or .js there as an extension of its own.
     pibot-integration|pibot_integration|integration)
-      printf "pibot-integration.ts=pibot-integration/index.ts\n"
-      printf "user-ask-core.js=pibot-integration/user-ask-core.js\n"
-      printf "journal-core.js=pibot-integration/journal-core.js\n"
-      printf "unit-support-core.js=pibot-integration/unit-support-core.js\n"
+      printf "pibot-integration.ts=units/pibot-integration/index.ts\n"
+      printf "user-ask-core.js=units/pibot-integration/user-ask-core.js\n"
+      printf "journal-core.js=units/pibot-integration/journal-core.js\n"
+      printf "unit-support-core.js=units/pibot-integration/unit-support-core.js\n"
       ;;
     *) return 1 ;;
   esac
@@ -97,6 +109,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dest) [[ $# -ge 2 ]] || fail "--dest needs a directory"; DEST_DIR="$2"; shift 2 ;;
     --dest=*) DEST_DIR="${1#--dest=}"; shift ;;
+    --extensions-dir) [[ $# -ge 2 ]] || fail "--extensions-dir needs a directory"; EXTENSIONS_WANTED="$2"; shift 2 ;;
+    --extensions-dir=*) EXTENSIONS_WANTED="${1#--extensions-dir=}"; shift ;;
     --extension) [[ $# -ge 2 ]] || fail "--extension needs a name"; WANTED="${WANTED}${WANTED:+,}${2}"; shift 2 ;;
     --extension=*) WANTED="${WANTED}${WANTED:+,}${1#--extension=}"; shift ;;
     --force) FORCE=1; shift ;;
@@ -109,7 +123,14 @@ done
 
 # The record belongs to the destination, so it is named after the arguments are read: `--dest` moves the whole
 # installation, and a record that stayed behind at the default path would describe a directory it never wrote.
-RECORD="${DEST_DIR}/.pibot-installed"
+PACKAGE_DIR="${DEST_DIR}"
+# The directory pi discovers extensions by directory is where the layouts this installer used to write still
+# stand on a machine being upgraded, and where a stray unit would load twice beside the package. It is the
+# directory two levels above the package, which is what the default path says; --extensions-dir names another.
+# The record belongs to the package it describes, so the provenance answer (agent_surface) reads the bytes
+# this run wrote beside the manifest that names them.
+EXTENSIONS_DIR="${EXTENSIONS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/extensions}"
+RECORD="${PACKAGE_DIR}/.pibot-installed"
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 if [[ "${PIBOT_AGENT_EXTENSIONS:-1}" == "0" ]]; then
@@ -145,7 +166,7 @@ if [[ "${CHECK}" == "1" ]]; then
     src="${entry%%=*}"
     rel="${entry#*=}"
     src_file="${SOURCE_DIR}/${src}"
-    dst="${DEST_DIR}/${rel}"
+    dst="${PACKAGE_DIR}/${rel}"
     if [[ ! -f "${src_file}" ]]; then
       printf "missing-source %s (this checkout does not hold it) -> %s\n" "${src_file}" "${rel}"
       differs=$((differs + 1))
@@ -160,7 +181,7 @@ if [[ "${CHECK}" == "1" ]]; then
       differs=$((differs + 1))
     fi
   done
-  printf "agent extensions check: %d same, %d differ, %d missing - %d declarations -> %s\n" "${same}" "${differs}" "${absent}" "$((same + differs + absent))" "${DEST_DIR}"
+  printf "agent extensions check: %d same, %d differ, %d missing - %d declarations -> %s\n" "${same}" "${differs}" "${absent}" "$((same + differs + absent))" "${PACKAGE_DIR}"
   if [[ $((absent + differs)) -gt 0 ]]; then
     printf "install would bring these parts back; --check wrote nothing\n"
     exit 1
@@ -225,8 +246,8 @@ record_touch
 for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
-  dst="${DEST_DIR}/${rel}"
-  stale="${DEST_DIR}/${src}"
+  dst="${PACKAGE_DIR}/${rel}"
+  stale="${EXTENSIONS_DIR}/${src}"
   [[ -f "${stale}" && "${stale}" != "${dst}" ]] || continue
   recorded="$(record_get "${stale}")"
   if cmp -s "${SOURCE_DIR}/${src}" "${stale}" || { [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${stale}")" ]]; }; then
@@ -248,7 +269,7 @@ for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
   src_file="${SOURCE_DIR}/${src}"
-  dst="${DEST_DIR}/${rel}"
+  dst="${PACKAGE_DIR}/${rel}"
   [[ -f "${src_file}" ]] || fail "this installer is missing its source: ${src_file}"
   if [[ -f "${dst}" ]] && ! cmp -s "${src_file}" "${dst}"; then
     recorded="$(record_get "${dst}")"
@@ -291,7 +312,7 @@ done
 # and --force says the reader means it.
 declared_paths=""
 for entry in ${entries}; do
-  declared_paths="${declared_paths}${declared_paths:+ }${DEST_DIR}/${entry#*=}"
+  declared_paths="${declared_paths}${declared_paths:+ }${PACKAGE_DIR}/${entry#*=}"
 done
 
 claim_declared() {
@@ -338,7 +359,7 @@ fi
 # A directory the record never named is somebody else's, and pi reads it as an extension just the same. It is
 # left exactly where it stands and named in the answer, so a count of "unchanged" is never read as "this run owns
 # everything in this directory".
-for dir in "${DEST_DIR}"/*/; do
+for dir in "${EXTENSIONS_DIR}"/*/; do
   [[ -d "${dir}" ]] || continue
   base="${dir%/}"
   stray=""
@@ -351,10 +372,10 @@ for dir in "${DEST_DIR}"/*/; do
     [[ -n "${stray}" ]] || stray="${one}"
   done < <(find "${base}" -maxdepth 2 -type f \( -name '*.ts' -o -name '*.js' -o -name '*.mjs' -o -name '*.mts' -o -name '*.cjs' \) | sort)
   [[ "${stray_count}" -gt 0 ]] || continue
-  log "left alone, not installed by this tool: ${base:"${#DEST_DIR}"+1}/${stray:"${#base}"+1} (${stray_count} code file(s) here pi reads as an extension of its own)"
+  log "left alone, not installed by this tool: ${base:"${#EXTENSIONS_DIR}"+1}/${stray:"${#base}"+1} (${stray_count} code file(s) here pi reads as an extension of its own)"
 done
 
-printf "agent extensions: %d installed, %d updated, %d unchanged, %d retired -> %s\n" "${installed}" "${updated}" "${unchanged}" "${retired}" "${DEST_DIR}"
+printf "agent extensions: %d installed, %d updated, %d unchanged, %d retired -> %s\n" "${installed}" "${updated}" "${unchanged}" "${retired}" "${PACKAGE_DIR}"
 
 printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
 printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"

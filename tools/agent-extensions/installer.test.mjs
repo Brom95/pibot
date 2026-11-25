@@ -35,10 +35,20 @@ const SOURCES = ["workbench.ts", "openspec-core.js", "unit-support-core.js", "pi
 // the two units ship different bytes now: the workbench keeps the OpenSpec core, the bridge unit keeps the
 // question core and the journal core. unit-support-core.js is the one source both units need, and the installer
 // writes it twice - once per directory - so the record holds two lines for it and the check reads each on its own.
-const LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js", "workbench/unit-support-core.js",
-	"pibot-integration/index.ts", "pibot-integration/user-ask-core.js", "pibot-integration/journal-core.js", "pibot-integration/unit-support-core.js"];
+const LAYOUT = ["units/workbench/index.ts", "units/workbench/openspec-core.js", "units/workbench/unit-support-core.js",
+	"units/pibot-integration/index.ts", "units/pibot-integration/user-ask-core.js", "units/pibot-integration/journal-core.js",
+	"units/pibot-integration/unit-support-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
-const ONE_LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js", "workbench/unit-support-core.js"];
+const ONE_LAYOUT = ["units/workbench/index.ts", "units/workbench/openspec-core.js", "units/workbench/unit-support-core.js"];
+// Row 1.1 of agent-surface-travels-as-one-declared-package: the units travel as ONE package the machine's own
+// package commands can name. --dest names the directory pi keeps its agent-side state in; the units live in
+// <dest>/packages/pibot-agent/units/<unit>/, and the directory pi discovers extensions in holds nothing this
+// installer wrote.
+const PACKAGE_NAME = "pibot-agent";
+const PACKAGE_DIR_OF = (agentDir) => join(agentDir, "packages", PACKAGE_NAME);
+const PACKAGE_LAYOUT = LAYOUT;
+// Every test below that installs takes the package directory as its destination, because that is where the
+// installer writes now; the tests that care about the directory pi discovers extensions in name it directly.
 
 function runExt(args, opts) {
 	return spawnSync("bash", [EXT_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
@@ -88,8 +98,25 @@ test("both installers are valid shell, and the daemon one advertises the two new
 	assert.ok(help.stdout.includes("--no-agent-extensions") && help.stdout.includes("--extension="), "install.sh --help must list both switches: " + help.stdout);
 });
 
+test("both units are installed inside one package directory, not loose under the extensions directory", () => {
+	const agentDir = scratch();
+	const pkg = PACKAGE_DIR_OF(agentDir);
+	const ran = runExt(["--dest", pkg]);
+	assert.equal(ran.status, 0, ran.stderr);
+	assert.ok(existsSync(pkg), "the installer wrote no package directory at " + pkg + ": " + ran.stdout);
+	assert.deepEqual(tree(pkg), PACKAGE_LAYOUT.slice().sort(), "the package must hold each unit in its own directory: " + ran.stdout);
+	for (const rel of PACKAGE_LAYOUT) {
+		assert.ok(ran.stdout.includes("installed " + join(pkg, rel)), "the report must name " + rel + ": " + ran.stdout);
+	}
+	// Where pi looks for extensions by directory must stay empty of this installer's bytes, or one unit loads twice.
+	// The installer creates no directory there: an upgrade leaves the old one standing and empties it.
+	const discoveryDir = join(agentDir, "extensions");
+	assert.ok(!existsSync(discoveryDir) || topLevelCodeFiles(discoveryDir).length === 0, "a unit of this installer still stands where pi discovers extensions by directory");
+	assert.ok(!existsSync(join(agentDir, "workbench")), "the loose unit directory this change retires is still installed");
+});
+
 test("the installed tree is a subdirectory with index.ts, and no code file sits at the top of it", () => {
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	const ran = runExt(["--dest", dest]);
 	assert.equal(ran.status, 0, ran.stderr);
 	for (const rel of LAYOUT) {
@@ -98,12 +125,12 @@ test("the installed tree is a subdirectory with index.ts, and no code file sits 
 	}
 	assert.deepEqual(tree(dest), LAYOUT.slice().sort());
 	// The whole point of the layout: pi would read a top-level module as a broken extension.
-	assert.deepEqual(topLevelCodeFiles(dest), [], "pi takes every top-level .ts/.js for an extension");
+	assert.deepEqual(topLevelCodeFiles(dest), [], "no code file stands at the top of the package; pi loads the entry points the manifest names");
 	assert.match(ran.stdout, /subdirectory with index.ts/, "the report must say which layout it wrote");
 });
 
 test("run twice, the same installer reports unchanged and changes nothing", () => {
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
 	const before = LAYOUT.map((rel) => readFileSync(join(dest, rel)));
 	const again = runExt(["--dest", dest]);
@@ -134,7 +161,7 @@ function mirrorSources(where) {
 test("a source that moved on is installed over the copy the installer wrote, with no --force", () => {
 	const where = scratch();
 	const mirror = mirrorSources(where);
-	const dest = join(where, "extensions");
+	const dest = PACKAGE_DIR_OF(where);
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
 	// The repository moves on: one line added to one shipped file. The file picked is the one source
@@ -149,7 +176,7 @@ test("a source that moved on is installed over the copy the installer wrote, wit
 	assert.match(again.stdout, new RegExp(`0 installed, 2 updated, ${LAYOUT.length - 2} unchanged`), again.stdout);
 	assert.match(again.stdout, /updated .*workbench\/unit-support-core\.js - the bytes here were the ones this installer left/, again.stdout);
 	assert.match(again.stdout, /updated .*pibot-integration\/unit-support-core\.js - the bytes here were the ones this installer left/, again.stdout);
-	for (const rel of ["workbench/unit-support-core.js", "pibot-integration/unit-support-core.js"]) {
+	for (const rel of ["units/workbench/unit-support-core.js", "units/pibot-integration/unit-support-core.js"]) {
 		assert.equal(readFileSync(join(dest, rel), "utf8"), readFileSync(target, "utf8"), rel + " is not the bytes of the one source");
 	}
 });
@@ -157,10 +184,10 @@ test("a source that moved on is installed over the copy the installer wrote, wit
 test("bytes that are not the installer's are refused without --force, named by both hashes, and kept", () => {
 	const where = scratch();
 	const mirror = mirrorSources(where);
-	const dest = join(where, "extensions");
+	const dest = PACKAGE_DIR_OF(where);
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
-	const installed = join(dest, "pibot-integration/journal-core.js");
+	const installed = join(dest, "units/pibot-integration/journal-core.js");
 	writeFileSync(installed, readFileSync(installed, "utf8") + "\n// somebody else wrote this\n");
 	const refused = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
 	assert.notEqual(refused.status, 0, "a file whose bytes are not the record's must still stop the run");
@@ -177,7 +204,7 @@ test("bytes that are not the installer's are refused without --force, named by b
 });
 
 test("the record names every file the installer wrote, and every line of it matches the bytes on disk", () => {
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
 	const record = readFileSync(join(dest, ".pibot-installed"), "utf8").trim().split("\n");
 	const rows = record.map((line) => line.split("\t"));
@@ -199,7 +226,7 @@ test("the check names every file this repository ships, and the tool of a table 
 	// could print "checked: everything declared is installed or absent" on a machine that did not hold the tool
 	// the rules name for a row. Measured the day the check was written: the same installer had written its two
 	// files an hour before, the check passed, and neither file was mentioned anywhere in its answer.
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	const wrote = runExt(["--dest", dest]);
 	assert.equal(wrote.status, 0, wrote.stderr);
 
@@ -212,7 +239,7 @@ test("the check names every file this repository ships, and the tool of a table 
 
 	// The case the row is about: one file of one shipped extension is not on the machine. Silence here is the
 	// bug; the line naming the path is the fix.
-	const tool = join(dest, "workbench", "openspec-core.js");
+	const tool = join(dest, "units", "workbench", "openspec-core.js");
 	rmSync(tool);
 	const missing = runExt(["--dest", dest, "--check"]);
 	assert.notEqual(missing.status, 0, "a missing file of a shipped extension is drift, and the exit code must carry it");
@@ -232,7 +259,7 @@ test("the check names every file this repository ships, and the tool of a table 
 });
 
 test("one named extension alone installs that extension and nothing else in the directory", () => {
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	const ran = runExt(["--dest", dest, "--extension=workbench"]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.deepEqual(tree(dest), ONE_LAYOUT.slice().sort(), "only the extension that was named lands in the directory");
@@ -243,9 +270,9 @@ test("one named extension alone installs that extension and nothing else in the 
 });
 
 test("a foreign file with the same name stops the installer with a diff and keeps its own bytes", () => {
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
-	const rel = "workbench/openspec-core.js";
+	const rel = "units/workbench/openspec-core.js";
 	const victim = join(dest, rel);
 	const foreign = "written by someone else entirely\n";
 	writeFileSync(victim, foreign);
@@ -263,28 +290,31 @@ test("a foreign file with the same name stops the installer with a diff and keep
 test("a leftover file from the old flat layout is cleared away when it is the shipped copy", () => {
 	// The reader's bug: the first installer wrote the module next to the tool at the top of the
 	// directory, and pi refused to start. The same install must clean up after that layout.
-	const dest = scratch();
-	for (const file of ["workbench.ts", "openspec-core.js", "journal-core.js"]) writeFileSync(join(dest, file), readFileSync(join(HERE, file)));
-	const ran = runExt(["--dest", dest]);
+	const agentDir = scratch();
+	const flat = join(agentDir, "extensions");
+	mkdirSync(flat, { recursive: true });
+	for (const file of ["workbench.ts", "openspec-core.js", "journal-core.js"]) writeFileSync(join(flat, file), readFileSync(join(HERE, file)));
+	const ran = runExt(["--dest", PACKAGE_DIR_OF(agentDir)]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.match(ran.stdout, /removed stale flat install/);
-	assert.deepEqual(topLevelCodeFiles(dest), [], "the flat leftovers must be gone");
-	assert.deepEqual(tree(dest), LAYOUT.slice().sort());
+	assert.deepEqual(topLevelCodeFiles(flat), [], "the flat leftovers must be gone from where pi discovers extensions");
+	assert.deepEqual(tree(PACKAGE_DIR_OF(agentDir)), LAYOUT.slice().sort());
 });
 
 test("a leftover flat file that is NOT the shipped copy stops the run and is not deleted", () => {
 	const dest = scratch();
+	mkdirSync(join(dest, "extensions"), { recursive: true });
 	const foreign = "someone edited this flat file\n";
-	writeFileSync(join(dest, "workbench.ts"), foreign);
-	const ran = runExt(["--dest", dest]);
+	writeFileSync(join(dest, "extensions", "workbench.ts"), foreign);
+	const ran = runExt(["--dest", PACKAGE_DIR_OF(dest)]);
 	assert.notEqual(ran.status, 0, "a file this installer did not write must not be removed silently");
 	assert.match(ran.stderr, /older flat layout/);
 	assert.ok(ran.stderr.includes("someone edited this flat file"), "the refusal must show what differs: " + ran.stderr);
-	assert.equal(readFileSync(join(dest, "workbench.ts"), "utf8"), foreign, "the file is the reader's until he says otherwise");
+	assert.equal(readFileSync(join(dest, "extensions", "workbench.ts"), "utf8"), foreign, "the file is the reader's until he says otherwise");
 });
 
 test("PIBOT_AGENT_EXTENSIONS=0 skips the step and touches nothing - the mtime says so", () => {
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
 	const before = statSync(dest).mtimeMs;
 	const files = tree(dest);
@@ -304,7 +334,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	// pi ships jiti and loads extensions through it; this is the same loader, pointed at the
 	// installed path rather than at the repository source. A module left in the wrong place, or an
 	// entry point pi cannot read, fails here before the daemon ever restarts.
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
 	let createJiti;
 	try {
@@ -338,7 +368,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// split exists to end.
 	};
 	for (const name of Object.keys(EXPECTED)) {
-		const entry = join(dest, name, "index.ts");
+		const entry = join(dest, "units", name, "index.ts");
 		const mod = await jiti.import(entry);
 		const activate = typeof mod.default === "function" ? mod.default : mod;
 		assert.equal(typeof activate, "function", name + ": the entry point must export a factory: " + Object.keys(mod));
@@ -369,13 +399,13 @@ test("the installer knows two units: the workbench and the bridge integration (1
 	assert.deepEqual(listed.stdout.trim().split("\n").sort(), ["pibot-integration", "workbench"], "--list names the units this repository ships: " + listed.stdout);
 
 	// The bridge unit installs as its own extension: a directory with index.ts, exactly the layout pi loads.
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	const bridge = runExt(["--dest", dest, "--extension=pibot-integration"]);
 	assert.equal(bridge.status, 0, bridge.stderr);
-	assert.deepEqual(tree(dest), ["pibot-integration/index.ts", "pibot-integration/journal-core.js", "pibot-integration/user-ask-core.js", "pibot-integration/unit-support-core.js"].sort(), "the bridge unit lands under its own directory: " + bridge.stdout);
+	assert.deepEqual(tree(dest), ["units/pibot-integration/index.ts", "units/pibot-integration/journal-core.js", "units/pibot-integration/user-ask-core.js", "units/pibot-integration/unit-support-core.js"].sort(), "the bridge unit lands under its own directory: " + bridge.stdout);
 
 	// The retired unit: named on the command line, it is refused by name, with the known units named back.
-	const retired = runExt(["--dest", join(scratch(), "extensions"), "--extension=user-ask"]);
+	const retired = runExt(["--dest", PACKAGE_DIR_OF(scratch()), "--extension=user-ask"]);
 	assert.notEqual(retired.status, 0, "user-ask is no longer a unit this repository ships");
 	assert.match(retired.stderr, /unknown extension: user-ask/, retired.stderr);
 	assert.ok(retired.stderr.includes("pibot-integration"), "the refusal names the units it does know: " + retired.stderr);
@@ -398,7 +428,7 @@ function recordSourceLine(dest, rel, bytes, sourceRel) {
 
 test("a unit this installer wrote and no longer declares is retired; one it never wrote is named and kept (1.2)", () => {
 	// The machine of the earlier release: an install that carried the `user-ask` unit, with its two record lines.
-	const dest = join(scratch(), "extensions");
+	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
 	const recPath = join(dest, ".pibot-installed");
 	mkdirSync(join(dest, "user-ask"), { recursive: true });
@@ -421,17 +451,18 @@ test("a unit this installer wrote and no longer declares is retired; one it neve
 	assert.match(clean.stdout, /agent extensions check: \d+ same, 0 differ, 0 missing/, clean.stdout);
 
 	// A directory no line of the record names belongs to somebody else: named in the answer, untouched.
-	const dest2 = join(scratch(), "extensions");
+	const agent2 = scratch();
+	const dest2 = PACKAGE_DIR_OF(agent2);
 	assert.equal(runExt(["--dest", dest2]).status, 0);
-	mkdirSync(join(dest2, "somebody-else"), { recursive: true });
-	writeFileSync(join(dest2, "somebody-else", "index.ts"), "not this installer's\n");
+	mkdirSync(join(agent2, "extensions", "somebody-else"), { recursive: true });
+	writeFileSync(join(agent2, "extensions", "somebody-else", "index.ts"), "not this installer's\n");
 	const kept = runExt(["--dest", dest2]);
 	assert.equal(kept.status, 0, kept.stderr);
-	assert.equal(readFileSync(join(dest2, "somebody-else", "index.ts"), "utf8"), "not this installer's\n", "left where it stands");
+	assert.equal(readFileSync(join(agent2, "extensions", "somebody-else", "index.ts"), "utf8"), "not this installer's\n", "left where it stands");
 	assert.ok(kept.stdout.includes("somebody-else/index.ts"), "and named, so nobody reads it as installed by this run: " + kept.stdout);
 
 	// Bytes the record never left are refused, not removed; --force says the reader means it.
-	const dest3 = join(scratch(), "extensions");
+	const dest3 = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest3]).status, 0);
 	mkdirSync(join(dest3, "user-ask"), { recursive: true });
 	const victim = join(dest3, "user-ask", "index.ts");
