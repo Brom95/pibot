@@ -248,7 +248,6 @@ const RULE_HEADS = [
 	"A research step goes beyond the checkout",
 	"A test goes red before the code that turns it green",
 	"A script handed to a tool is passed as written",
-	"A tool result and a notice the harness added are not a turn of the reader's",
 ];
 
 test("the extension composes the standing machine rules, hands them to the run as one named prompt part, and stays inside the bound", async () => {
