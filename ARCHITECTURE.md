@@ -171,6 +171,13 @@ rehearsal and is never offered to the machine (measured the same day, after a sc
 package paths into the machine's own settings). The surface door `agent_surface` reads both records — the
 package's and the layout it replaced — so a machine in the middle of the upgrade is answered as one.
 
+The same door answers the machine: `agent_surface { action: "installed" }` returns the packages the harness
+declares (read from its settings file), the installer's own check line, and the counts a session started after
+the install registers. The door starts that reading itself — one scratch directory it made, a timeout it owns,
+and no caller argument that moves either — because a probe harness started inside this repository on 2026-11-25
+was handed this repository's doors and its work loop and asked for a further turn on the open change. A reading
+the door could not take is named with the command it asked for; it never arrives as an empty answer.
+
 ## What is still transitional, stated as debt
 
 - **The bridge is no longer a package.** Row 16.14 of `layered-module-architecture` (Decision 18; the change
