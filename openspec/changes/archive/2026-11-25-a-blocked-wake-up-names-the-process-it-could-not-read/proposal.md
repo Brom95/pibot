@@ -24,9 +24,16 @@ later, answers the first state read of a freshly raised harness in 450 ms to 1.0
 
 ## Capabilities
 
-- **New Capabilities**: none.
-- **Modified Capabilities**: `agent-host-restart` - the requirement that a failed raise names the read it
-  asked and what it answered now also names the process that was asked and what that process was doing.
+### New Capabilities
+
+None. The work belongs to the capability that already governs how a self-restarted host is raised
+and what its failure owes the conversation.
+
+### Modified Capabilities
+
+- `agent-host-restart`: the requirement that a failed raise names the read it asked and what that read
+  answered is rewritten to name the process the raise started and, per attempt, what that process was doing
+  while the read waited.
 
 ## Impact
 

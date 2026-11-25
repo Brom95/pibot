@@ -60,7 +60,9 @@ directories under extensions/ go away so no unit loads twice.
   message, and that fresh process reported 13 doors from the package unit directories. To decide:
   whether 15 s is the right bound for the first read of a raised harness on this machine, and
   whether the probe should retry instead of declaring the wake-up blocked after two 15-second
-  timeouts.
+  timeouts. Taken up the same day by a-blocked-wake-up-names-the-process-it-could-not-read (see below): the
+  bound is not the defect - a fresh raise on this machine answers the state read at +450ms to +1.0s - and the
+  retry question is left open until the new diagnosis names what a live failure actually was.
 - **A generated file is compared against the script that generated it.** The surface map answers
   extension files: 8 lines, same 7, differs 1, and the differing line is
   /home/brom/.pi/agent/packages/pibot-agent/package.json <- .../tools/agent-extensions/install.sh: the manifest is
@@ -73,8 +75,43 @@ directories under extensions/ go away so no unit loads twice.
   record of skills the checkout no longer builds should stay in the counted answer at all.
 - **The archive check complained about the proposal Capabilities section**: the delta it held for the
   ADDED requirement was named by no capability line in the proposal, although the proposal names
-  agent-tool-review under a bold label. Worth deciding which form of that section the check reads,
-  so the next proposal is written in it the first time.
+  agent-tool-review under a bold label. Read the same day: the form that names a capability for the check
+  is a heading per kind (### New Capabilities, ### Modified Capabilities) with the capability name in backticks
+  - the shape the archived 2026-11-25-agent-surface-travels-as-one-declared-package proposal uses. The bold-label
+  form is not read; both proposals of 2026-11-25 were rewritten in the recognized shape.
+## Closed 2026-11-25: a blocked wake-up now names the process it could not read
+
+Status: closed 2026-11-25 - a-blocked-wake-up-names-the-process-it-could-not-read, 4 of 4 rows, the next
+item the reader left to be chosen. Archived as
+2026-11-25-a-blocked-wake-up-names-the-process-it-could-not-read; the delta modified 1 requirement of
+agent-host-restart.
+
+- A raise that gives up names the command it started, its arguments and the working directory it was started
+  in, and per attempt whether the process had exited, was alive and silent, or was alive while the channel
+  produced lines that were not the reply asked for. The readings ride the failure text, the journal line and
+  the blocked-wake-up report (internal/agent/pi: Client.ChannelState, Launcher.startedLine,
+  stateReadAttempt.observed).
+- Measured on this machine with PIBOT_RAISE_PROBE=1 go test ./internal/agent/pi -run TestRaiseStateReadTimings
+  -v -count=1: a fresh raise answers its first usable state read at +450ms with no session of its own,
+  at +1.214s over a directory holding the largest session record here, and at +1.009s over this repository.
+  The 15s bound is not the defect; the failure of 17:35 was a harness that said nothing, and the bridge can
+  now say which shape it was. Whether the probe should retry stays open.
+
+### Findings left by the change a-blocked-wake-up-names-the-process-it-could-not-read (2026-11-25)
+
+- **Why the harness was silent at 17:35 is still unknown.** The diagnosis is installed; it has not been read
+  on a live failure yet. The next blocked wake-up names which of the three shapes happened, and only then is
+  the retry question worth answering.
+- **Rewriting tasks.md after rows exist destroys them.** openspec_write with action artifact and kind tasks
+  replaced the checklist to add a second heading and dropped the three rows already closed; their entries in
+  the work record went stale and the rows had to be written again with their criteria and evidence, inside the
+  same change. To decide: the door should refuse an artifact rewrite that drops rows, or merge the new heading
+  into the existing file.
+- **The finished-work check picks the newest archive by name sort.** Measured 2026-11-25: the archive holds
+  2026-11-25-a-blocked-wake-up-names-the-process-it-could-not-read, 2026-11-25-agent-surface-travels-as-one-
+  declared-package and 2026-11-25-the-agent-surface-door-reads-the-machine, and sort | tail -1 names the last
+  of those, so the live check read a change other than the one closed that day. To decide: pick by the archive
+  date prefix and the closing order, not by the whole directory name.
 ## Q1. Where the "my previous thinking was empty" reflections come from
 
 Finding: they are the local model's own training memory, not something pi or the bridge injects.
