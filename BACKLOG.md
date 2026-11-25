@@ -378,6 +378,25 @@ per turn (the reader's message in, the answer out), which is what the bridge doe
 is asked for prose and questions only (row 2.3): every skipped command, lone word or code-only message is a round
 trip that does not happen.
 
+Measured again the same evening (change a-long-answer-is-translated-in-chunks-or-says-so, row 3.2), on the same
+service, with an answer split at the `maxBytesPerCall` default of 3000 bytes:
+
+| answer | pieces | per piece | total |
+|---|---|---|---|
+| 4560 characters | 2 (3000 + 1560) | 15.6 s, 11.4 s | 27.0 s, both pieces finishing with `finish_reason: stop` |
+| 4140 characters in one call | 1 | 35.3 s | 35.3 s |
+
+Pieces are not slower than one oversized call - they are cheaper (27.0 s against 35.3 s for the same shape of
+answer), and they are what the service can actually finish: the same model truncated a 12060-character source at
+79.6 s (`finish_reason length`, 5172 characters back) and refused a 24120-character source with HTTP 400.
+
+The reader's word of the same evening set the rule the code now holds: «for long responses, and for any response,
+we remove the time-response limit. In the settings we create a field for the timeout. By default there are no
+restrictions. If there is a timeout and you didn't stay within it, then you submit the report as it is.» So
+`answerBudgetMs` and `timeoutMs` are read exactly as written and zero means no deadline (the client no longer
+substitutes a default timeout); only `maxBytesPerCall` is defaulted, to 3000, because that is a size the service
+is measured able to finish.
+
 ---
 
 ## Architecture word of 2026-11-25 (reader), recorded

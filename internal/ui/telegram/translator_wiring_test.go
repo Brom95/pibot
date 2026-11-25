@@ -61,6 +61,63 @@ func newFakeTranslator(t *testing.T, reply string) *fakeTranslator {
 	return ft
 }
 
+// newTruncatingTranslator answers the way the installed service answers when the source is bigger
+// than the context it was started with: finish_reason "length", and less text back than it was sent.
+func newTruncatingTranslator(t *testing.T, reply string) *fakeTranslator {
+	t.Helper()
+	svc := &fakeTranslator{reply: reply}
+	svc.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Errorf("reading the translation request: %v", err)
+		}
+		var payload struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			t.Errorf("the bridge did not speak the service JSON: %v", err)
+		}
+		for _, message := range payload.Messages {
+			svc.prompts = append(svc.prompts, message.Content)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{
+				"finish_reason": "length",
+				"message":       map[string]any{"role": "assistant", "content": reply},
+			}},
+		})
+	}))
+	t.Cleanup(svc.server.Close)
+	return svc
+}
+
+// Row 1.2 of a-long-answer-is-translated-in-chunks-or-says-so (spec telegram-bridge, the scenario "A
+// translation the model ran out of room for is never posted as an answer"). Measured on this machine
+// 2026-11-25: a 12060-character source was answered with finish_reason length and 5172 output
+// characters. The chat has to see the whole original text and the journal has to name what happened.
+func TestATranslationThatRanOutOfRoomIsNotPostedAsTheAnswer(t *testing.T) {
+	service := newTruncatingTranslator(t, "Половина ответа, оборванная на середине")
+	b, transport, _ := translatorBridgeOf(t, service.server.URL+"/v1/chat/completions", "hy-mt3", "Russian")
+	b.StreamStartHandler(context.Background(), replyChat)
+	b.StreamFinaliseHandler(context.Background(), replyChat, "The first half of a long answer, cut short by the model.", "end_turn")
+	var posted string
+	for _, send := range transport.finalizes {
+		if send.disableNotif {
+			continue
+		}
+		posted = messageTextOf(send.rm)
+	}
+	if !strings.Contains(posted, "The first half of a long answer, cut short by the model.") {
+		t.Errorf("the reader was not given the whole original answer: %q", posted)
+	}
+	if strings.Contains(posted, "Половина ответа") {
+		t.Errorf("a truncated translation was posted as the answer: %q", posted)
+	}
+}
+
 func translatorBridgeOf(t *testing.T, endpoint string, model string, language string) (*Bot, *fakeTransport, *stubAgent) {
 	t.Helper()
 	transport := &fakeTransport{}

@@ -290,10 +290,12 @@ func translatorSettingsForConfig(cfg *config.Config) bridge.TranslatorSettings {
 		return bridge.TranslatorSettings{}
 	}
 	return bridge.TranslatorSettings{
-		Endpoint:       section.Endpoint,
-		ModelName:      section.ModelName,
-		ReaderLanguage: section.ReaderLanguage,
-		TimeoutMs:      section.TimeoutMs,
+		Endpoint:        section.Endpoint,
+		ModelName:       section.ModelName,
+		ReaderLanguage:  section.ReaderLanguage,
+		TimeoutMs:       section.TimeoutMs,
+		MaxBytesPerCall: section.MaxBytesPerCall,
+		AnswerBudgetMs:  section.AnswerBudgetMs,
 	}
 }
 

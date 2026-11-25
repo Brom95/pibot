@@ -635,11 +635,17 @@ type Settings struct {
 
 // TranslatorSettings is the bridge's reading of the translator section of pibot.json. It is a standalone
 // service the bridge only calls (tools/translator installs it); the bridge holds no model and starts no process.
+// MaxBytesPerCall is the largest piece of an answer one call may carry; AnswerBudgetMs is the longest the
+// bridge spends on the pieces of one answer, and zero - the state the reader gets by writing nothing - means
+// no time restriction at all (the reader's word of 2026-11-25: «for long responses, and for any response, we
+// remove the time-response limit; if there is a timeout and you did not fit it, submit the report as it is»).
 type TranslatorSettings struct {
-	Endpoint       string
-	ModelName      string
-	ReaderLanguage string
-	TimeoutMs      int
+	Endpoint        string
+	ModelName       string
+	ReaderLanguage  string
+	TimeoutMs       int
+	MaxBytesPerCall int
+	AnswerBudgetMs  int
 }
 
 // SettingsStore hands back the one setting this side learns from the traffic: the id of the user
@@ -1093,10 +1099,12 @@ func (b *Bot) translationClient() *translate.Client {
 		return nil
 	}
 	b.translator = translate.New(translate.Config{
-		Endpoint:       b.cfg.Translator.Endpoint,
-		ModelName:      b.cfg.Translator.ModelName,
-		ReaderLanguage: b.cfg.Translator.ReaderLanguage,
-		Timeout:        time.Duration(b.cfg.Translator.TimeoutMs) * time.Millisecond,
+		Endpoint:        b.cfg.Translator.Endpoint,
+		ModelName:       b.cfg.Translator.ModelName,
+		ReaderLanguage:  b.cfg.Translator.ReaderLanguage,
+		Timeout:         time.Duration(b.cfg.Translator.TimeoutMs) * time.Millisecond,
+		MaxBytesPerCall: b.cfg.Translator.MaxBytesPerCall,
+		AnswerBudget:    time.Duration(b.cfg.Translator.AnswerBudgetMs) * time.Millisecond,
 	})
 	return b.translator
 }
@@ -1122,9 +1130,16 @@ func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction st
 	if toEnglish {
 		result = client.ToEnglish(ctx, text)
 	} else {
-		result = client.ToReaderLanguage(ctx, text)
+		// The answer direction is the one of no natural length, so it is the budgeted one (row 2.2 of
+		// a-long-answer-is-translated-in-chunks-or-says-so).
+		result = client.ToReaderLanguageBudgeted(ctx, text)
+	}
+	if result.Applied && result.LeftBytes == 0 {
+		return result.Text
 	}
 	if result.Applied {
+		// Row 2.3: the answer went partly translated, and the journal says how much of each - in one line.
+		log.Printf("bot: chat %d: %s", chatID, result.PartialLine(direction))
 		return result.Text
 	}
 	if !result.Skipped {

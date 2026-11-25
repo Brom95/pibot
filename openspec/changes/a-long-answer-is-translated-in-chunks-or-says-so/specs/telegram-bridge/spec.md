@@ -1,18 +1,27 @@
 ## ADDED Requirements
 
-### Requirement: A long answer is translated in pieces within a named budget
+### Requirement: A long answer is translated in pieces along its prose boundaries
 
-An answer longer than the byte budget the reader names MUST be translated in pieces along its own prose boundaries and stitched back in the source order, and the bridge MUST stop asking when its named time budget is spent. A fenced block stays whole and is never sent as a piece. What the budget did not reach travels unchanged, and one journal line names the bytes translated, the bytes left and the reason.
+An answer longer than the byte budget the reader names MUST be translated in pieces cut along its own prose boundaries and stitched back in the source order. A fenced block stays whole and is never sent as a piece.
 
 #### Scenario: A long answer is translated in pieces
 
-- **WHEN** an answer exceeds the byte budget and the time budget is enough for its pieces
-- **THEN** the text posted to the chat is the stitched translation of the pieces in source order, every piece was within the budget, and no fenced block of the answer was sent to the service
+- **WHEN** an answer exceeds the byte budget
+- **THEN** every piece the service was asked about was within the budget, the text posted to the chat is the stitched translation in source order, and no fenced block of the answer was sent
 
-#### Scenario: The budget is spent before the answer is whole
+### Requirement: The bridge sets no time limit of its own
 
-- **WHEN** a long answer runs out of the named time budget before its last piece
-- **THEN** the translated pieces and the untranslated remainder reach the chat as one message, and the journal names the bytes translated, the bytes left and the budget as the reason
+A limit on how long translating an answer may take, and a deadline for one call, exist only where the reader wrote them; a value he did not write means the bridge waits as long as the service takes. When a budget the reader named is spent before the answer is whole, the answer MUST reach the chat as it is - the translated pieces followed by the remainder exactly as the agent wrote it - with one journal line naming the direction, the bytes translated, the bytes left and the reason.
+
+#### Scenario: No budget written means no cut
+
+- **WHEN** a long answer is translated in a bridge whose translator section names no answer budget and no call deadline
+- **THEN** every piece of the answer is asked for and the whole answer reaches the chat translated
+
+#### Scenario: A budget the reader named is spent before the answer is whole
+
+- **WHEN** the reader wrote an answer time budget and a long answer runs past it
+- **THEN** the chat receives the translated pieces followed by the untranslated remainder as one message, and the journal names the bytes translated, the bytes left and that budget as the reason
 
 ## MODIFIED Requirements
 

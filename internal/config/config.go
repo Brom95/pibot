@@ -51,7 +51,21 @@ type TranslatorConfig struct {
 	ModelName      string `json:"model"`
 	ReaderLanguage string `json:"readerLanguage"`
 	TimeoutMs      int    `json:"timeoutMs,omitempty"`
+	// MaxBytesPerCall and AnswerBudgetMs belong to a-long-answer-is-translated-in-chunks-or-says-so: the
+	// service cannot be asked what it can hold (measured 2026-11-25: GET /props on the running llama-server
+	// answers without any n_ctx or total_tokens key), so the piece size and the time an answer may cost are
+	// named here. They are filled only for a translator the reader switched on.
+	MaxBytesPerCall int `json:"maxBytesPerCall,omitempty"`
+	AnswerBudgetMs  int `json:"answerBudgetMs,omitempty"`
 }
+
+const (
+	// defaultTranslatorMaxBytesPerCall is the design's answer to a measured ceiling: the service holds a
+	// 4140-character source and truncates at 12060, so a piece of at most 3000 bytes is one it can finish.
+	// There is deliberately no default time budget beside it - the reader's word of 2026-11-25 removed the
+	// time-response limit, and a limit exists only when he writes one.
+	defaultTranslatorMaxBytesPerCall = 3000
+)
 
 // ConfigFile is the location of the pibot runtime configuration inside the
 // pi agent home directory (defaults to ~/.pi/agent/pibot.json).
@@ -117,6 +131,17 @@ func Load() *Config {
 			if c.LogFile == "" {
 				c.LogFile = defaults.LogFile
 				changed = true
+			}
+			// A translator the reader switched on gets the budgets the design names; a section he did not
+			// write, or switched off, keeps zeros so nothing of this is reachable (row 3.1).
+			if c.Translator.Enabled {
+				if c.Translator.MaxBytesPerCall <= 0 {
+					c.Translator.MaxBytesPerCall = defaultTranslatorMaxBytesPerCall
+					changed = true
+				}
+				// No time restriction is defaulted (the reader's word of 2026-11-25): answerBudgetMs and
+				// timeoutMs stay exactly as written, and zero means the bridge waits as long as the service
+				// takes. A budget he did name is honoured, and an answer that does not fit it is posted as it is.
 			}
 		} else {
 			c = defaults

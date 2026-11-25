@@ -36,6 +36,13 @@ type Config struct {
 	ModelName      string
 	ReaderLanguage string
 	Timeout        time.Duration
+	// MaxBytesPerCall is the largest piece of an answer one call may carry, and AnswerBudget is the longest
+	// the bridge spends on the pieces of one answer. Both belong to a-long-answer-is-translated-in-chunks-or-says-so:
+	// measured on this machine, a 12060-character source answered half translated and a 24120-character source
+	// was refused outright. Zero in either field means "no piece limit / no budget", which is the shape a client
+	// built without those settings is in.
+	MaxBytesPerCall int
+	AnswerBudget    time.Duration
 }
 
 // Result is either a translation or the original text plus the reason it stayed. Applied is the whole answer to
@@ -47,11 +54,23 @@ type Result struct {
 	Skipped     bool
 	SourceBytes int
 	Text        string
+	// LeftBytes counts source bytes that travelled unchanged - the budget ran out, or the model could not
+	// finish the piece - and TranslatedBytes counts the source bytes that did travel translated. Together they
+	// are what the journal line names (design decision 5).
+	LeftBytes       int
+	TranslatedBytes int
 }
 
 // JournalLine is the one line a failure is allowed to produce.
 func (r Result) JournalLine(direction string) string {
 	return fmt.Sprintf("pibot: translator %s not applied (%s); %d bytes travelled unchanged", direction, r.Reason, r.SourceBytes)
+}
+
+// PartialLine is the one line a partly translated answer is allowed to produce (row 2.3 of
+// a-long-answer-is-translated-in-chunks-or-says-so): the direction, the reason, and both halves of the
+// answer - how many source bytes travelled translated and how many stayed as the agent wrote them.
+func (r Result) PartialLine(direction string) string {
+	return fmt.Sprintf("pibot: translator %s partially applied (%s); %d bytes translated, %d bytes left as written", direction, r.Reason, r.TranslatedBytes, r.LeftBytes)
 }
 
 type Client struct {
@@ -60,9 +79,9 @@ type Client struct {
 }
 
 func New(cfg Config) *Client {
-	if cfg.Timeout <= 0 {
-		cfg.Timeout = DefaultTimeout
-	}
+	// No default time limit (the reader's word of 2026-11-25: «for long responses, and for any response,
+	// we remove the time-response limit»). Timeout zero is Go's "no deadline": the bridge waits as long as
+	// the service takes, and only a timeout the reader wrote in pibot.json cuts a call short.
 	return &Client{cfg: cfg, http: &http.Client{Timeout: cfg.Timeout}}
 }
 
@@ -133,6 +152,91 @@ func (c *Client) ToReaderLanguage(ctx context.Context, text string) Result {
 	return c.translate(ctx, text, c.cfg.ReaderLanguage)
 }
 
+// ToReaderLanguageBudgeted is the same direction for a text of no natural length: an answer. It asks for the
+// answer in pieces within MaxBytesPerCall while AnswerBudget lasts, stitches the pieces back in source order,
+// and lets the rest of the answer travel exactly as the agent wrote it (row 2.2 of
+// a-long-answer-is-translated-in-chunks-or-says-so, design decisions 1, 4 and 6). The prompt direction keeps
+// one call: measured 644 ms for 91 characters, a prompt is short and better late by half a second than
+// assembled from pieces.
+func (c *Client) ToReaderLanguageBudgeted(ctx context.Context, text string) Result {
+	return c.translateBudgeted(ctx, text, c.cfg.ReaderLanguage)
+}
+
+func (c *Client) translateBudgeted(ctx context.Context, text string, targetLanguage string) Result {
+	sourceBytes := len([]byte(text))
+	if !c.Enabled() {
+		return Result{Reason: "not configured (no endpoint or no reader language)", Skipped: true, SourceBytes: sourceBytes, Text: text}
+	}
+	if reason := skipReason(text); reason != "" {
+		return Result{Reason: reason, Skipped: true, SourceBytes: sourceBytes, Text: text}
+	}
+	var deadline time.Time
+	if c.cfg.AnswerBudget > 0 {
+		deadline = time.Now().Add(c.cfg.AnswerBudget)
+	}
+	var rebuilt []string
+	translated := 0
+	left := 0
+	reasons := []string{}
+	stopped := false
+	for _, part := range segments(text) {
+		if part.code || strings.TrimSpace(part.text) == "" {
+			rebuilt = append(rebuilt, part.text)
+			continue
+		}
+		pieces := []string{part.text}
+		if c.cfg.MaxBytesPerCall > 0 {
+			pieces = splitProseRun(part.text, c.cfg.MaxBytesPerCall)
+		}
+		for _, piece := range pieces {
+			if stopped {
+				rebuilt = append(rebuilt, piece)
+				left += len([]byte(piece))
+				continue
+			}
+			if !deadline.IsZero() && !time.Now().Before(deadline) {
+				stopped = true
+				reasons = append(reasons, "the answer budget ran out")
+				rebuilt = append(rebuilt, piece)
+				left += len([]byte(piece))
+				continue
+			}
+			answer, err := c.complete(ctx, instruction(targetLanguage, piece))
+			if err != nil {
+				stopped = true
+				reasons = append(reasons, err.Error())
+				rebuilt = append(rebuilt, piece)
+				left += len([]byte(piece))
+				continue
+			}
+			if strings.TrimSpace(answer.content) == "" || answer.finishReason == "length" {
+				// Row 1.1 in the piecewise shape: a piece the model could not finish stays original and the
+				// answer goes on with the pieces after it. A half translation is never stitched in as if it were
+				// the whole of that piece.
+				reasons = append(reasons, "a piece the model ran out of room for (finish_reason length)")
+				rebuilt = append(rebuilt, piece)
+				left += len([]byte(piece))
+				continue
+			}
+			translated += len([]byte(piece))
+			rebuilt = append(rebuilt, answer.content)
+		}
+	}
+	joined := strings.Join(rebuilt, "\n")
+	if translated == 0 {
+		reason := "nothing was translated"
+		if len(reasons) > 0 {
+			reason = strings.Join(reasons, "; ")
+		}
+		return Result{LeftBytes: left, Reason: reason, SourceBytes: sourceBytes, Text: text}
+	}
+	reason := "translated"
+	if len(reasons) > 0 {
+		reason = "translated in pieces: " + strings.Join(reasons, "; ")
+	}
+	return Result{Applied: true, LeftBytes: left, OutBytes: len([]byte(joined)), Reason: reason, SourceBytes: sourceBytes, Text: joined, TranslatedBytes: translated}
+}
+
 // skipReason names the text the translator is not for. The reader's word of 2026-11-25: the translator applies to
 // prose and to questions - a slash command is the bridge's own speech, a lone word is not prose, and a message
 // whose only content is a fenced block holds nothing a model could translate. Each of them would cost a round
@@ -182,11 +286,18 @@ func (c *Client) translate(ctx context.Context, text string, targetLanguage stri
 		if err != nil {
 			return Result{Reason: err.Error(), SourceBytes: sourceBytes, Text: text}
 		}
-		if strings.TrimSpace(answer) == "" {
+		if strings.TrimSpace(answer.content) == "" {
 			return Result{Reason: "the model answered nothing", SourceBytes: sourceBytes, Text: text}
 		}
+		// Row 1.1 of a-long-answer-is-translated-in-chunks-or-says-so: a completion the model ran out of room
+		// for is a failure, not a shorter answer. Measured through the installed service (llama-server
+		// --ctx-size 4096): a 12060-character source answered with finish_reason "length" and 5172 output
+		// characters - half an answer, and nothing in the chat would have said so.
+		if answer.finishReason == "length" {
+			return Result{OutBytes: len([]byte(answer.content)), Reason: "the model ran out of room (finish_reason length)", SourceBytes: sourceBytes, Text: text}
+		}
 		translatedRuns++
-		rebuilt = append(rebuilt, answer)
+		rebuilt = append(rebuilt, answer.content)
 	}
 	joined := strings.Join(rebuilt, "\n")
 	if translatedRuns == 0 {
@@ -195,9 +306,17 @@ func (c *Client) translate(ctx context.Context, text string, targetLanguage stri
 	return Result{Applied: true, OutBytes: len([]byte(joined)), Reason: "translated", SourceBytes: sourceBytes, Text: joined}
 }
 
+// completion is what one call of the service answered, including the reason it stopped: llama.cpp names a
+// completion that ran out of the context "length", and a caller that reads only the message content cannot
+// tell a whole translation from half of one.
+type completion struct {
+	content      string
+	finishReason string
+}
+
 // complete makes one call. The service is asked at temperature 0: a translation that varies between runs is a
 // translation a reader cannot trust twice.
-func (c *Client) complete(ctx context.Context, prompt string) (string, error) {
+func (c *Client) complete(ctx context.Context, prompt string) (completion, error) {
 	body, err := json.Marshal(map[string]any{
 		"max_tokens":  maxAnswerTokens,
 		"messages":    []map[string]string{{"content": prompt, "role": "user"}},
@@ -205,37 +324,38 @@ func (c *Client) complete(ctx context.Context, prompt string) (string, error) {
 		"temperature": 0,
 	})
 	if err != nil {
-		return "", fmt.Errorf("building the request: %w", err)
+		return completion{}, fmt.Errorf("building the request: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, bytes.NewReader(body))
 	if err != nil {
-		return "", fmt.Errorf("building the request: %w", err)
+		return completion{}, fmt.Errorf("building the request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the service did not answer: %v", err)
+		return completion{}, fmt.Errorf("the service did not answer: %v", err)
 	}
 	defer resp.Body.Close()
 	read, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("reading the answer: %v", err)
+		return completion{}, fmt.Errorf("reading the answer: %v", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the service answered HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(read)))
+		return completion{}, fmt.Errorf("the service answered HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(read)))
 	}
 	var payload struct {
 		Choices []struct {
-			Message struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
 				Content string `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(read, &payload); err != nil {
-		return "", fmt.Errorf("the answer is not the JSON this client speaks: %v", err)
+		return completion{}, fmt.Errorf("the answer is not the JSON this client speaks: %v", err)
 	}
 	if len(payload.Choices) == 0 {
-		return "", nil
+		return completion{}, nil
 	}
-	return strings.TrimSpace(payload.Choices[0].Message.Content), nil
+	return completion{content: strings.TrimSpace(payload.Choices[0].Message.Content), finishReason: payload.Choices[0].FinishReason}, nil
 }

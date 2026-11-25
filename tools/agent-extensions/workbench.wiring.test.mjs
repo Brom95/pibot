@@ -1203,7 +1203,13 @@ test("an item that names no requirements says so instead of pretending to be a s
 // The reading this change claims, taken live: the installed CLI and this repository's own specs, no fake
 // between them. It is the question one session asked on 2026-11-14 by reading the file, because the answer
 // it was given stopped short of the requirement it was looking for.
-test("live: the biggest spec of this repository answers with its requirements, numbered (6.1)", async (t) => {
+//
+// The timeout is named because this test talks to the real CLI twice, and the biggest spec of this
+// repository is not small: measured 2026-11-25, the requirement list of telegram-bridge (154 requirements,
+// 205829 characters of raw answer narrowed to the list) took 3486 ms through the door on this machine, and
+// the test then asks one requirement whole. The bun default of 5000 ms was being spent on the reading, not
+// on a hang.
+test("live: the biggest spec of this repository answers with its requirements, numbered (6.1)", { timeout: 30000 }, async (t) => {
 	const specId = "telegram-bridge";
 	const file = join(REPO, "openspec", "specs", specId, "spec.md");
 	if (!existsSync(file)) {

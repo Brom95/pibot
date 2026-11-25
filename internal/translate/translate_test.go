@@ -62,6 +62,84 @@ func newRecorder(t *testing.T, reply string) *recorder {
 	return rec
 }
 
+// truncationRecorder answers like a llama.cpp completion that ran out of the context: it names its
+// finish_reason so the caller can tell a whole answer from half of one.
+type recorderAnswer struct {
+	content      string
+	finishReason string
+}
+
+func newAnsweringRecorder(t *testing.T, answers ...recorderAnswer) *recorder {
+	t.Helper()
+	rec := &recorder{}
+	call := 0
+	rec.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Errorf("reading the request body: %v", err)
+		}
+		var payload struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			t.Errorf("the call is not the JSON the service speaks: %v", err)
+		}
+		for _, message := range payload.Messages {
+			rec.prompts = append(rec.prompts, message.Content)
+		}
+		answer := answers[0]
+		if call < len(answers) {
+			answer = answers[call]
+		}
+		call++
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{
+				"message":       map[string]any{"role": "assistant", "content": answer.content},
+				"finish_reason": answer.finishReason,
+			}},
+		}); err != nil {
+			t.Errorf("writing the answer: %v", err)
+		}
+	}))
+	t.Cleanup(rec.server.Close)
+	return rec
+}
+
+// Row 1.1 of a-long-answer-is-translated-in-chunks-or-says-so. Measured 2026-11-25 through the installed
+// service (llama-server --ctx-size 4096): a 12060-character source was answered in 79.6 s with
+// finish_reason "length" and 5172 characters of output - half an answer, and nothing in the chat says so.
+// The client reads only the message content today, so half an answer is delivered as if it were whole.
+func TestACompletionThatRanOutOfRoomIsNotAnAnswer(t *testing.T) {
+	source := strings.Repeat("The bridge translates the answer back into the reader language. ", 195)
+	rec := newAnsweringRecorder(t, recorderAnswer{content: "Мост переводит ответ обратно в язык читателя. ", finishReason: "length"})
+	res := clientAt(rec.server.URL+"/v1/chat/completions").ToReaderLanguage(context.Background(), source)
+	if res.Applied {
+		t.Fatalf("the translation was applied although the model ran out of room: applied=%v out=%d bytes", res.Applied, res.OutBytes)
+	}
+	if !strings.Contains(res.Reason, "finish_reason") {
+		t.Errorf("the reason does not name what happened: %s", res.Reason)
+	}
+	if res.Text != source {
+		t.Errorf("the reader was given something other than the whole original text: %d bytes instead of %d", len(res.Text), len(source))
+	}
+	if res.SourceBytes != len([]byte(source)) {
+		t.Errorf("the journal would carry the wrong size: %d", res.SourceBytes)
+	}
+}
+
+// The same client keeps working when the completion is whole: finish_reason "stop" is an answer.
+func TestAWholeCompletionIsStillAnAnswer(t *testing.T) {
+	rec := newAnsweringRecorder(t, recorderAnswer{content: "Целиком.", finishReason: "stop"})
+	res := clientAt(rec.server.URL+"/v1/chat/completions").ToReaderLanguage(context.Background(), "That is the whole of it.")
+	if !res.Applied || res.Text != "Целиком." {
+		t.Errorf("a whole completion was not applied: %+v", res)
+	}
+}
+
 func clientAt(endpoint string) *Client {
 	return New(Config{Endpoint: endpoint, ModelName: "hy-mt3", ReaderLanguage: "Russian"})
 }
