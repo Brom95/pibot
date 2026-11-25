@@ -8,7 +8,10 @@ opened is named under the item.
 
 ## P0 (first priority). The agent surface this repository builds must land in the machine-wide install and show in pi list
 
-Status: change opened — agent-surface-travels-as-one-declared-package.
+Status: closed 2026-11-25 — agent-surface-travels-as-one-declared-package, 9 of 9 rows. `pi list` names four
+packages now, the new one `packages/pibot-agent` at /home/brom/.pi/agent/packages/pibot-agent, and a fresh
+process answers its own surface door with 13 doors registered from that package's two unit directories
+(1 declared, 12 hidden) — the same doors it answered from the loose directories, none of them twice.
 
 What is true on the machine today (measured 2026-11-23). pi list prints exactly three packages:
 
@@ -32,6 +35,19 @@ machine must fake the harness binary, not that variable.
 Design consequence: the surface becomes one declared package — a package.json with a pi manifest naming
 both extension units, installed at a stable path and declared through pi install — and the old per-unit
 directories under extensions/ go away so no unit loads twice.
+
+### What the change left standing
+
+- The machine's standing rules still describe the old layout. Their source is the composed text in
+  `tools/agent-extensions/workbench.ts`, whose measurements are pinned by standing-prose.test.mjs, so a rule
+  naming the package install is its own change rather than a line slipped in here.
+- Two measures of this repository cannot read this machine's harness: installer.test.mjs skips its loader case
+  ("no installed pi release carries node_modules/jiti/lib/jiti.mjs" — pi is installed as a bun global bundle at
+  dist/bundle/cli.js, and ~/.pi/agent/install/releases does not exist here), and
+  tools/agent-extensions/written-call-pi-runner.test.mjs fails for the same reason. Both read the harness through
+  paths one layout of pi install used.
+- `go test ./...` printed FAIL github.com/brom/pibot/internal/ui/telegram in 7.703s once (2026-11-25) while the
+  same package run alone printed ok and a full re-run printed no failure. Read it as a flake to watch, not as damage.
 
 ## Q1. Where the "my previous thinking was empty" reflections come from
 
