@@ -9,7 +9,9 @@
 // one child process per question, the file read and write a close needs, the upstream lookup, and the
 // arming of the host's own close at the settle boundary.
 //
-// pibot install.sh copies it to ~/.pi/agent/extensions/ ; a new pi process is what picks it up.
+// tools/agent-extensions/install.sh installs this file as
+// <agent dir>/packages/pibot-agent/units/workbench/index.ts and asks the harness to declare that package, so
+// pi list names it; a new pi process is what picks it up.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";

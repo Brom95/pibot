@@ -3,15 +3,17 @@
 // the one host restart a run may reach, and the journal reader. What a run asks about its own planning - the
 // OpenSpec doors, the guards, the prompt composition - stays with the workbench unit.
 //
-// Nothing here imports the other unit: pi reads every top-level .ts or .js in the extensions directory as an
-// extension of its own, so an extension directory is closed at run time (decision 2). Code both units need is one
-// source file that tools/agent-extensions/install.sh copies into each unit directory and records per destination in
-// .pibot-installed - here, ./unit-support-core.js.
+// Nothing here imports the other unit: pi reads every top-level .ts or .js in the directory it discovers
+// extensions in as an extension of its own, so a unit directory is closed at run time (decision 2). Code both
+// units need is one source file that tools/agent-extensions/install.sh copies into each unit directory and records
+// per destination in .pibot-installed - here, ./unit-support-core.js.
 //
 // The pure half of each door travels beside it as plain JavaScript under node --test: ./user-ask-core.js for the
 // questionnaire and its answers, ./journal-core.js for the journal and unit readings.
 //
-// pibot install.sh installs this file as ~/.pi/agent/extensions/pibot-integration/index.ts ; a new pi process is
+// tools/agent-extensions/install.sh installs this file as
+// <agent dir>/packages/pibot-agent/units/pibot-integration/index.ts, inside the package the harness is asked to
+// declare; a new pi process is
 // what picks it up.
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

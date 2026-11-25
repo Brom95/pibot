@@ -67,7 +67,8 @@ Usage: tools/agent-extensions/install.sh [--dest DIR] [--extensions-dir DIR]
 
 PIBOT_AGENT_EXTENSIONS=0 - skip the whole step, touching nothing.
 
---check exists because the machine's own check (`install.sh --check`) read the declared agent environment and
+--check exists because the machine's own check (install.sh --check - no backticks here, because this heredoc is
+                    unquoted and a backtick inside it is a command the shell runs, not a quotation) read the declared agent environment and
 knew nothing of this repository's files: a missing tool named by a rules table row passed that check as
 "everything is in place". The files of this repository are checked here now, walked the same way the install walks them.
 EOF
