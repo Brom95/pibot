@@ -61,6 +61,16 @@ directories under extensions/ go away so no unit loads twice.
   whether 15 s is the right bound for the first read of a raised harness on this machine, and
   whether the probe should retry instead of declaring the wake-up blocked after two 15-second
   timeouts.
+- **A generated file is compared against the script that generated it.** The surface map answers
+  extension files: 8 lines, same 7, differs 1, and the differing line is
+  /home/brom/.pi/agent/packages/pibot-agent/package.json <- .../tools/agent-extensions/install.sh: the manifest is
+  written by the installer, so its bytes never match the installer's source, and the answer will read differs
+  forever. What to decide: a status for a generated destination (named, generated from this script), distinct
+  from differs (edited after install).
+- **The skills record carries 7 lines of withdrawn skills.** skills: 13 lines, same 6, not installed 7, all
+  seven with no source in this checkout - machine-rules, answer-shape, how-to-work, plan-before-code,
+  own-the-tool, self-review, plain-russian-prose. The record is history by design; the question is whether a
+  record of skills the checkout no longer builds should stay in the counted answer at all.
 - **The archive check complained about the proposal Capabilities section**: the delta it held for the
   ADDED requirement was named by no capability line in the proposal, although the proposal names
   agent-tool-review under a bold label. Worth deciding which form of that section the check reads,
