@@ -91,6 +91,24 @@ scenarios, it validated. The rule is already in the artifact-writing skill; this
   (`architecture_test.go`, `internal/app/replaceability_test.go`) in the previous change and nothing new was
   added here, which is the check being quiet rather than friction.
 
+## Verified after the deferred deploy (the same evening)
+
+The deploy was deferred on purpose: `install.sh -n --allow-restart` was scheduled to run after the answer
+settled, instead of being run inside the turn it would have killed. The readings after it landed:
+
+- `pibot.service` state: artifact `/home/brom/.local/bin/pibot` written 19:04:16Z, revision `10a1173`,
+  `tree modified=false`, process started 19:04:35Z - the running bridge is the committed bridge.
+- `marker "translateBudgeted"` in the artifact on disk: **3 occurrences** (0 before the deploy).
+- Reader to agent, live: raw Telegram text «Как закончишь тут, убедись, что все работает и разбирай бэклог,
+  пока не дойдешь до дна» at 21:53:53, `stage=dispatch` at 21:53:55 carrying its English translation.
+- The last `translator answer->reader not applied (... context deadline exceeded ...)` line in the journal is
+  21:59:41 - the older artifact with the older settings file, which still held `timeoutMs 15000`. The settings
+  now hold no deadline and the deployed client no longer substitutes one.
+- The daemon wrote the defaulted piece budget back into `pibot.json`, which is what `Load` does when it fills a
+  value: the translator section now reads `enabled, endpoint, model, readerLanguage, maxBytesPerCall: 3000`.
+  A defaulted value appearing in a reader-written file is its own thing to notice: it makes a default visible
+  where the reader may read it as his own choice.
+
 ## What to add, and how its help will be checked
 
 1. **A deploy mode that defers the restart.** `install.sh` writes the binary, the unit and the agent surface,
