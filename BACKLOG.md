@@ -393,6 +393,23 @@ Consequences the next change has to answer:
   record) is built that way from the start: the bridge is only a client of it, and a bridge with no translator
   section in `pibot.json` does not know it exists.
 
+## Open question of 2026-11-25 (found while switching the translator on on this machine)
+
+The bridge translates both directions it was built for: the reader's prose into English before the agent sees it,
+and the answer into the reader's language before the chat sees it. The assistant addressing this reader already
+writes in Russian, so the second direction is a Russian-to-Russian rewrite of text that was already in his
+language: a couple of seconds per answer and a chance the wording comes back changed. Options, the reader's call:
+
+- answer in English and let the bridge do the last mile into Russian (what the change was designed for, and what
+  the first live turn after the switch on this machine will show);
+- ask the translator for one direction only - reader to agent - and let the assistant keep writing his language.
+  That is a section the reader can feel, so it goes through its own change before it is built.
+
+Recorded live: /home/brom/.pi/agent/pibot.json now holds
+`{"enabled": true, "endpoint": "http://127.0.0.1:18083/v1/chat/completions", "model": "hy-mt3",
+"readerLanguage": "Russian", "timeoutMs": 15000}`; both units are active (pibot.service and
+pibot-translator.service), and the bridge restarted onto that settings file with this session running through it.
+
 ## What is open right now
 
 Nothing is open. The reader's list of 2026-11-23 is recorded whole (Q1–Q5, F1–F5, each carrying his own
