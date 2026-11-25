@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTools, makeDeps, readManagedPiInstall } from "./workbench.ts";
+import { agentSurfaceRecordSources, buildTools, makeDeps, readManagedPiInstall } from "./workbench.ts";
 
 const HERE = import.meta.dirname;
 const REPO = join(HERE, "..", "..");
@@ -72,6 +72,19 @@ function fixture() {
 	];
 	return { src, inst, records };
 }
+
+// Row 3.2 of agent-surface-travels-as-one-declared-package: the door reads the installers' own records, so the
+// answer follows where the installer writes. A package's record stands beside its manifest, and the record of the
+// layout before the package stays readable while a machine is being upgraded - a door that reads only one of the
+// two answers a half-upgraded machine as if it were either.
+test("the door reads the record beside the package, and the one beside the layout it replaced", () => {
+	const sources = agentSurfaceRecordSources({ PI_CONFIG_DIR: "/fixture/agent", HOME: "/fixture/home" });
+	const paths = sources.map((s) => s.path);
+	assert.ok(paths.includes(join("/fixture/agent", "packages", "pibot-agent", ".pibot-installed")), "the package record is read: " + paths.join(" | "));
+	assert.ok(paths.includes(join("/fixture/agent", "extensions", ".pibot-installed")), "the record of the layout before the package is still read: " + paths.join(" | "));
+	const packageEntry = sources.find((s) => s.path.endsWith("packages/pibot-agent/.pibot-installed"));
+	assert.equal(packageEntry.surface, "extension files", "the package record answers for the extension surface: " + JSON.stringify(packageEntry));
+});
 
 async function answer(records) {
 	const tools = buildTools(makeDeps({ surfaceRecords: () => records }));

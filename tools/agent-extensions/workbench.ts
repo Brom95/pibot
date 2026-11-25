@@ -193,18 +193,8 @@ export function defaultDeps(): Deps {
 		callTimeoutMs: envInt("PIBOT_OPENSPEC_TIMEOUT_MS", DEFAULT_CALL_TIMEOUT_MS),
 		maxAnswerChars: envInt("PIBOT_OPENSPEC_MAX_ANSWER", DEFAULT_MAX_ANSWER_CHARS),
 		sessionId: () => process.env.PI_SESSION_ID || "",
-		// The same three directories the installers of this machine write into, in the same convention they use:
-		// install.sh installs extensions under `${PI_CONFIG_DIR:-~/.pi/agent}/extensions` and each installer leaves
-		// its `.pibot-installed` record beside the files it wrote. PI_CODING_AGENT_DIR is what the machine's own
-		// environment layer passes as `--agent-dir`, so the rules-file record is read from where it was written.
-		surfaceRecords: () => {
-			const agentDir = process.env.PI_CONFIG_DIR || process.env.PI_CODING_AGENT_DIR || join(process.env.HOME || "", ".pi/agent");
-			return [
-				{ surface: "extension files", path: join(agentDir, "extensions", ".pibot-installed") },
-				{ surface: "skills", path: join(agentDir, "skills", ".pibot-installed") },
-				{ surface: "rules file", path: join(agentDir, ".pibot-installed") },
-			];
-		},
+		// The records the installers of this machine leave beside what they wrote; see		// agentSurfaceRecordSources below, which is where the addresses live.
+		surfaceRecords: () => agentSurfaceRecordSources(process.env),
 		sessionToolInventory: () => null,
 		sessionMode: () => "",
 		setDeclaredTools: () => false,
@@ -215,6 +205,25 @@ export function defaultDeps(): Deps {
 		restartMarkerFile: () => restartMarkerFileOf(process.env, process.cwd()),
 		selfRestartWindowMs: envInt("PIBOT_SELF_RESTART_WINDOW_MS", DEFAULT_SELF_RESTART_WINDOW_MS),
 	};
+}
+
+// Where the installers leave their records, named in one place so the surface answer follows the installer rather
+// than a remembered directory. Each installer writes `.pibot-installed` beside the files it wrote:
+//   <agent dir>/packages/pibot-agent/  the extension units this repository installs, since
+//                                      agent-surface-travels-as-one-declared-package
+//   <agent dir>/extensions/            the layout the same installer used to write, kept readable because a
+//                                      machine being upgraded holds one of the two
+//   <agent dir>/skills/, <agent dir>/  the skills and the machine rules file
+// PI_CODING_AGENT_DIR is what the machine's own environment layer passes as `--agent-dir`, so the rules-file
+// record is read from where it was written.
+export function agentSurfaceRecordSources(env: Record<string, string | undefined>): { surface: string; path: string }[] {
+	const agentDir = env.PI_CONFIG_DIR || env.PI_CODING_AGENT_DIR || join(env.HOME || "", ".pi/agent");
+	return [
+		{ surface: "extension files", path: join(agentDir, "packages", "pibot-agent", ".pibot-installed") },
+		{ surface: "extension files, layout before the package", path: join(agentDir, "extensions", ".pibot-installed") },
+		{ surface: "skills", path: join(agentDir, "skills", ".pibot-installed") },
+		{ surface: "rules file", path: join(agentDir, ".pibot-installed") },
+	];
 }
 
 // A binary on PATH, resolved once per call site: an empty answer means the file is not there and
