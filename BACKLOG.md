@@ -405,6 +405,16 @@ language: a couple of seconds per answer and a chance the wording comes back cha
 - ask the translator for one direction only - reader to agent - and let the assistant keep writing his language.
   That is a section the reader can feel, so it goes through its own change before it is built.
 
+Measured live 2026-11-25 (after the deploy of revision 5cab76a): the reader direction works - his raw Telegram text
+«Если все так, как тв говоришь, то можно архивировать» reached `stage=dispatch` as "If everything is as you say,
+then it can be archived." one second later. The answer direction fired and named its own limit on a long answer:
+`bot: chat 123456789: pibot: translator answer->reader not applied (the service did not answer: Post
+"http://127.0.0.1:18083/v1/chat/completions": context deadline exceeded ...)` for an 11869-byte answer against
+`timeoutMs 15000`, with the original text delivered. Measured directly against the service: 7920 source characters
+in 55.0 s, 1561 completion tokens (~34 s per 1000 words). So a second decision is waiting beside the direction
+one: a length policy for answers - translate up to a named budget and say what stayed untranslated, or chunk the
+answer and spend the seconds.
+
 Recorded live: /home/brom/.pi/agent/pibot.json now holds
 `{"enabled": true, "endpoint": "http://127.0.0.1:18083/v1/chat/completions", "model": "hy-mt3",
 "readerLanguage": "Russian", "timeoutMs": 15000}`; both units are active (pibot.service and
@@ -412,7 +422,7 @@ pibot-translator.service), and the bridge restarted onto that settings file with
 
 ## What is open right now
 
-Nothing is open. The reader's list of 2026-11-23 is recorded whole (Q1–Q5, F1–F5, each carrying his own
+The reader's list of 2026-11-23 is recorded whole (Q1–Q5, F1–F5, each carrying his own
 wording), and the changes it produced are closed:
 
 - P0, the surface in the machine-wide install: agent-surface-travels-as-one-declared-package, 9 of 9 rows, and
@@ -422,6 +432,22 @@ wording), and the changes it produced are closed:
 
 Q1 is answered as a finding (the model's own training memory, measured over the session store); a change is
 needed only if the reader wants a mitigation, not an explanation.
+
+Closed later on 2026-11-25, same reader list: Q4 (the test probe a run wrote for itself - retired at the
+reader's word «этот тест вообще не нужен»), Q2 (skills name their end, and installed drift became checkable -
+skills-carry-their-end-and-a-measured-edit-gate, 7 of 7 rows), and F5 (the translator: Hy-MT3-1.8B as its own
+service on this machine, both directions of the bridge wired to it, 9 of 9 rows, archived as
+2026-11-25-the-readers-side-of-the-bridge-speaks-his-language).
+
+What waits on the reader's word now:
+
+1. The translation direction (above): answer in English and let the bridge do the last mile, or a one-direction
+   switch. Either is a change of its own.
+2. The length policy for answers: measured 55.0 s for 7920 characters against a 15 s deadline, so today a long
+   answer travels untranslated and says so. Budget-or-chunk is the reader's call.
+3. `agent_surface action=map` reports `differs` forever for the generated `package.json` manifest of the
+   extension package: the installer generates that file itself and records the shell script as its source, so the
+   door compares JSON against a shell script. Small change of its own, if the reader wants the noise gone.
 
 An order the agent offers on 2026-11-25, as an offer and not a decision: Q5 and F3 first - each is one thing
 the run is never told, and both doors already exist; then Q3 (skills chosen for what the run is doing);
