@@ -89,6 +89,10 @@ export type Deps = {
 	 * tools/agent-environment/agent-env.sh now keeps for the rules file too. A test points this at a fixture.
 	 * The door below only reads these; it never guesses a path of its own. */
 	surfaceRecords: () => { surface: string; path: string }[];
+	/** Installed files of one surface, compared with the sources their installer recorded (row 1.2 of
+	 * skills-carry-their-end-and-a-measured-edit-gate): the counts that tell a session whether what it runs is what
+	 * the repository holds. A test hands in its own fixture machine instead of this machine's records. */
+	installedSurfaceDrift: (surface: string) => SurfaceDrift;
 	/** The machine reading of the surface (rows 1.1-1.3 of the-agent-surface-door-reads-the-machine): the seams
 	 * below answer it. harnessBinary is the harness command on PATH, or the empty string when it is not there.
 	 * readPackageDeclarations reads the settings file where the harness keeps the packages it declares.
@@ -209,8 +213,10 @@ export function defaultDeps(): Deps {
 		callTimeoutMs: envInt("PIBOT_OPENSPEC_TIMEOUT_MS", DEFAULT_CALL_TIMEOUT_MS),
 		maxAnswerChars: envInt("PIBOT_OPENSPEC_MAX_ANSWER", DEFAULT_MAX_ANSWER_CHARS),
 		sessionId: () => process.env.PI_SESSION_ID || "",
-		// The records the installers of this machine leave beside what they wrote; see		// agentSurfaceRecordSources below, which is where the addresses live.
+		// The records the installers of this machine leave beside what they wrote; see
+		// agentSurfaceRecordSources below, which is where the addresses live.
 		surfaceRecords: () => agentSurfaceRecordSources(process.env),
+		installedSurfaceDrift: (surface) => installedSurfaceDriftOf(depsRef(), surface),
 		harnessBinary: () => which("pi"),
 		readPackageDeclarations: () => readPackageDeclarationsFrom(agentDirOf(process.env)),
 		runInstallerCheck: (timeoutMs) => runInstallerCheckOf(depsRef(), timeoutMs),
@@ -2203,6 +2209,7 @@ async function surfaceInstalledAnswer(deps: Deps): Promise<ReturnType<typeof tex
 	const check = await deps.runInstallerCheck(deps.installerCheckTimeoutMs);
 	if (check.line) lines.push("this repository check: " + check.line);
 	else lines.push("this repository check answered: " + check.problem + " (asked: " + check.command + ")");
+	for (const line of installedSurfaceDriftLines(deps.installedSurfaceDrift("skills"), "skills")) lines.push(line);
 	if (!deps.harnessBinary()) {
 		lines.push("no harness binary to ask: the machine reading needs one to start a session, and none is on PATH here");
 		return textResult(lines.join("\n"), { packages: declared.entries, packagesFrom: declared.source, check: check.line, checkProblem: check.problem, reading: null });
@@ -2217,6 +2224,47 @@ async function surfaceInstalledAnswer(deps: Deps): Promise<ReturnType<typeof tex
 	if (reading.counts) lines.push("a session started after the install registers: " + reading.counts + " (started in " + reading.startedIn + ")");
 	else lines.push("the reading printed nothing - " + reading.problem + " (asked: " + reading.command + ", started in " + reading.startedIn + ")");
 	return textResult(lines.join("\n"), { packages: declared.entries, packagesFrom: declared.source, check: check.line, checkProblem: check.problem, reading: reading.counts, startedIn: reading.startedIn });
+}
+
+// The drift of one installed surface, read from the installer's own record lines: for each line the installer
+// wrote, does the file on disk still hold what the source it names holds. Row 1.2 of
+// skills-carry-their-end-and-a-measured-edit-gate: the map answer already classifies every recorded line, but the
+// answer a session reads when it asks what this machine has installed carried the extension check and the tool
+// counts and nothing about skills. Measured 2026-11-25: the live map answered "skills: 13 lines, same 2, differs 4,
+// not installed 7" for four skills a session had edited in the repository without reinstalling, while
+// action=installed named no skill at all - which is how a drifted skill travels as if it were the repository's own.
+export type SurfaceDrift = { absent: number; differs: { installed: string; source: string }[]; matches: number; problem: string | null };
+
+export function installedSurfaceDriftOf(deps: Deps, surface: string): SurfaceDrift {
+	const drift: SurfaceDrift = { absent: 0, differs: [], matches: 0, problem: null };
+	const records = deps.surfaceRecords().filter((r) => r.surface === surface);
+	if (!records.length) {
+		drift.problem = "no installer record names this surface";
+		return drift;
+	}
+	for (const record of records) {
+		let text: string | null = null;
+		try { text = deps.readFile(record.path); } catch { text = null; }
+		if (text === null) { drift.problem = "record unread at " + record.path; continue; }
+		for (const columns of String(text).split("\n").filter((line) => line.trim()).map((line) => line.split("\t"))) {
+			if (columns.length < 3) continue;
+			const status = surfaceEntryStatus(deps, columns[0], columns[2]);
+			if (status === "same") drift.matches += 1;
+			else if (status === "differs") drift.differs.push({ installed: columns[0], source: columns[2] });
+			else drift.absent += 1;
+		}
+	}
+	return drift;
+}
+
+// The installed answer's line for a drift reading, with the differing paths named. The whole list stays in the map
+// answer; this line carries enough to send a session to the right tree.
+function installedSurfaceDriftLines(drift: SurfaceDrift, surface: string): string[] {
+	const head = `installed ${surface} compared with their sources: ${drift.matches} match, ${drift.differs.length} differ, ${drift.absent} not installed`;
+	const lines = [drift.problem ? head + " (" + drift.problem + ")" : head];
+	for (const entry of drift.differs.slice(0, 4)) lines.push(`  differs: ${entry.installed} <- ${entry.source}`);
+	if (drift.differs.length > 4) lines.push(`  ... and ${drift.differs.length - 4} more: agent_surface action=map surface=${surface} names the whole list`);
+	return lines;
 }
 
 function harnessInstallLine(deps: Deps): string {

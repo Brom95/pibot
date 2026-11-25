@@ -32,6 +32,13 @@ grep -nE "^#{2,3} " openspec/specs/<capability>/spec.md | head -20   # what the 
 `Capabilities` names only directories that exist under `openspec/specs/`. A capability invented
 here is a spec file that will never be written.
 
+The section is read by shape, not by wording. Write a heading per kind - `### New Capabilities` (with `None.`
+and the sentence naming the capability the work belongs to) and `### Modified Capabilities` with one bullet per
+capability, its name in backticks and what changes in it. The archive matches the delta it applies against
+those names. Measured 2026-11-25, twice in one day: a proposal that carried `**Modified Capabilities**:` with
+the name in the sentence, under a bold label and no heading, left the archive answering «spec deltas this change
+holds that no capability line in its proposal names» - and the named capability was in the text both times.
+
 ## The door writes the artifact, and the row with it
 
 The artifacts of a change go to disk through `openspec_write`, not through the file tools of the session that
@@ -41,6 +48,12 @@ thought of them:
   `kind: "design"`, `kind: "tasks"`, and `kind: "specs"` with `capability: "<a capability the project already has>"`.
   The content is the whole file, sections included; the door writes the address the layout names and nothing
   else.
+- `kind: "tasks"` writes the whole checklist, so a rewrite replaces the rows that are already there. Write every
+  `##` group of the change before the first row. Measured 2026-11-25: adding a second group to a change whose
+  three rows were already closed dropped those three rows, their entries in `work.json` went stale, and the rows
+  had to be written again with their Verify lines and their evidence inside the same change. If the file must be
+  rewritten after rows exist, copy the existing rows - their criteria and their measured notes - into the new
+  content, and read `openspec_work action=state` afterwards to confirm no entry names a row the checklist lacks.
 - `openspec_write { action: "row", change: "<change>", title: ..., verify: ..., files: [...], notes: [...] }` -
   the checklist row and the context it was created with arrive as one act, under the number the checklist gave
   the row. A call carrying neither `files` nor `notes` is refused, and the refusal quotes the row's own Verify
@@ -154,3 +167,10 @@ Do not guess from this file alone. Read a real artifact that already went throug
 `ls -1 openspec/changes/archive | tail -3` and read its `proposal.md` and `specs/` delta. If the
 repository has its own glossary or its own pipeline skill, that one wins over the wording here.
 
+
+## Where this skill ends
+
+It ends when the change's artifacts pass the validator and its task rows carry Verify lines - that is the
+point where the pipeline's own rules and the reader's word take over. An artifact no change asked for is
+outside this skill: name it as work to open, do not draft it. If the validator passes but a row's Verify line
+says nothing a check can run, the skill has not ended - the row is what it was written for.

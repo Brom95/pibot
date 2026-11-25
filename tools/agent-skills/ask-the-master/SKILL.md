@@ -65,3 +65,10 @@ round trip matters, measure it in the daemon journal - the message id of the que
 of the tap, the refusal reason a closed question carried - and quote what was measured. If the Master
 answered by sending a message instead of tapping, say which question took the message rather than assuming
 it was the one you meant.
+
+## Where this skill ends
+
+It ends when the question has an answer, a refusal, or a stated absence of the daemon - one of those three,
+named in the run's own words. After that the run is plain work again: nothing in this file applies to a
+session that is not asking. A question drafted and never sent is not a held turn; say in the report that the
+question was not asked, and keep working.

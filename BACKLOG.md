@@ -213,6 +213,38 @@ termination shape, (b) adds a per-skill invocation and outcome count read from t
 (c) makes the analysis of 2026-11-16 (keep / rework / narrow / widen / retire) require the before/after
 number the gate asks for.
 
+Done 2026-11-25 in change `skills-carry-their-end-and-a-measured-edit-gate`, measured with
+`tools/agent-measure/skill-structure-scan.mjs` (one row per skill: characters, sentences over 140 characters, and
+whether activation / procedure / end are present):
+
+- Taken, mechanism 1 (structure): all four machine skills close with a "Where this skill ends" section, and
+  `openspec-pipeline`'s front matter states when to load it. Measured: `skills measured: 4, parts missing: 5`
+  became `parts missing: 0`.
+- Taken, mechanism 3 in the half this machine can measure (the gate): every row that edits a skill quotes the
+  measure's row with the old text and with the new, and the checklist in `review-agent-tools` says so in its own
+  words.
+- Taken as a standing check: `agent_surface` (action installed) answers "installed skills compared with their
+  sources: N match, M differ, K not installed" and names each differing pair. Measured the same day: four skill
+  files a session had edited into the installed tree were reported as `differs 4`, and the drift closed by
+  installing from the repository (`same 6, differs 0`).
+- Not taken, mechanism 2 (semantic gradients: hindsight attribution aggregated over a batch of trajectories). The
+  machine holds no trajectory corpus. Session journals and analyses exist; neither says which part of a skill a run
+  leaned on. An attribution rule over them would name no input.
+- Not taken, mechanism 4 (cumulative gain, invocation counts, pruning, fixed pool capacity). Nothing on this machine
+  records per-skill invocations or their outcome. A counter nobody writes is a fake number, and a rule resting on
+  one is decoration. What would make it takeable: one place where a session records the skills it loaded and what
+  the run did with them - a change of its own, not a clause of this one.
+- Not taken: the importance ratio of Eq. 6, for the reason stated above.
+
+Standing measure: `node tools/agent-measure/skill-structure-scan.mjs` for the installed copies,
+`--skills-dir=tools/agent-skills` for the repository's. Test: `bun test tools/agent-measure/skill-structure.test.mjs`.
+
+Runner decision (reader's word, 2026-11-25): the JS suites of this repository run under **bun**, not node -
+`bun test --timeout 30000 tools/agent-extensions/ tools/agent-measure/ tools/agent-skills/` measured 443 pass,
+1 skip, 0 fail in 9.7 s. The `--timeout` is not decoration: bun's runner cuts a test at 5 s by default, and the
+live openspec test of the surface suite failed on that timeout alone while the same suite stood green under node.
+The headers of the test files this change touched now name `bun test`.
+
 ## Q3. Inject the OpenSpec skills when the work is OpenSpec work
 
 Today the four skills are installed machine-wide (tools/agent-skills/install.sh into

@@ -165,3 +165,19 @@ prints a number far out of line with the calls you remember making, the classifi
 
 Where a claim can only be seen on the installed machine (what a running process loaded, what its log said), read
 what the machine already printed. Do not drive a live service to produce evidence.
+
+**A skill edit is measured on both sides, the same way a tool edit is.** A skill is a tool whose interface is
+prose, so the same gate applies: take the standing measure's row for the skill - characters, the share of
+sentences longer than 140 characters, and whether the three parts are present (when the skill applies, what
+following it consists of, where it ends) - with the old text and with the new, and quote both rows in the row that
+closes the edit. An edit that names only the shape after itself says what it likes and nothing about what it cost
+or what it fixed. Measured 2026-11-25 in skills-carry-their-end-and-a-measured-edit-gate, with
+`node tools/agent-measure/skill-structure-scan.mjs --skills-dir=tools/agent-skills`: four skills moved from
+`parts missing: 5` to `parts missing: 0`, and each row carried its pair of rows.
+
+## Where this skill ends
+
+It ends when every finding names either the change to open or the measurement that would show the finding, and
+the record line says what the next review re-runs. A review that stops at adjectives ends nowhere. After that
+the skill stops applying: a session building the tool it just reviewed follows the change it opened, not this
+file.

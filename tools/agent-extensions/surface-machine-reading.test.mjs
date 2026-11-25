@@ -20,6 +20,7 @@ async function ask(deps, params) {
 function readable(seen) {
 	return {
 		harnessBinary: () => "/fixture/bin/pi",
+		installedSurfaceDrift: () => ({ absent: 0, differs: [], matches: 0, problem: null }),
 		readPackageDeclarations: () => ({
 			source: "/fixture/agent/settings.json",
 			entries: ["npm:pi-lens", "packages/pibot-agent"],

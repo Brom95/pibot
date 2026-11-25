@@ -11,7 +11,7 @@
 // keeps the same shape for the rules file it copies. The door below only reads those records out; it invents no path,
 // and when the checkout the records name is not on the machine it says absent.
 //
-//   node --test tools/agent-extensions/surface-provenance.test.mjs
+//   bun test tools/agent-extensions/surface-provenance.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -240,4 +240,35 @@ test("agent-env.sh claims no provenance for a file it no longer installs", () =>
 	} finally {
 		rmSync(home, { recursive: true, force: true });
 	}
+});
+
+// Row 1.2 of skills-carry-their-end-and-a-measured-edit-gate. The map answer classifies every recorded line
+// (same / differs / not installed) and the fixture above relies on that; the answer a session actually reads
+// when it asks "what does this machine have installed" printed the extension-file check and the tool counts, and
+// said nothing about skills. Measured 2026-11-25 with the live door: agent_surface action=map surface=skills
+// answered "skills: 13 lines, same 2, differs 4, not installed 7" for four skills a session had edited in the
+// repository without reinstalling - and agent_surface action=installed answered with no line about skills at all,
+// which is how a drifted skill travels as if it were the repository's.
+test("the installed answer names a skill whose copy differs from its source, with both paths", async () => {
+	const f = fixture();
+	const deps = makeDeps({
+		harnessBinary: () => "",
+		installedSurfaceDrift: () => ({
+			absent: 0,
+			differs: [{ installed: join(f.inst, "skills/keep/SKILL.md"), source: join(f.src, "tools/agent-skills/keep/SKILL.md") }],
+			matches: 0,
+			problem: null,
+		}),
+		readPackageDeclarations: () => ({ entries: ["packages/pibot-agent"], problem: null, source: "/fixture/settings.json" }),
+		runInstallerCheck: () => ({ command: "fixture check", line: "fixture check: nothing to report", problem: null }),
+		surfaceRecords: () => f.records,
+	});
+	const tools = buildTools(deps);
+	const door = tools.find((t) => t.name === "agent_surface");
+	assert.ok(door, "no agent_surface door to ask");
+	const res = await door.execute("p-installed", { action: "installed" });
+	const body = res.content.map((c) => c.text).join("");
+	assert.match(body, /installed skills compared with their sources: [0-9]+ match, [0-9]+ differ/, "the installed answer says nothing about skills: " + body);
+	assert.ok(body.includes(join(f.inst, "skills/keep/SKILL.md")), "the installed path of the hand-edited skill is not named: " + body);
+	assert.ok(body.includes(join(f.src, "tools/agent-skills/keep/SKILL.md")), "and neither is the source it should match: " + body);
 });

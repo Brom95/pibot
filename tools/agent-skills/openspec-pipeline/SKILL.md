@@ -1,6 +1,6 @@
 ---
 name: openspec-pipeline
-description: The whole OpenSpec pipeline in one place - the order of the steps, their boundaries, what a Verify line and a row's evidence must contain, and what stays the reader's word. Every question itself is answered by a tool (openspec_query, openspec_row_close, openspec_change, openspec_project); nothing here is a command to run.
+description: The whole OpenSpec pipeline in one place - the order of the steps, their boundaries, what a Verify line and a row's evidence must contain, and what stays the reader's word. Use when a change of this project is being explored, proposed, worked or archived. Every question itself is answered by a tool (openspec_query, openspec_row_close, openspec_change, openspec_project); nothing here is a command to run.
 ---
 
 # The pipeline
@@ -21,7 +21,17 @@ the boundaries between the steps, the quality bar for an artifact, and what belo
 
 ## The order, and where each step stops
 
-1. **propose** - `openspec_change` action=new, then write proposal, spec delta, design, tasks. This step
+1. **explore** - read the territory before anything is claimed. The step opens a change (`openspec_change` action=new) when the topic is
+   the reader's named work, then answers: what the specs already hold (`openspec_query` action=list with
+   `specs: true`, then the requirement itself), what the code already does (`read_symbol`, `ast_grep_outline`,
+   the module's tests), what the machine already printed (`service_journal`, `agent_surface`, the standing
+   measurement tests), and what no local file holds (web search, the paper, the upstream docs). It ends with
+   the findings written down - what was read, what was measured with its numbers, which options the reading
+   leaves, and what the explore rules out - in the change's `proposal.md` (its Why names the measured fact) and
+   in `design.md` (each option the explore left, with what was rejected). No code, no test, no fix is written
+   here, and a change whose proposal claims a fact the explore did not read is not explored.
+2. **propose** - `openspec_change` action=new when no change was opened at the explore, then write proposal,
+   spec delta, design, tasks. This step
    writes artifacts and nothing else: no code, no test, no fix. Before writing, ask the artifact's own
    guidance of the CLI: `openspec_query` action=instructions with kind proposal | specs | design | tasks
    and the change name. The CLI wrote that text; it is the standard, not this file. The shape *inside* that
@@ -29,13 +39,15 @@ the boundaries between the steps, the quality bar for an artifact, and what belo
    written so that it can fail, what a MODIFIED requirement repeats - is the skill
    `openspec-artifact-writing`'s; read it, and do not re-derive the shape from the last change you happened
    to see.
-2. **apply** - work the rows of one change in order, writing the code the rows ask for. The step opens at the
+3. **apply** - work the rows of one change in order, writing the code the rows ask for. The step opens at the
    work door, not at the checklist: `openspec_work` action=next asks which row is next with its Verify line, its
    files and the notes attached to it, and action=ready asks the preflight before the first edit; neither reads
    `tasks.md` through the shell. A row closes with `openspec_row_close` and its measured evidence; the count of
    open rows is the change's completion criterion, so take it from `openspec_work` action=next or from
-   `openspec_query` action=rows and quote it, never from memory.
-3. **archive** - `openspec_change` action=archive with confirm equal to the change name. It moves the
+   `openspec_query` action=rows and quote it, never from memory. Write every `##` group of the checklist before
+   the first row: `kind: "tasks"` writes the whole file, and a rewrite after rows exist replaces them - measured
+   2026-11-25, when adding a group dropped three closed rows and their entries in `work.json` went stale.
+4. **archive** - `openspec_change` action=archive with confirm equal to the change name. It moves the
    directory and syncs the specs, so it goes only on the reader's named word; a refusal that lists open
    rows is the criterion speaking, not an obstacle to pass.
 
@@ -123,3 +135,11 @@ this file does not allow, whatever the reason it sounds like at the moment.
 Numbers and quotes come from tool answers taken in this run: the open-row count of every active change
 from `openspec_query` action=changes, the evidence from what was measured. State what is done, what is
 left, what is blocked and by whose hands. A row is never ticked to make a report look finished.
+
+## Where this skill ends
+
+It ends at the archive: once `openspec_change` (action archive) has moved the change and rewritten the specs,
+the change is finished work and the session goes back to plain reading, measuring and reporting. A run that
+hands back an open change is mid-pipeline, not at its end - the checklist and the work record carry it, and
+the report says what waits on whose hand. After the archive, the only thing this file still asks for is the
+session analysis it offers.

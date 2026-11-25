@@ -1,0 +1,75 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T16:31:04Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-skills/openspec-pipeline/SKILL.md"
+      ],
+      "notes": [
+        "Explore measured the drift with diff: 12 lines for openspec-pipeline, 15 for openspec-artifact-writing, because sessions wrote into the installed copies."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-measure/skill-structure-scan.mjs",
+        "tools/agent-measure/skill-structure.test.mjs"
+      ],
+      "notes": [
+        "Decision 2 of design.md: the before/after half of the paper's PPO gate, no candidate scoring. The 140-character long-sentence rule is the one tools/agent-extensions/tool-surface-budget.test.mjs already uses."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-skills/openspec-pipeline/SKILL.md",
+        "tools/agent-skills/openspec-artifact-writing/SKILL.md",
+        "tools/agent-skills/review-agent-tools/SKILL.md",
+        "tools/agent-skills/ask-the-master/SKILL.md"
+      ],
+      "notes": [
+        "Decision 1: the end is a body section, not front matter — the loader uses front matter only to decide whether to load the skill."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-measure/skill-structure.test.mjs"
+      ],
+      "notes": [
+        "Names the requirement 'A machine skill states its three parts'."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/agent-surface-map.ts",
+        "tools/agent-extensions/written-call-boundary.test.mjs"
+      ],
+      "notes": [
+        "Names the requirement 'The installed skill copy is the repository's copy'."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-skills/review-agent-tools/SKILL.md"
+      ],
+      "notes": [
+        "Row 3.1's measure is what the rule points at."
+      ]
+    },
+    "4.1": {
+      "files": [],
+      "notes": [
+        "Reader's Q2 asked what of the paper to take and how; this row states what is not taken and the fact that would change that."
+      ]
+    }
+  }
+}
