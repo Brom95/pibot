@@ -245,6 +245,12 @@ Runner decision (reader's word, 2026-11-25): the JS suites of this repository ru
 live openspec test of the surface suite failed on that timeout alone while the same suite stood green under node.
 The headers of the test files this change touched now name `bun test`.
 
+## Q2 follow-up found while widening the surface answer (2026-11-25)
+
+`agent_surface action=map` reports one permanent phantom drift: `differs: /home/brom/.pi/agent/packages/pibot-agent/package.json <- /media/brom/storage/Projects/personal/pibot/tools/agent-extensions/install.sh`. The installer writes that manifest itself (`build_manifest`, and the entry is marked `@generated=package.json` at install.sh:225), and for a generated entry it records the installer script as the source column (install.sh:447, `record_src="${INSTALLER_SOURCE}"`). The door's classifier then compares the installed manifest against the bytes of a shell script and calls it a difference, while the installer's own `--check` compares the manifest against the manifest and says "same". Measured: 8 lines, same 7, differs 1, and nothing a session can act on.
+
+Fix shape for its own change: the record names a generated file as generated (its source column carries the marker), and the map counts such lines separately instead of comparing them. The installer path stays readable from the record file beside what it wrote.
+
 ## Q3. Inject the OpenSpec skills when the work is OpenSpec work
 
 Today the four skills are installed machine-wide (tools/agent-skills/install.sh into
