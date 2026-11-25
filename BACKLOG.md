@@ -49,6 +49,22 @@ directories under extensions/ go away so no unit loads twice.
 - `go test ./...` printed FAIL github.com/brom/pibot/internal/ui/telegram in 7.703s once (2026-11-25) while the
   same package run alone printed ok and a full re-run printed no failure. Read it as a flake to watch, not as damage.
 
+### Findings left by the change the-agent-surface-door-reads-the-machine (2026-11-25)
+
+- **A self-restart wake-up was blocked, and the failure is a bound rather than a defect in the doors.**
+  Journal, quoted: self-restart wake-up for chat=123456789 could not open its session (the harness
+  raised for /media/brom/storage/Projects/personal/pibot answered no usable read of itself, twice;
+  attempt 1 - probe asked at +0s and answered in 15.001s: the read get_state failed: pi rpc timeout:
+  the harness did not answer the read: context deadline exceeded; attempt 2 ... 15s); the wake-up
+  stays owed to the next wake-up of that session. The conversation resumed when the reader wrote a
+  message, and that fresh process reported 13 doors from the package unit directories. To decide:
+  whether 15 s is the right bound for the first read of a raised harness on this machine, and
+  whether the probe should retry instead of declaring the wake-up blocked after two 15-second
+  timeouts.
+- **The archive check complained about the proposal Capabilities section**: the delta it held for the
+  ADDED requirement was named by no capability line in the proposal, although the proposal names
+  agent-tool-review under a bold label. Worth deciding which form of that section the check reads,
+  so the next proposal is written in it the first time.
 ## Q1. Where the "my previous thinking was empty" reflections come from
 
 Finding: they are the local model's own training memory, not something pi or the bridge injects.

@@ -207,7 +207,10 @@ An answer reachable from any project on the machine SHALL name the repository th
 files this repository installs machine-wide, and the map from each installed file to its source. Where that checkout
 is absent from the machine, the answer SHALL say so plainly and SHALL NOT invent a path. The same answer SHALL name
 where the harness that runs the session is installed, so that a session reading that program's own code reaches it
-without writing the path from memory, and SHALL NOT name a harness path it has not read.
+without writing the path from memory, and SHALL NOT name a harness path it has not read. The same door SHALL also
+answer the installed machine itself in one call: what the harness lists as the packages of the machine, what this
+repository's own check says about its installed files, and what a session started after that install registers,
+with its counts.
 
 #### Scenario: A session in another project finds the source without a hunt
 
@@ -233,6 +236,12 @@ without writing the path from memory, and SHALL NOT name a harness path it has n
 - **WHEN** a session asks the surface answer where the harness that runs it is installed
 - **THEN** one line names that installation path as read from the machine, and the session can read code there
   without a search or a remembered path
+
+#### Scenario: The installed machine is answered in one call
+
+- **WHEN** a session asks the surface door what the installed surface of this machine is after an install
+- **THEN** one answer carries the package listing, this repository's check line and the counts a session started
+  after the install registers, and each line names where it was read
 
 ### Requirement: A reach claim is settled by a live probe
 
@@ -657,3 +666,22 @@ counted as installed.
 #### Scenario: An undeclared package is a failure the check names
 - **WHEN** the package directory stands on the machine but the machine's package settings do not declare it
 - **THEN** the check answers a line naming that package as not declared, and its exit says the surface is not in place
+
+### Requirement: The machine reading of the agent surface is asked away from any project
+
+The reading that asks a harness what a fresh session registers SHALL be started by the door in a scratch
+directory, never in a project directory, under a timeout the door owns, and the caller SHALL NOT be able to
+choose either. The answer SHALL name the directory it was started in. A reading the door could not take SHALL
+be named with the command it asked and what came back, and SHALL NOT arrive as an empty answer.
+
+#### Scenario: A measurement does not become work on the project
+
+- **WHEN** a session in this repository asks for the machine reading of its own surface
+- **THEN** the fresh harness it asked for was started in a scratch directory, the answer names that directory,
+  and no turn of that fresh session ran against this repository's checklist
+
+#### Scenario: A reading that failed is a named failure
+
+- **WHEN** the harness the door asked for is not on the machine, or answers nothing inside the timeout
+- **THEN** the answer names the command it asked, what it got back, and says nothing was read, and it prints no
+  number it did not read

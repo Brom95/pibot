@@ -61,7 +61,8 @@
         "tools/agent-extensions/surface-machine-reading.test.mjs"
       ],
       "notes": [
-        "Reading of the installed machine, not a test. The comparison to beat is quoted in the row's Verify line and in the analysis file named there."
+        "Reading of the installed machine, not a test. The comparison to beat is quoted in the row's Verify line and in the analysis file named there.",
+        "The reader's word on the archive question, 2026-11-25, answered in his own words rather than by a tap: «Перезапуститься и проверить?» - restart the host, verify the new action in a live process, then close. The next session verifies from its own process (this one still carries the doors it started with) and quotes the answer before archiving."
       ]
     },
     "2.2": {
