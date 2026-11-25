@@ -2415,7 +2415,10 @@ function extensionDirs(deps: Deps, primary: string): string[] {
 	return dirs;
 }
 
-function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign: { name: string }[]; dir: string; dirs: string[] } | null {
+// Row 1.2 of the-mode-notice-names-the-web-doors: `foreign` carries every door another extension registers,
+// with a flag for whether this harness also declares it - the catalog needs both sets, the journal counts them
+// apart. The three numbers the counts door prints stay about THIS repository's own doors (ours/shown/hidden).
+function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign: { name: string; declared: boolean }[]; dir: string; dirs: string[] } | null {
 	const inv = deps.sessionToolInventory();
 	if (!inv || !inv.registered || !inv.declared) return null;
 	const dir = agentSurfaceInfo().dir;
@@ -2429,8 +2432,17 @@ function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: 
 	// still a ready-made call a script can make. pi's own built-ins (source "builtin:...") are left out of the
 	// catalog on purpose: the shell sentence below already names the shell, and a tag line for pi's own read and
 	// edit would teach the run nothing it does not already have.
-	const foreign = inv.registered.filter((t) => !shownSet.has(t.name) && !String(t.source || "").startsWith("builtin:")
-		&& !underOurs(t));
+	// Row 1.2 of the-mode-notice-names-the-web-doors: the catalog is built from what the process reports, and what
+	// it reports includes the doors the harness declares. Measured 2026-11-25 on this machine
+	// (PI_TOOL_DUMP=/tmp/tool-dump.json pi -e tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off
+	// "ok"): 16 doors come from other extensions and 11 of them stand in the harness's own active list -
+	// web_search, web_fetch and nine of pi-lens and the recall tool. Dropping the declared ones is the gap the
+	// backlog's Q5 names: in the script-only mode the harness hides the top-level declaration of an active direct
+	// tool (docs/extensions.md, "Tool Exposure"), so such a door reaches the model only as text inside the codemode
+	// description, where nothing says which work in the shell it takes over.
+	const foreign = inv.registered
+		.filter((t) => !String(t.source || "").startsWith("builtin:") && !underOurs(t))
+		.map((t) => ({ name: String(t.name), declared: shownSet.has(String(t.name)) }));
 	return {
 		ours,
 		shown: ours.filter((t) => shownSet.has(t.name)),
@@ -2474,6 +2486,13 @@ export const TOOL_SHAPES: Record<string, string> = {
 	restart_own_host: "{ note }",
 	start_next_session: "{ chat_id, command, reason }",
 	agent_surface: "{ action, surface }",
+	// Row 2.1 of the-mode-notice-names-the-web-doors: the shapes describeTool answered for the two web doors of
+	// pi-unsloth-webtools on this machine, 2026-11-25 - the parameter names the live declaration carries.
+	web_search: "{ query, maxResults, timeoutMs }",
+	web_fetch: "{ url, maxChars, timeoutMs }",
+	// Row 2.2 of the-mode-notice-names-the-web-doors: the two doors pi-lens registers on this machine that no
+	// group carried, with the shapes describeTool answered for them here on 2026-11-25.
+	pi_lens_activate_tools: "{ tools }",
 	symbol_search: "{ query, limit, paths }",
 	ast_grep_search: "{ pattern, lang, paths }",
 	ast_grep_outline: "{ paths, items, lang }",
@@ -2484,6 +2503,7 @@ export const TOOL_SHAPES: Record<string, string> = {
 	project_report: "{ focus, limit, view }",
 	effective_config: "{ path }",
 	lsp_navigation: "{ operation, path, line }",
+	lens_diagnostics: "{ source, scope, paths, mode }",
 	lens_diagnostic_mark: "activated by pi_lens_activate_tools { tools }",
 	vcc_recall: "{ mode, query, page, expand }",
 	ask_user_question: "{ question, options }",
@@ -2507,12 +2527,21 @@ export const TOOL_CATALOG: CatalogGroup[] = [
 	// the reader carrying what this run left unfinished.
 	{ work: "the session this run orders for the work it did not finish", tools: ["start_next_session"], replaces: "starting the next session by hand, and the reader holding what this run left undone" },
 	{ work: "where this machine's extension, skills and rules file came from", tools: ["agent_surface"], replaces: "diffing the installed copies against the checkout by hand" },
+	// Row 2.1 of the-mode-notice-names-the-web-doors: the web doors are a kind of work of their own. Reading the
+	// web is not reading the checkout - the run that goes for a fact this repository does not hold is a different
+	// thought from the run that searches its own tree, and the standing machine rules already send it out there
+	// without naming the door. Shapes and the pair of names are what this machine answers (describeTool,
+	// 2026-11-25); a machine that installs no web extension never prints the line.
+	{ work: "reading the web for a fact this checkout does not hold", tools: ["web_search", "web_fetch"], replaces: "curl or wget through the shell, and a search engine swept by hand" },
 	// Row 1.2: the tools another extension registers. These are the ones that answer the shell work the
 	// baseline counts: over one session file, grep stood in 246 script runs and sed in 149, while these names were
 	// called twice between them. A machine without these extensions simply never prints the lines.
 	{ work: "searching the source by what it is rather than by its text", tools: ["symbol_search", "ast_grep_search", "ast_grep_outline", "ast_grep_replace"], replaces: "grep and sed over the source, then whole files read to see what matched" },
+	// Row 2.2: the lens call that makes its situational doors callable is a door itself, and its tag names no
+	// shell command because no shell command stands in for it.
+	{ work: "opening another extension's situational doors for the next turn", tools: ["pi_lens_activate_tools"], replaces: "nothing in the shell - this is the call that makes the lens doors named above callable" },
 	{ work: "one symbol's source, or the shape of a module", tools: ["read_symbol", "read_enclosing", "module_report", "project_report"], replaces: "cat of a whole file and a scroll for the function inside it" },
-	{ work: "what a setting resolves to, and what the types say about a file", tools: ["effective_config", "lsp_navigation", "lens_diagnostic_mark"], replaces: "config files read by hand, and a compile waited out to find the type error" },
+	{ work: "what a setting resolves to, and what the types say about a file", tools: ["effective_config", "lsp_navigation", "lens_diagnostic_mark", "lens_diagnostics"], replaces: "config files read by hand, and a compile waited out to find the type error" },
 	{ work: "what an earlier session of this machine decided", tools: ["vcc_recall"], replaces: "grep over the session files under ~/.pi/agent/sessions" },
 	{ work: "a question put to the reader instead of written into the answer", tools: ["ask_user_question"], replaces: "a question left in the prose of a reply" },
 ];
@@ -2539,14 +2568,14 @@ export function toolCatalog(names: string[]): string[] {
 // Row 1.3 of tool-catalog-in-the-mode-message-names-what-a-tool-replaces: exported so tools/agent-measure/tool-surface.mjs
 // can read the size of the message as this file composes it, instead of keeping a hand-counted figure in the measure.
 export function modeNoticeText(
-	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign?: { name: string }[]; dirs?: string[] },
+	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; foreign?: { name: string; declared?: boolean }[]; dirs?: string[] },
 	findingCallWithdrawn: boolean,
 ): string {
 	return [
 		`This session runs in pi's ${SCRIPT_ONLY_MODE} tool mode (codemode.mode "only"): every tool call this agent makes goes through a codemode script, and a tool call written as a call of its own is not executed.`,
 		`Surface of this repository as this process reports it: registered ${reading.ours.length}, declared to the model ${reading.shown.length}, hidden ${reading.hidden.length}.${(reading.dirs && reading.dirs.length) ? " Counted over the doors installed under: " + reading.dirs.join(", ") + "." : ""}`,
 		[
-			`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }); the catalog groups them by the work each answers, and a tag names the shell work it takes over:`,
+			`Ready-made tools a script can call, declared or not - call one inside a script as tools.<name>({ ... }); the catalog groups them by the work each answers, and a tag names the shell work it takes over:`,
 			...toolCatalog([...reading.hidden.map((t) => t.name), ...(reading.foreign || []).map((t) => t.name)]),
 			// Row 1.3 of make-a-run-choose-the-ready-tool-by-wording-or-by-declaring: the three script-side routes are named
 			// in the order of their price, and each carries the figure it was measured at. Today the run takes the dear one:
@@ -2825,7 +2854,7 @@ export function codemodeModeNotice(deps: Deps, work: WorkState) {
 		const reading = surfaceReading(deps);
 		if (!reading) return undefined;
 		work.modeNoticed = true;
-		deps.log(`codemode-mode-notice: a ${SCRIPT_ONLY_MODE} session was handed its mode with ${reading.ours.length} tool names and the counts ${reading.ours.length}/${reading.shown.length}/${reading.hidden.length}, plus ${reading.foreign.length} registered by other extensions: ${(reading.foreign || []).map((t) => t.name).join(", ") || "none"}`);
+		deps.log(`codemode-mode-notice: a ${SCRIPT_ONLY_MODE} session was handed its mode with ${reading.ours.length} tool names and the counts ${reading.ours.length}/${reading.shown.length}/${reading.hidden.length}, plus ${reading.foreign.length} registered by other extensions, ${reading.foreign.filter((t) => t.declared).length} of them declared to this session: ${(reading.foreign || []).map((t) => t.name).join(", ") || "none"}`);
 		return {
 			message: {
 				customType: "codemode-mode-notice",

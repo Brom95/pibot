@@ -1,0 +1,103 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Working the backlog item Q5 (a run is never told it has web doors) through this change.",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T19:31:12Z",
+    "set_by": "agent",
+    "holder": "01a2141c-314b-73c5-857d-2ef8c1086996",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "The fixture registers the foreign doors as declared and active, because the declared-and-therefore-hidden-from-foreign filter is what drops them today.",
+        "Door set copied from PI_TOOL_DUMP=/tmp/tool-dump.json pi -e tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off \"ok\": 39 registered, 10 sourced builtin:, 16 foreign of which 11 active.",
+        "Run the case before touching any implementation file - that failure is this row's evidence."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "surfaceReading is shared with the agent_surface counts door: keep its three counts about this repository's own doors and carry the foreign set beside them rather than redefining foreign.",
+        "Builtins stay out by the source the harness reports (builtin:), not by a name list kept here."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/mode-visibility.test.mjs"
+      ],
+      "notes": [
+        "No production change is expected: this row is the guard that the widened reading stayed inside the script-only branch."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "TOOL_CATALOG gains one group and TOOL_SHAPES gains both names, with the shapes describeTool answered on this machine on 2026-11-26.",
+        "The group is not folded into the source-search line: reading the web is not reading the checkout (design.md Decision 2).",
+        "TOOL_CATALOG gains one group and TOOL_SHAPES gains both names, with the shapes describeTool answered on this machine on 2026-11-25 (web_search { query, maxResults, timeoutMs }, web_fetch { url, maxChars, timeoutMs }).",
+        "The group is not folded into the source-search line: reading the web is not reading the checkout (design.md Decision 2).",
+        "The 2900-character bound case guards this repository's own door set; the composition over this machine's door set is guarded in the new case instead.",
+        "Correction, 2026-11-25: the describeTool shapes were read today; the 2026-11-26 standing in the first note is a typo for the same day."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "lens_diagnostics joins the settings-and-types group; pi_lens_activate_tools gets its own group whose tag names no shell command (design.md Decision 3).",
+        "Shapes from describeTool: lens_diagnostics { source, scope, paths, mode } and pi_lens_activate_tools { tools }."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "The guard walks TOOL_CATALOG groups and requires a TOOL_SHAPES entry per name; its fixture list gains web_search, web_fetch, lens_diagnostics and pi_lens_activate_tools."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "The absence is the answer the requirement asks for, so the row closes on a check that answered rather than on a change."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-measure/tool-surface.mjs"
+      ],
+      "notes": [
+        "tool-surface.mjs composes over this repository's own doors only; extend it to print the composition over the foreign door set this machine reports so the number is re-takable.",
+        "The existing 2900-character bound guards the repository's own door set and stays; the new case carries its own bound."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "BACKLOG.md",
+        "tools/agent-extensions/"
+      ],
+      "notes": [
+        "bun is the runner of this repository's JS suites (reader's word 2026-11-25) and --timeout 30000 because bun cuts a test at 5 s by default.",
+        "The backlog line quotes the measured character figures from 3.2, not the change name alone."
+      ]
+    }
+  }
+}

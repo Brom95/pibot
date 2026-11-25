@@ -22,12 +22,25 @@ const SRC = join(HERE, "workbench.ts");
 // A directory that is not this extension's: where pi reports the source of a tool another extension registers.
 const FOREIGN_DIR = join(tmpdir(), "pi-lens-fixture");
 const FOREIGN = ["symbol_search", "ast_grep_search", "read_symbol", "module_report", "vcc_recall", "ask_user_question"];
+// Row 1.1 of the-mode-notice-names-the-web-doors. The door set this machine actually reports, copied from the
+// live tool table taken 2026-11-25 with PI_TOOL_DUMP=/tmp/tool-dump.json pi -e
+// tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off "ok": 39 registered doors, 10 of them
+// sourced builtin:, 16 registered by another extension, and 11 of those declared to the model and active.
+// The web pair is what the backlog's Q5 is about: installed machine-wide by pi-unsloth-webtools, seen on a
+// call entry in 58 of the 99 session files, and named by no line of the mode message this repository writes.
+const MACHINE_ACTIVE_FOREIGN = [
+	"web_search", "web_fetch", "vcc_recall", "lens_diagnostics", "symbol_search", "effective_config",
+	"project_report", "module_report", "read_symbol", "read_enclosing", "pi_lens_activate_tools",
+];
+// The same dump: doors another extension registers that the harness leaves inactive. Every one of them
+// already carries a tag today, so the tail below is about the active pair and nothing else.
+const MACHINE_INACTIVE_FOREIGN = ["ast_grep_search", "ast_grep_replace", "ast_grep_outline", "lsp_navigation", "lens_diagnostic_mark"];
 const DOORS = [
 	"agent_surface", "openspec_change", "openspec_install_state", "openspec_install_update", "openspec_project",
 	"openspec_query", "openspec_row_close", "openspec_work", "openspec_write", "restart_own_host", "service_journal",
 ];
 
-function hostFixture(mode, extraDoors, foreign, installedDir, placedDoors) {
+function hostFixture(mode, extraDoors, foreign, installedDir, placedDoors, activeForeign) {
 	const handlers = {};
 	let declared = ["codemode", "tool_search"];
 	// Row 6.1: with a second extension directory named, the extra doors are the units installed there - the
@@ -45,6 +58,14 @@ function hostFixture(mode, extraDoors, foreign, installedDir, placedDoors) {
 		for (const name of extraDoors || []) {
 			registered.push({ name, exposure: "deferred", sourceInfo: { path: join(installedDir, "pibot-integration.ts") } });
 		}
+	}
+	// Row 1.1 of the-mode-notice-names-the-web-doors: a door another extension registers AND the harness
+	// declares - exposure direct and standing in the active list, exactly as this machine's tool table reports its
+	// web doors. In the script-only mode the harness hides such a door's own declaration inside the script tool's
+	// description, which is why the mode message is the only text that can name it.
+	for (const name of activeForeign || []) {
+		registered.push({ name, exposure: "direct", sourceInfo: { path: join(FOREIGN_DIR, "index.ts") } });
+		declared.push(name);
 	}
 	// Row 2.2: a door placed under a named directory, whatever that directory is - a code unit or the
 	// directory a markdown destination lives in.
@@ -219,11 +240,16 @@ test("the catalog check names a ready-made tool that arrives with no tag", async
 // patterns (a method definition, a method call, a member selection) that the tool never matches, while the doors
 // that answer a question by NAME - symbol_search, read_symbol - were named nowhere in the mode message.
 test("a catalog line states, for every door it names, the arguments a script writes for it", () => {
-	const lines = toolCatalog(["symbol_search", "ast_grep_search", "read_symbol", "service_journal", "openspec_query"]);
+	// Row 2.3 of the-mode-notice-names-the-web-doors: the four doors the widened catalog brings in are named with
+	// the arguments a script writes for them, and this case is what refuses a bare name.
+	const lines = toolCatalog(["symbol_search", "ast_grep_search", "read_symbol", "service_journal", "openspec_query", "web_search", "web_fetch", "lens_diagnostics", "pi_lens_activate_tools"]);
 	for (const group of TOOL_CATALOG) {
 		for (const name of group.tools) {
 			assert(TOOL_SHAPES[name], "the catalog carries " + name + " with no shape written for it: " + group.work);
 		}
+	}
+	for (const name of ["web_search", "web_fetch", "lens_diagnostics", "pi_lens_activate_tools"]) {
+		assert(new RegExp(name + " \\{[^}]+\\}").test(lines.join(" | ")), "the catalog names " + name + " without stating the shape a script writes for it: " + lines.join(" | "));
 	}
 	assert(lines.length >= 4, "the catalog printed too few lines to cover the doors reported: " + JSON.stringify(lines));
 	for (const line of lines) {
@@ -277,4 +303,38 @@ test("the doors a pointer names are doors the catalog carries, each stated with 
 		if (!new RegExp("\\b" + name + "\\b").test(run.result)) continue;
 		assert(new RegExp(name + " \\{[^}]+\\}").test(carried), "the pointer names " + name + " while the catalog states no shape for it: " + carried);
 	}
+});
+
+// Row 1.1 of the-mode-notice-names-the-web-doors, written red on purpose against the reading as it stands:
+// surfaceReading keeps only the foreign doors the harness does NOT declare, so the two doors this machine
+// declares never reach the catalog at all. The failure quotes the composed length of the message, because the
+// row that prices the message reads the before figure out of this run.
+test("the mode message names a ready-made door the harness declares", async () => {
+	const content = await modeMessage(hostFixture("only", [], [], null, null, MACHINE_ACTIVE_FOREIGN));
+	assert.ok(content, "no mode message was handed to a script-only run of this door set");
+	const missing = ["web_search", "web_fetch"].filter((name) => !linesNaming(content, name).some((line) => /replaces/.test(line)));
+	assert.deepEqual(missing, [], "the mode message carries no tagged catalog line for a ready-made door this machine declares: " + missing.join(", ") + ". The message composed over this door set is " + content.length + " characters, and its catalog lines are: " + JSON.stringify(content.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(0, 96))));
+});
+
+// Row 2.2 of the-mode-notice-names-the-web-doors. Naming the doors the harness declares (the row before this
+// one) brings the doors pi-lens registers that no catalog group carries into the tail the check over the
+// catalog refuses. Copied from the same live tool table: lens_diagnostics and pi_lens_activate_tools are
+// registered and active on this machine, ast_grep_search, ast_grep_replace, ast_grep_outline, lsp_navigation
+// and lens_diagnostic_mark are registered and inactive. Red first the tail names the two.
+test("no door this machine reports is left without a tag", async () => {
+	const f = hostFixture("only", [], MACHINE_INACTIVE_FOREIGN, null, null, MACHINE_ACTIVE_FOREIGN);
+	const content = await modeMessage(f);
+	assert.ok(content, "no mode message was handed to a script-only run of this door set");
+	const tailLines = content.split("\n").filter((line) => /no tag covers/.test(line));
+	assert.deepEqual(tailLines, [], "the catalog leaves doors this machine reports without a line and a tag: " + JSON.stringify(tailLines.map((l) => l.slice(0, 140))) + " - the message composed over this door set is " + content.length + " characters.");
+});
+
+// Row 3.1 of the-mode-notice-names-the-web-doors. The catalog is built from what the process reports, so a
+// machine with no web extension installed is handed no web line and no lens line either. The absence is the
+// answer the requirement asks for, so this case is reported as a check that answered.
+test("a door this process does not report is not named", async () => {
+	const content = await modeMessage(hostFixture("only"));
+	assert.ok(content, "no mode message was handed to a script-only run");
+	const named = ["web_search", "web_fetch", "lens_diagnostics", "pi_lens_activate_tools"].filter((name) => linesNaming(content, name).length);
+	assert.deepEqual(named, [], "the mode message names doors this process reports nowhere: " + named.join(", ") + ". The catalog it composed: " + JSON.stringify(content.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(0, 90))));
 });

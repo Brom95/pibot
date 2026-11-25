@@ -293,6 +293,14 @@ spec requirement. The count is available from the test files themselves.
 
 ## Q5. A run does not know it has web tools
 
+Status: closed 2026-11-25 — `the-mode-notice-names-the-web-doors`, 9 of 9 rows. The gap was not the absence of
+the doors (measured 2026-11-25 over 99 session files under `~/.pi/agent/sessions`: 58 carry a `web_search` or
+`web_fetch` name on a call entry, 396 and 462 of them; 25 carry a `curl` or `wget` mention) but the absence of the
+announcement, and the cause sat in the reading behind the mode message: it carried only the ready-made doors the
+harness does *not* declare, while this machine declares 11 of its 16 foreign doors (live tool table,
+`PI_TOOL_DUMP=/tmp/tool-dump.json pi -e tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off "ok"`).
+The catalog is now built from every door the process reports, declared or not, harness builtins aside.
+
 Measured 2026-11-23 over the session store: web_search appears in 55 of 95 sessions (373 calls),
 web_fetch in 55 sessions (425 calls), codemode in 91 sessions (14348 calls). So the doors exist and are
 used — but nothing tells a run they are there. The mode notice that names the machine's hidden tools
@@ -303,7 +311,25 @@ The gap the reader hit is therefore not absence of the door but absence of the *
 bites hardest in a fresh or resumed session that has not yet read the standing rules: in codemode-only
 mode the web doors arrive as nested tools inside the codemode declaration, which the model reads as part
 of one tool's schema rather than as tools of their own. Fix shape: name the web doors in the mode
-notice / tool catalog the way the other hidden doors are named, with the shell work they replace.
+notice / tool catalog the way the other hidden doors are named, with the shell work they replace. That is what
+was built.
+
+What it cost, measured with `bun tools/agent-measure/tool-surface.mjs` over the door set now kept in
+`tools/agent-measure/fixtures/machine-tool-table-2026-11-25.json`: the mode message over this machine's doors is
+4338 characters where the same composition built the old way was 3377 — 961 characters, about 240 tokens — against
+the 6307 characters of door text the rejected candidate (declaring the 11 hidden doors) would put on every
+request. Over this repository's own doors the message is 2842 characters, 2830 before the change.
+
+What the change left standing:
+- The session-store reading above is a text match on call entries, not this project's instrument
+  (`tools/agent-measure/session-scan.mjs` counts shell work and door calls as two numbers of their own). Giving
+  that instrument a web-door class is a change of its own.
+- The `no tag covers` tail is what refuses a name the catalog cannot place, so the next extension that installs a
+  declared door pays a tag line in its own change. On this machine the tail is empty: `lens_diagnostics` joined
+  the settings-and-types line, `pi_lens_activate_tools` got a line of its own.
+- Eleven of the named doors are ones the run also sees inline in the `codemode` declaration. If a later review
+  finds the repetition worth it for the web pair and not for the lens doors, the lever is the catalog group list,
+  not the reading.
 
 ## F1. A background-task extension: fire, keep working, be told when it lands
 
@@ -458,18 +484,25 @@ skills-carry-their-end-and-a-measured-edit-gate, 7 of 7 rows), and F5 (the trans
 service on this machine, both directions of the bridge wired to it, 9 of 9 rows, archived as
 2026-11-25-the-readers-side-of-the-bridge-speaks-his-language).
 
+Closed after those, on the same day: the length policy for translated answers (item 2 below) by
+`a-long-answer-is-translated-in-chunks-or-says-so`, 4 of 4 rows, archived as
+2026-11-25-a-long-answer-is-translated-in-chunks-or-says-so; and Q5, the web doors a run was never told about, by
+`the-mode-notice-names-the-web-doors`, 9 of 9 rows (see that item above).
+
 What waits on the reader's word now:
 
 1. The translation direction (above): answer in English and let the bridge do the last mile, or a one-direction
    switch. Either is a change of its own.
-2. The length policy for answers: measured 55.0 s for 7920 characters against a 15 s deadline, so today a long
-   answer travels untranslated and says so. Budget-or-chunk is the reader's call.
+2. ~~The length policy for answers~~ — answered the same evening by
+   `a-long-answer-is-translated-in-chunks-or-says-so` (4 of 4 rows): an answer over `maxBytesPerCall` is translated
+   in pieces, a named `timeoutMs` that is not met submits the report as it is, and zero means no deadline.
 3. `agent_surface action=map` reports `differs` forever for the generated `package.json` manifest of the
    extension package: the installer generates that file itself and records the shell script as its source, so the
    door compares JSON against a shell script. Small change of its own, if the reader wants the noise gone.
 
-An order the agent offers on 2026-11-25, as an offer and not a decision: Q5 and F3 first - each is one thing
-the run is never told, and both doors already exist; then Q3 (skills chosen for what the run is doing);
+An order the agent offers on 2026-11-25, as an offer and not a decision: Q5 (taken the same day) and F3 first -
+each is one thing the run is never told, and both doors already exist; then Q3 (skills chosen for what the run is
+doing);
 then F4 (a bash-shaped python door, one process per call); then F2 (which limit of /files bites, measured on
 the machine before fixing it); then F1 (measure the wall time a run spends waiting inside tool calls before
 building the background-task extension); then Q2 and F5, which need a model this machine does not run today.

@@ -1,0 +1,414 @@
+{
+ "harnessTools": [
+  {
+   "name": "read",
+   "exposure": "direct",
+   "source": "builtin:read",
+   "declared": true,
+   "description": 303,
+   "parameters": 123,
+   "guidelines": 48,
+   "snippet": 0
+  },
+  {
+   "name": "bash",
+   "exposure": "direct",
+   "source": "builtin:bash",
+   "declared": true,
+   "description": 248,
+   "parameters": 73,
+   "guidelines": 81,
+   "snippet": 0
+  },
+  {
+   "name": "powershell",
+   "exposure": "direct",
+   "source": "builtin:powershell",
+   "declared": false,
+   "description": 254,
+   "parameters": 73,
+   "guidelines": 81,
+   "snippet": 0
+  },
+  {
+   "name": "edit",
+   "exposure": "direct",
+   "source": "builtin:edit",
+   "declared": true,
+   "description": 326,
+   "parameters": 279,
+   "guidelines": 249,
+   "snippet": 0
+  },
+  {
+   "name": "write",
+   "exposure": "direct",
+   "source": "builtin:write",
+   "declared": true,
+   "description": 127,
+   "parameters": 76,
+   "guidelines": 50,
+   "snippet": 0
+  },
+  {
+   "name": "grep",
+   "exposure": "direct",
+   "source": "builtin:grep",
+   "declared": false,
+   "description": 221,
+   "parameters": 442,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "find",
+   "exposure": "direct",
+   "source": "builtin:find",
+   "declared": false,
+   "description": 186,
+   "parameters": 219,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "ls",
+   "exposure": "direct",
+   "source": "builtin:ls",
+   "declared": false,
+   "description": 184,
+   "parameters": 96,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "web_search",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-unsloth-webtools/index.ts",
+   "declared": true,
+   "description": 106,
+   "parameters": 126,
+   "guidelines": 70,
+   "snippet": 0
+  },
+  {
+   "name": "web_fetch",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-unsloth-webtools/index.ts",
+   "declared": true,
+   "description": 835,
+   "parameters": 145,
+   "guidelines": 145,
+   "snippet": 0
+  },
+  {
+   "name": "vcc_recall",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/@sting8k/pi-vcc/index.ts",
+   "declared": true,
+   "description": 777,
+   "parameters": 828,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "lens_diagnostics",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 258,
+   "parameters": 1147,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "symbol_search",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 439,
+   "parameters": 903,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "effective_config",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 308,
+   "parameters": 322,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "project_report",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 456,
+   "parameters": 362,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "module_report",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 505,
+   "parameters": 1226,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "read_symbol",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 260,
+   "parameters": 404,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "read_enclosing",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 275,
+   "parameters": 534,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "pi_lens_activate_tools",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": true,
+   "description": 97,
+   "parameters": 63,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "ast_grep_search",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": false,
+   "description": 94,
+   "parameters": 623,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "ast_grep_replace",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": false,
+   "description": 124,
+   "parameters": 515,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "ast_grep_outline",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": false,
+   "description": 357,
+   "parameters": 658,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "lsp_navigation",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": false,
+   "description": 307,
+   "parameters": 761,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "lens_diagnostic_mark",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/npm/node_modules/pi-lens/dist/index.js",
+   "declared": false,
+   "description": 303,
+   "parameters": 583,
+   "guidelines": 0,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_query",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 2381,
+   "parameters": 2599,
+   "guidelines": 1363,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_row_close",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 1034,
+   "parameters": 362,
+   "guidelines": 318,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_write",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 1250,
+   "parameters": 1495,
+   "guidelines": 258,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_work",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 1721,
+   "parameters": 3193,
+   "guidelines": 1016,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_change",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 1299,
+   "parameters": 657,
+   "guidelines": 265,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_install_state",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 598,
+   "parameters": 0,
+   "guidelines": 239,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_install_update",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 746,
+   "parameters": 172,
+   "guidelines": 199,
+   "snippet": 0
+  },
+  {
+   "name": "openspec_project",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 915,
+   "parameters": 450,
+   "guidelines": 191,
+   "snippet": 0
+  },
+  {
+   "name": "agent_surface",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/workbench/index.ts",
+   "declared": false,
+   "description": 1635,
+   "parameters": 374,
+   "guidelines": 157,
+   "snippet": 0
+  },
+  {
+   "name": "ask_user_question",
+   "exposure": "direct",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/pibot-integration/index.ts",
+   "declared": true,
+   "description": 1874,
+   "parameters": 124,
+   "guidelines": 627,
+   "snippet": 0
+  },
+  {
+   "name": "restart_own_host",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/pibot-integration/index.ts",
+   "declared": false,
+   "description": 1687,
+   "parameters": 267,
+   "guidelines": 315,
+   "snippet": 0
+  },
+  {
+   "name": "service_journal",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/pibot-integration/index.ts",
+   "declared": false,
+   "description": 1681,
+   "parameters": 2169,
+   "guidelines": 659,
+   "snippet": 0
+  },
+  {
+   "name": "start_next_session",
+   "exposure": "deferred",
+   "source": "/home/brom/.pi/agent/packages/pibot-agent/units/pibot-integration/index.ts",
+   "declared": false,
+   "description": 928,
+   "parameters": 330,
+   "guidelines": 201,
+   "snippet": 0
+  },
+  {
+   "name": "codemode",
+   "exposure": "model-only",
+   "source": "builtin:codemode",
+   "declared": true,
+   "description": 1385,
+   "parameters": 22,
+   "guidelines": 134,
+   "snippet": 0
+  },
+  {
+   "name": "tool_search",
+   "exposure": "model-only",
+   "source": "builtin:tool-search",
+   "declared": true,
+   "description": 338,
+   "parameters": 81,
+   "guidelines": 0,
+   "snippet": 0
+  }
+ ],
+ "declaredList": [
+  "read",
+  "bash",
+  "edit",
+  "write",
+  "codemode",
+  "tool_search",
+  "web_search",
+  "web_fetch",
+  "vcc_recall",
+  "lens_diagnostics",
+  "symbol_search",
+  "effective_config",
+  "project_report",
+  "module_report",
+  "read_symbol",
+  "read_enclosing",
+  "pi_lens_activate_tools",
+  "ask_user_question"
+ ]
+}

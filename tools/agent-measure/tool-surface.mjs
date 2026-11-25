@@ -63,3 +63,40 @@ const names = rows.map((r) => ({ name: r.name }));
 const notice = modeNoticeText({ ours: names, shown: [], hidden: names, foreign: [] }, true);
 console.log(`mode message as composed: ${notice.length} characters for ${names.length} tools this extension registers, none from another extension`);
 console.log(`catalog groups: ${TOOL_CATALOG.length} lines covering ${new Set(TOOL_CATALOG.flatMap((g) => g.tools)).size} tool names`);
+
+// Row 3.2 of the-mode-notice-names-the-web-doors: what the catalog costs on the machine that has one. The door
+// set is this repository's own live reading of the harness - tools/agent-measure/pi-tool-table-probe.mjs run as
+// PI_TOOL_DUMP=tools/agent-measure/fixtures/machine-tool-table-2026-11-25.json pi -e
+// tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off "ok" on 2026-11-25 - kept as a fixture so
+// the figure is re-takable rather than remembered. The two compositions are the same message built the way the
+// catalog was built before that change (foreign doors the harness does not declare) and the way it is built now
+// (every door another extension reports, declared or not).
+const TABLE = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/machine-tool-table-2026-11-25.json");
+let table = null;
+try {
+	table = JSON.parse(readFileSync(TABLE, "utf8"));
+} catch {
+	table = null;
+}
+if (!table || !Array.isArray(table.harnessTools)) {
+	console.log(`mode message over the machine's door set: the recorded tool table is not readable at ${TABLE} - re-take it with PI_TOOL_DUMP=<that path> pi -e tools/agent-measure/pi-tool-table-probe.mjs --print --thinking off "ok"`);
+} else {
+	// "ours" is the same test workbench.ts applies to the live table: a door installed under one of the
+	// directories the installers recorded, whatever its name.
+	const isOurs = (t) => installedDirs.some((d) => String(t.source || "").startsWith(d));
+	const foreign = table.harnessTools
+		.filter((t) => !String(t.source || "").startsWith("builtin:") && !isOurs(t))
+		.map((t) => ({ name: String(t.name), declared: t.declared === true }));
+	const hiddenDoors = rows.map((r) => ({ name: r.name }));
+	const beforeBuild = modeNoticeText({ ours: hiddenDoors, shown: [], hidden: hiddenDoors, foreign: foreign.filter((f) => !f.declared) }, true);
+	const afterBuild = modeNoticeText({ ours: hiddenDoors, shown: [], hidden: hiddenDoors, foreign }, true);
+	const declaredForeign = foreign.filter((f) => f.declared).length;
+	// The candidate this change did not take, priced from the same table: declaring the doors the harness
+	// hides means paying their own descriptions on every request - descriptions, parameter descriptions, prompt
+	// guidelines and snippets, as the harness reports them for each tool.
+	const declaredText = table.harnessTools
+		.filter((t) => !String(t.source || "").startsWith("builtin:") && !isOurs(t) && t.declared === true)
+		.reduce((all, t) => all + String(t.description || "").length + Number(t.parameters || 0) + Number(t.guidelines || 0) + Number(t.snippet || 0), 0);
+	console.log(`mode message over the door set this machine reported on 2026-11-25: ${beforeBuild.length} characters built the way the catalog was built before the change (${foreign.length - declaredForeign} foreign doors named), ${afterBuild.length} characters built as it is built now (${foreign.length} foreign doors, ${declaredForeign} of them declared to the model) - the growth is ${afterBuild.length - beforeBuild.length} characters, about ${Math.round((afterBuild.length - beforeBuild.length) / 4)} tokens at the divisor this project's notes use`);
+	console.log(`the candidate not taken, priced from the same table: declaring the ${declaredForeign} hidden doors would put ${declaredText} characters of their own door text (descriptions, parameter descriptions, prompt guidelines and snippets, as the harness reports them) on every request, against ${afterBuild.length - beforeBuild.length} characters of catalog wording added here`);
+}
