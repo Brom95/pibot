@@ -293,6 +293,8 @@ Environment=PIBOT_RESTART_CONTROL="systemctl --user restart ${SERVICE_NAME}.serv
 # to reproduce is what the wrapper does with a delta; every agent event is logged again, as it was before that rule.
 #Environment=PIBOT_LOG_AGENT_EVENTS=1
 
+Environment="PATH=%h/.bun/bin:%h/.local/bin:/usr/local/bin:/usr/bin"
+
 [Install]
 WantedBy=default.target
 EOF
