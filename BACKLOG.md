@@ -359,11 +359,14 @@ what the reader sees when it bites (a silent nothing or a refusal), and what dow
 
 ## F3. Inside a codemode block, the nested calls should be collapsed
 
-The bridge already distinguishes a codemode call from its nested calls (internal/agent/pi/protocol.go
-carries codemodeCarriesToolName and the nested-call tests), so the rendering question is presentation:
-one open block for the codemode call, its inner calls folded under it rather than streamed as separate
-top-level actions. The stream-rendering capability (agent-stream-reports, agent-message-streaming) is
-where the requirement belongs.
+Status: already built, recorded 2026-11-25 - the entry is retired, no change opened. The requirement stands
+since 2026-11-18 as «A call another tool made sits inside the call that made it» in `agent-message-streaming`
+(change `2026-11-18-a-call-another-tool-makes-sits-inside-that-call`), and the rendering guard is in the tree:
+`internal/ui/telegram/batch_nested_call_test.go` asserts the batch message shows one tool entry with the two
+calls the script made held inside it («the batch message shows %d tool entries where the draft showed one»,
+«the batch message holds %d of the two calls the script made inside the script entry»), for the live draft and
+for the safety-net batch alike. `internal/agent/pi/nested_call_test.go` guards the other side, where the
+adapter reads the parent handle out of the event.
 
 ## F4. A python tool that behaves like bash
 
@@ -496,9 +499,14 @@ What waits on the reader's word now:
 2. ~~The length policy for answers~~ — answered the same evening by
    `a-long-answer-is-translated-in-chunks-or-says-so` (4 of 4 rows): an answer over `maxBytesPerCall` is translated
    in pieces, a named `timeoutMs` that is not met submits the report as it is, and zero means no deadline.
-3. `agent_surface action=map` reports `differs` forever for the generated `package.json` manifest of the
-   extension package: the installer generates that file itself and records the shell script as its source, so the
-   door compares JSON against a shell script. Small change of its own, if the reader wants the noise gone.
+3. `agent_surface action=map` still reports `differs` forever for the generated `package.json` manifest of the
+   extension package, quoted live again on 2026-11-25 after a fresh install: "extension files: 8 lines, same 7,
+   differs 1" with the line "differs: /home/brom/.pi/agent/packages/pibot-agent/package.json <- .../install.sh".
+   The installer generates that file itself and records the shell script as its source, so the door compares JSON
+   against a shell script. Fix shape is written down (the record names a generated destination as generated, and the
+   map checks it against the digest the installer recorded for those bytes); it is a change of its own, and it
+   touches the same capability as `the-mode-notice-names-the-web-doors`, so it waits for that change to be archived
+   or for the reader to say which goes first.
 
 An order the agent offers on 2026-11-25, as an offer and not a decision: Q5 (taken the same day) and F3 first -
 each is one thing the run is never told, and both doors already exist; then Q3 (skills chosen for what the run is
