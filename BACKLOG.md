@@ -116,6 +116,17 @@ agent-host-restart.
 
 Finding: they are the local model's own training memory, not something pi or the bridge injects.
 
+Closed 2026-11-25 with the reader's word: it is a property of how the checkpoints were trained, so this
+repository does nothing about it. The change a-run-stops-narrating-a-turn-it-never-had was implemented and
+reverted the same day (commit 548e969; kept as
+openspec/changes/archive/2026-11-25-withdrawn-a-run-stops-narrating-a-turn-it-never-had). The measurements
+taken while investigating stand as the record: 97 session files read, 31 106 thinking blocks, 119 of them
+marked; a marked block followed a tool result 111 times and a message of the reader's 5 times; per 1000
+thinking blocks 6.6 (unsloth-ud-iq3_xxs), 4.8 (iq3_xxs), 4.1 (coder-iq1_m), 1.6 (iq3_s) and 0.0 on
+unsloth/flint-GGUF, Ornith-1.5-35B-A3B and Sage-A1.5. Only 2 of 3 845 answer-text blocks carried a marker,
+and both were quotations in this project's own reports - the phenomenon lives in thinking blocks, which the
+reader's chat can already deliver off, summary or full.
+
 Measured 2026-11-23 over this machine's session store (95 session files, thinking blocks only):
 18 files carry one of the markers, 172 thinking lines carry one. Marker counts: "audit tool" 86,
 "previous thinking" 110, "/home/alex/projects/webapp" 9, "Explore, general-purpose, Plan" 4,
@@ -144,6 +155,20 @@ What it costs, and what could be done (not chosen yet):
   capability already exists).
 - The frequency per model is now measurable (the scan above is re-runnable); a model choice or a
   thinking-off default for these checkpoints can be argued from that number rather than from anecdotes.
+
+## The harness reading that dies on this machine (recorded 2026-11-25, no change opened)
+
+`tools/agent-extensions/written-call-pi-runner.test.mjs` fails at load on this machine:
+«Error: ENOENT: no such file or directory, open '/home/brom/.pi/agent/install/current-version'» at its
+line 18. It composes the managed-install layout by hand, while pi here runs through bun -
+`command -v pi` answers /home/brom/.bun/bin/pi, whose real target is
+/home/brom/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js - and
+`PI_MANAGED_INSTALL_ROOT` is unset. `readManagedPiInstall` (workbench.ts) reads only the managed layout and
+returns null here, so the measure that drives pi's own loader and runner cannot run at all: the extension
+suite reports 1 failure because of it. A fix was written inside the change withdrawn above and reverted with
+it (a second reading: follow the pi found through PATH to its real target and walk up to the package
+directory, answering with which reading produced it). It is a defect of this repository, not of the model, so
+it stays recorded here until the reader names it as a change.
 
 ## Q2. Skill-Pro (arXiv 2602.01869v2) against our self-improvement practice
 
