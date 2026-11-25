@@ -156,19 +156,23 @@ What it costs, and what could be done (not chosen yet):
 - The frequency per model is now measurable (the scan above is re-runnable); a model choice or a
   thinking-off default for these checkpoints can be argued from that number rather than from anecdotes.
 
-## The harness reading that dies on this machine (recorded 2026-11-25, no change opened)
+## The probe that read pi's internals is retired (2026-11-25)
 
-`tools/agent-extensions/written-call-pi-runner.test.mjs` fails at load on this machine:
-«Error: ENOENT: no such file or directory, open '/home/brom/.pi/agent/install/current-version'» at its
-line 18. It composes the managed-install layout by hand, while pi here runs through bun -
-`command -v pi` answers /home/brom/.bun/bin/pi, whose real target is
-/home/brom/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js - and
-`PI_MANAGED_INSTALL_ROOT` is unset. `readManagedPiInstall` (workbench.ts) reads only the managed layout and
-returns null here, so the measure that drives pi's own loader and runner cannot run at all: the extension
-suite reports 1 failure because of it. A fix was written inside the change withdrawn above and reverted with
-it (a second reading: follow the pi found through PATH to its real target and walk up to the package
-directory, answering with which reading produced it). It is a defect of this repository, not of the model, so
-it stays recorded here until the reader names it as a change.
+`tools/agent-extensions/written-call-pi-runner.test.mjs` is gone, by the reader's word of 2026-11-25: «этот тест
+вообще не нужен». It imported pi's private files (`dist/core/extensions/loader.js`,
+`dist/core/extensions/runner.js`) and drove them; on this machine it only failed - «Error: ENOENT: no such file
+or directory, open '/home/brom/.pi/agent/install/current-version'» at its line 18 - because pi here runs through
+bun and the probe composed a managed-install layout by hand.
+
+Where the guarantee rests now: `tools/agent-extensions/written-call-boundary.test.mjs` (11 tests) asks the same
+turn boundary through the message shape the bridge already recognizes; the requirement stands in
+`run-interruption`, «A codemode-only run answers a written call before its reader hears»; the bridge's own side
+is covered by its Go tests. The extension suite after the removal: tests 380, pass 379, fail 0, skipped 1.
+
+Recorded with it as a standing rule (`agent-tool-review`, added by the change
+`the-written-call-harness-probe-is-retired`): a standing measure of this repository does not read the harness's
+private source files; a question about the harness's own machinery is answered through what the harness
+documents, or named as a question this repository does not answer.
 
 ## Q2. Skill-Pro (arXiv 2602.01869v2) against our self-improvement practice
 
