@@ -299,6 +299,19 @@ a quantisation).
 
 ## What is open right now
 
-    agent-surface-travels-as-one-declared-package   (P0, opened 2026-11-23)
+Nothing is open. The reader's list of 2026-11-23 is recorded whole (Q1–Q5, F1–F5, each carrying his own
+wording), and the changes it produced are closed:
 
-Items Q2, Q3, Q4, Q5, F1–F5 stay records until the reader names which one becomes a change next.
+- P0, the surface in the machine-wide install: agent-surface-travels-as-one-declared-package, 9 of 9 rows, and
+  its follow-up the-agent-surface-door-reads-the-machine, 5 of 5 rows.
+- The blocked self-restart wake-up that follow-up left behind: a-blocked-wake-up-names-the-process-it-could-not-read,
+  4 of 4 rows, closed 2026-11-25.
+
+Q1 is answered as a finding (the model's own training memory, measured over the session store); a change is
+needed only if the reader wants a mitigation, not an explanation.
+
+An order the agent offers on 2026-11-25, as an offer and not a decision: Q5 and F3 first - each is one thing
+the run is never told, and both doors already exist; then Q3 (skills chosen for what the run is doing);
+then F4 (a bash-shaped python door, one process per call); then F2 (which limit of /files bites, measured on
+the machine before fixing it); then F1 (measure the wall time a run spends waiting inside tool calls before
+building the background-task extension); then Q2 and F5, which need a model this machine does not run today.

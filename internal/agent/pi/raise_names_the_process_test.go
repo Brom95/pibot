@@ -32,9 +32,9 @@ func writeDummyHarness(t *testing.T, dir string, body string) string {
 // unit test is not a place to sit through two 15-second production bounds.
 func TestRaiseFailureNamesWhatTheProcessDid(t *testing.T) {
 	cases := []struct {
-		name    string
-		body    string
-		want    string
+		name string
+		body string
+		want string
 	}{
 		{"a process that went away", "exit 1", "the process had exited"},
 		{"a process alive and silent on the channel", "exec sleep 20", "the process was alive and the channel answered with nothing"},
