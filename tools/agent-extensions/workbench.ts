@@ -14,9 +14,9 @@
 // pi list names it; a new pi process is what picks it up.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import core from "./openspec-core.js";
 // One source, installed as a byte-identical copy into each extension unit (decision 2 of
@@ -89,6 +89,20 @@ export type Deps = {
 	 * tools/agent-environment/agent-env.sh now keeps for the rules file too. A test points this at a fixture.
 	 * The door below only reads these; it never guesses a path of its own. */
 	surfaceRecords: () => { surface: string; path: string }[];
+	/** The machine reading of the surface (rows 1.1-1.3 of the-agent-surface-door-reads-the-machine): the seams
+	 * below answer it. harnessBinary is the harness command on PATH, or the empty string when it is not there.
+	 * readPackageDeclarations reads the settings file where the harness keeps the packages it declares.
+	 * runInstallerCheck runs this repository's own check and takes the line it answered. startSurfaceReading
+	 * starts a session of the harness in a scratch directory the door made, under a timeout the door owns.
+	 * A seam that could not read names what it could not read; none of them answers nothing. */
+	harnessBinary: () => string;
+	readPackageDeclarations: () => { source: string; entries: string[] | null; problem: string | null };
+	runInstallerCheck: (timeoutMs: number) => Promise<{ command: string; line: string | null; problem: string | null }> | { command: string; line: string | null; problem: string | null };
+	startSurfaceReading: (opts: { scratchDir: string; timeoutMs: number }) => Promise<{ command: string; counts: string | null; startedIn: string; problem: string | null }> | { command: string; counts: string | null; startedIn: string; problem: string | null };
+	/** Where the machine reading starts its session and how long it waits. The door owns both; no caller
+	 * argument moves either (row 1.2 of the-agent-surface-door-reads-the-machine). */
+	surfaceReadingTimeoutMs: number;
+	installerCheckTimeoutMs: number;
 	/** What the harness this process runs under says about its own tools (row 3.2 of agent-tool-surface-rework):
 	 * pi.getAllTools() and pi.getActiveTools(), narrowed to the three fields the counts need. The default answers
 	 * null, and a harness that says nothing is answered with a refusal rather than a number; activate() replaces this
@@ -197,6 +211,12 @@ export function defaultDeps(): Deps {
 		sessionId: () => process.env.PI_SESSION_ID || "",
 		// The records the installers of this machine leave beside what they wrote; see		// agentSurfaceRecordSources below, which is where the addresses live.
 		surfaceRecords: () => agentSurfaceRecordSources(process.env),
+		harnessBinary: () => which("pi"),
+		readPackageDeclarations: () => readPackageDeclarationsFrom(agentDirOf(process.env)),
+		runInstallerCheck: (timeoutMs) => runInstallerCheckOf(depsRef(), timeoutMs),
+		startSurfaceReading: (opts) => startSurfaceReadingOf(depsRef(), opts),
+		surfaceReadingTimeoutMs: envInt("PIBOT_SURFACE_READING_TIMEOUT_MS", DEFAULT_SURFACE_READING_TIMEOUT_MS),
+		installerCheckTimeoutMs: envInt("PIBOT_INSTALLER_CHECK_TIMEOUT_MS", DEFAULT_INSTALLER_CHECK_TIMEOUT_MS),
 		sessionToolInventory: () => null,
 		sessionMode: () => "",
 		setDeclaredTools: () => false,
@@ -226,6 +246,86 @@ export function agentSurfaceRecordSources(env: Record<string, string | undefined
 		{ surface: "skills", path: join(agentDir, "skills", ".pibot-installed") },
 		{ surface: "rules file", path: join(agentDir, ".pibot-installed") },
 	];
+}
+
+// The agent directory the machine's installers write into, asked of the environment: PI_CODING_AGENT_DIR is
+// what the machine's own environment layer passes as --agent-dir.
+function agentDirOf(env: Record<string, string | undefined>): string {
+	return env.PI_CONFIG_DIR || env.PI_CODING_AGENT_DIR || join(env.HOME || "", ".pi/agent");
+}
+
+// How long the machine reading may take. A reading allowed to wait forever is a door no session can call.
+const DEFAULT_SURFACE_READING_TIMEOUT_MS = 30000;
+const DEFAULT_INSTALLER_CHECK_TIMEOUT_MS = 30000;
+
+// The settings file where the harness keeps the packages the machine declares. The answer names the file it
+// read, because a list of packages with no source is a claim about a machine nobody looked at.
+function readPackageDeclarationsFrom(agentDir: string): { source: string; entries: string[] | null; problem: string | null } {
+	const settings = join(agentDir, "settings.json");
+	if (!existsSync(settings)) return { source: settings, entries: null, problem: "no settings file to read at " + settings };
+	let parsed: unknown;
+	try { parsed = JSON.parse(readFileSync(settings, "utf8")); } catch (err) { return { source: settings, entries: null, problem: "unreadable settings file: " + String(err) }; }
+	const declared = parsed && typeof parsed === "object" ? (parsed as { packages?: unknown }).packages : undefined;
+	if (!Array.isArray(declared)) return { source: settings, entries: null, problem: "the settings file declares no packages list" };
+	return { source: settings, entries: declared.map((p) => String(p)), problem: null };
+}
+
+// This repository's own check of its installed surface, run from the checkout the install records name.
+function installerScriptOf(deps: Deps): string {
+	for (const record of deps.surfaceRecords()) {
+		let text = "";
+		try { text = deps.readFile(record.path); } catch { continue; }
+		for (const line of String(text).split("\n")) {
+			const source = line.split("\t")[2];
+			if (!source) continue;
+			let dir = dirname(source);
+			for (let hop = 0; hop < 8; hop++) {
+				const candidate = join(dir, "tools", "agent-extensions", "install.sh");
+				if (existsSync(candidate)) return candidate;
+				const parent = dirname(dir);
+				if (parent === dir) break;
+				dir = parent;
+			}
+		}
+	}
+	return "";
+}
+
+async function runInstallerCheckOf(deps: Deps, timeoutMs: number) {
+	const script = installerScriptOf(deps);
+	if (!script) return { command: "no installer script of this repository to run", line: null, problem: "no installer script named by the install records" };
+	const command = "bash " + script + " --check";
+	const run = await runProcess("bash", [script, "--check"], timeoutMs);
+	if (run.failedToStart) return { command: command, line: null, problem: run.failedToStart };
+	if (run.killed) return { command: command, line: null, problem: "killed at " + timeoutMs + " ms" };
+	if (run.code !== 0) return { command: command, line: null, problem: "exited " + String(run.code) };
+	const lines = String(run.stdout || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0);
+	const answer = lines.length > 0 ? lines[lines.length - 1] : "";
+	if (!answer) return { command: command, line: null, problem: "printed no check line" };
+	return { command: command, line: answer, problem: null };
+}
+
+// One prompt, one scratch directory, no project in sight. Measured 2026-11-25: a probe harness started inside
+// this repository was handed this repository's doors and its work loop, and its own loop asked for a further
+// turn on the open change. The counts line the surface notice prints is the reading taken here.
+const SURFACE_READING_PROMPT = "reply with exactly the word ok";
+
+function harnessBinaryOf(deps: Deps): string {
+	const found = deps.harnessBinary();
+	return found && existsSync(found) ? found : "";
+}
+
+async function startSurfaceReadingOf(deps: Deps, opts: { scratchDir: string; timeoutMs: number }) {
+	const binary = harnessBinaryOf(deps);
+	if (!binary) return { command: "no harness binary on PATH to ask", counts: null, startedIn: opts.scratchDir, problem: "no harness binary to ask" };
+	const command = binary + " -p --no-session " + JSON.stringify(SURFACE_READING_PROMPT);
+	const run = await runProcess(binary, ["-p", "--no-session", SURFACE_READING_PROMPT], opts.timeoutMs, undefined, opts.scratchDir);
+	if (run.failedToStart) return { command: command, counts: null, startedIn: opts.scratchDir, problem: run.failedToStart };
+	if (run.killed) return { command: command, counts: null, startedIn: opts.scratchDir, problem: "printed nothing inside " + opts.timeoutMs + " ms" };
+	const found = String(run.stdout || "") .concat(String(run.stderr || "")).match(/counts (\d+)\/(\d+)\/(\d+)/);
+	if (!found) return { command: command, counts: null, startedIn: opts.scratchDir, problem: "printed nothing inside the timeout" };
+	const counts = found[1] + " registered, " + found[2] + " declared, " + found[3] + " hidden";
+	return { command: command, counts: counts, startedIn: opts.scratchDir, problem: null };
 }
 
 // A binary on PATH, resolved once per call site: an empty answer means the file is not there and
@@ -2002,9 +2102,8 @@ export function buildTools(deps: Deps, work: WorkState = makeWorkState(), mode: 
 			" extension files, `tools/agent-skills/install.sh` for the skills," +
 			" `tools/agent-environment/agent-env.sh` for the rules file - so the answer is as" +
 			" current as the last install run, and it names the record each line came from." +
-			" A session in another project that finds a defect in an installed copy carries" +
-			" this answer's checkout path and map line in its own row notes, so the fix" +
-			" reaches the source instead of dying in the copy the next install replaces." +
+			" A session elsewhere carries this answer into its row notes, so a fix reaches" +
+			" the source and not the copy the next install replaces." +
 			" \`action: counts\` answers a second question about this very process: how many" +
 			" doors this extension registered and how many this session was actually shown," +
 			" refusing when the harness names only one of the two - a resumed session" +
@@ -2018,13 +2117,14 @@ export function buildTools(deps: Deps, work: WorkState = makeWorkState(), mode: 
 			type: "object",
 			properties: {
 				surface: { type: "string", description: "One surface by name - extension files, skills, rules file - to answer that map alone. Leave it out for all three." },
-				action: { type: "string", enum: ["map", "counts"], description: "\"map\" (the default) is the installed-to-source map; \"counts\" is the pair of numbers about this process: doors registered by this extension and doors declared to this session." },
+				action: { type: "string", enum: ["map", "counts", "installed"], description: "\"map\" (the default) is the installed-to-source map; \"counts\" is the pair of numbers about this process; \"installed\" answers the machine: the packages the harness declares, this repository's own check line, and what a session started after the install registers." },
 			},
 		},
 		execute: async (_id: string, params: Record<string, unknown>) => {
 			const action = String((params && params.action) || "map");
 			if (action === "counts") return surfaceCountsAnswer(deps);
-			if (action !== "map") return textResult(`agent_surface answers two questions: action "map" (where the installed extension, skills and rules file came from) and action "counts" (how many doors this extension registered, and how many this session was shown). "${action}" is neither.`, { refused: "unknown action" });
+			if (action === "installed") return surfaceInstalledAnswer(deps);
+			if (action !== "map") return textResult(`agent_surface answers three questions: action "map" (where the installed extension, skills and rules file came from), action "counts" (how many doors this extension registered, and how many this session was shown) and action "installed" (what this machine declares and what a session started on it registers). "${action}" is neither.`, { refused: "unknown action" });
 			return surfaceMapAnswer(deps, params || {});
 		},
 		exposure: "deferred",
@@ -2091,6 +2191,34 @@ export function readManagedPiInstall(env: Record<string, string | undefined> = p
 // One sentence, in both answers that describe this process: where the harness running it is installed, and the
 // file each part was read from. A session that has to read pi's own code - the source of a surprise in a tool
 // answer - reaches it from this line instead of from memory.
+// The machine answer (rows 1.1-1.3 of the-agent-surface-door-reads-the-machine): three readings, each naming
+// where it came from, and a reading that could not be taken named as one. It is the only place the door starts
+// another session, and it starts one in a scratch directory it made - measured 2026-11-25, a probe harness
+// started inside this repository was handed this repository's doors and its work loop.
+async function surfaceInstalledAnswer(deps: Deps): Promise<ReturnType<typeof textResult>> {
+	const lines: string[] = ["agent surface, installed machine: what this machine declares, and what a session started on it asks for"];
+	const declared = deps.readPackageDeclarations();
+	if (declared.entries) lines.push("packages of this machine: " + declared.entries.join(", ") + " (read from " + declared.source + ")");
+	else lines.push("packages of this machine: nothing read - " + declared.problem + " (asked of " + declared.source + ")");
+	const check = await deps.runInstallerCheck(deps.installerCheckTimeoutMs);
+	if (check.line) lines.push("this repository check: " + check.line);
+	else lines.push("this repository check answered: " + check.problem + " (asked: " + check.command + ")");
+	if (!deps.harnessBinary()) {
+		lines.push("no harness binary to ask: the machine reading needs one to start a session, and none is on PATH here");
+		return textResult(lines.join("\n"), { packages: declared.entries, packagesFrom: declared.source, check: check.line, checkProblem: check.problem, reading: null });
+	}
+	const scratch = mkdtempSync(join(tmpdir(), "pibot-surface-reading-"));
+	let reading: { command: string; counts: string | null; startedIn: string; problem: string | null };
+	try {
+		reading = await deps.startSurfaceReading({ scratchDir: scratch, timeoutMs: deps.surfaceReadingTimeoutMs });
+	} finally {
+		try { rmSync(scratch, { recursive: true, force: true }); } catch { /* the scratch directory is the door's own mess */ }
+	}
+	if (reading.counts) lines.push("a session started after the install registers: " + reading.counts + " (started in " + reading.startedIn + ")");
+	else lines.push("the reading printed nothing - " + reading.problem + " (asked: " + reading.command + ", started in " + reading.startedIn + ")");
+	return textResult(lines.join("\n"), { packages: declared.entries, packagesFrom: declared.source, check: check.line, checkProblem: check.problem, reading: reading.counts, startedIn: reading.startedIn });
+}
+
 function harnessInstallLine(deps: Deps): string {
 	const found = deps.harnessInstall();
 	if (!found) return "the harness that runs this session: not located - PI_MANAGED_INSTALL_ROOT is unset or unreadable here, and this door prints no path it did not read";

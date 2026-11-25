@@ -1,0 +1,78 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.2",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T14:28:48Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-machine-reading.test.mjs"
+      ],
+      "notes": [
+        "The door is agent_surface; its counting rule for registered/declared/hidden doors already exists in this file and is the same rule the fresh reading must report.",
+        "Measured 2026-11-25 while writing analyses/2026-11-25-the-surface-travels-as-one-declared-package.md: the three facts cost six shell calls, one 383-second killed attempt and one 200-second harness run inside the project; the same three facts run as three commands took 5923 ms (pi list 675 ms, install.sh --check 705 ms, a scratch-directory pi -p 4543 ms printing counts 13/1/12).",
+        "Carries the number 3.1 because the door numbered it under a three-heading checklist before the groups were re-cut; it is the first row of the work and stands under group 1. Its content is unchanged."
+      ]
+    },
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-machine-reading.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-25: a probe harness started inside this repository printed its own work loop asking for a further turn on the open change, so a measurement of the surface became work on the project. The same probe started in a scratch directory took 4543 ms and printed counts 13/1/12.",
+        "The door is agent_surface; the registered/declared/hidden counting rule already lives in workbench.ts and the fresh reading must report the same numbers.",
+        "Measured 2026-11-25: six shell calls plus a 383-second killed attempt for these three facts; run as three commands they took 5923 ms (pi list 675 ms, install.sh --check 705 ms, a scratch-directory pi -p 4543 ms printing counts 13/1/12)."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-machine-reading.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-25 in analyses/2026-11-25-the-surface-travels-as-one-declared-package.md: a grep form that returns no output at all (not even a zero) was read four times as a fact about the tree instead of as a refused call; the same session's door answer for an unlocatable harness did name itself, which is the shape this row extends.",
+        "Measured 2026-11-25: a probe harness started inside this repository printed its own work loop asking for a further turn on the open change, so measuring the surface became work on the project.",
+        "The scratch-directory probe printed the counts line in 4543 ms; the door owns that directory and the timeout, and the caller gets no argument for either."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-machine-reading.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-25 in analyses/2026-11-25-the-surface-travels-as-one-declared-package.md: a grep form that answers with no output at all (not even a zero) was read four times as a fact about the tree instead of as a refused call.",
+        "The door already answers honestly when the harness cannot be located ('the harness that runs this session: not located'); this row extends that shape to each reading of the machine answer."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-machine-reading.test.mjs"
+      ],
+      "notes": [
+        "Reading of the installed machine, not a test. The comparison to beat is quoted in the row's Verify line and in the analysis file named there."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-machine-reading.test.mjs"
+      ],
+      "notes": [
+        "ARCHITECTURE.md carries one section on the agent surface since 2026-11-25 (the package install); the machine reading belongs in that section.",
+        "Before the row: grep -c for the reading over ARCHITECTURE.md printed 0 (measured 2026-11-25 while writing the analysis)."
+      ]
+    }
+  }
+}
