@@ -362,6 +362,22 @@ translate only the reader's message and the final answer text, not streams or to
 CPU cost is acceptable for 1.8B (measure the seconds per thousand words on this machine before choosing
 a quantisation).
 
+Measured 2026-11-25 (change the-readers-side-of-the-bridge-speaks-his-language, rows 1.2 and 4.3): the model runs on the GPU
+of this machine, not on CPU - Hy-MT3-1.8B in Q4_K_M under llama-server, installed as its own systemd user unit
+(`pibot-translator.service`, port 18083, its own install record and its own `--check`). Through that installed service:
+
+| call | time | completion tokens |
+|---|---|---|
+| one Russian question, 91 characters | 644 ms | 21 |
+| one ~100-word Russian paragraph | 2598 ms | 102 |
+| one 45-word English paragraph back to Russian | 1969 ms | 78 |
+
+About 26 seconds per 1000 words. What that rules out: translation inside streamed tool output - a run streaming tens
+of thousands of tokens would spend minutes translating text the reader never asked to read. What it allows: two calls
+per turn (the reader's message in, the answer out), which is what the bridge does now. It is also why the translator
+is asked for prose and questions only (row 2.3): every skipped command, lone word or code-only message is a round
+trip that does not happen.
+
 ---
 
 ## Architecture word of 2026-11-25 (reader), recorded

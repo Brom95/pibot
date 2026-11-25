@@ -44,6 +44,7 @@ type Result struct {
 	Applied     bool
 	OutBytes    int
 	Reason      string
+	Skipped     bool
 	SourceBytes int
 	Text        string
 }
@@ -165,10 +166,10 @@ func skipReason(text string) string {
 func (c *Client) translate(ctx context.Context, text string, targetLanguage string) Result {
 	sourceBytes := len([]byte(text))
 	if !c.Enabled() {
-		return Result{Reason: "not configured (no endpoint or no reader language)", SourceBytes: sourceBytes, Text: text}
+		return Result{Reason: "not configured (no endpoint or no reader language)", Skipped: true, SourceBytes: sourceBytes, Text: text}
 	}
 	if reason := skipReason(text); reason != "" {
-		return Result{Reason: reason, SourceBytes: sourceBytes, Text: text}
+		return Result{Reason: reason, Skipped: true, SourceBytes: sourceBytes, Text: text}
 	}
 	var rebuilt []string
 	translatedRuns := 0

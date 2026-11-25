@@ -55,6 +55,11 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		// because the figures it answers belong to no side - the centre reads it through a port, the interface
 		// side renders what the centre answers, and the reader's own status line is drawn from both.
 		"internal/openspec": core,
+		// The translator client of the-readers-side-of-the-bridge-speaks-his-language (row 2.1): a client of a
+		// standalone translation service on the machine. It belongs with the core because it names no concrete
+		// side - not Telegram, not pi, not a model process - and both sides could ask it. The service itself is
+		// installed outside the tree (tools/translator) and the bridge is only its client.
+		"internal/translate": core,
 		// The centre: orchestration. It may use the core; it may not reach into an implementation.
 		// The concrete agent side: translates pi into the generalized agent language.
 		"internal/agent/pi": agentSide,

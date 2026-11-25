@@ -18,6 +18,7 @@ import (
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
+	"github.com/brom/pibot/internal/translate"
 	"github.com/brom/pibot/internal/ui"
 )
 
@@ -45,6 +46,10 @@ type Bot struct {
 	cfg      *Settings
 	store    SettingsStore
 	tg       telegram.Transport
+	// translator is the client of the machine's translation service, built from the settings the first time a
+	// message needs it and nil when the reader never asked for a translator.
+	translator     *translate.Client
+	translatorSeen bool
 	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
@@ -622,6 +627,19 @@ type Settings struct {
 	MaxSessions           int
 	LogFile               string
 	TempDir               string
+	// Translator names the machine's translation service and the reader's language, in this side's own words
+	// like every other setting here. An empty Endpoint or an empty ReaderLanguage is "no translator here": the
+	// bridge then sends the text it was given and makes no call at all.
+	Translator TranslatorSettings
+}
+
+// TranslatorSettings is the bridge's reading of the translator section of pibot.json. It is a standalone
+// service the bridge only calls (tools/translator installs it); the bridge holds no model and starts no process.
+type TranslatorSettings struct {
+	Endpoint       string
+	ModelName      string
+	ReaderLanguage string
+	TimeoutMs      int
 }
 
 // SettingsStore hands back the one setting this side learns from the traffic: the id of the user
@@ -1062,6 +1080,59 @@ func harnessCallStripFromAnswer(text string) (string, []string) {
 	return stripped, harnessCallNames(text)
 }
 
+// translationClient is the bridge's client of the machine's translation service, built from the settings the
+// first time a message needs it. It answers nil when the reader never asked for a translator - the state a
+// pibot.json with no translator section leaves the bridge in, where the bridge sends the text it was given and
+// makes no call at all.
+func (b *Bot) translationClient() *translate.Client {
+	if b.translatorSeen {
+		return b.translator
+	}
+	b.translatorSeen = true
+	if b.cfg == nil || b.cfg.Translator.Endpoint == "" || b.cfg.Translator.ReaderLanguage == "" {
+		return nil
+	}
+	b.translator = translate.New(translate.Config{
+		Endpoint:       b.cfg.Translator.Endpoint,
+		ModelName:      b.cfg.Translator.ModelName,
+		ReaderLanguage: b.cfg.Translator.ReaderLanguage,
+		Timeout:        time.Duration(b.cfg.Translator.TimeoutMs) * time.Millisecond,
+	})
+	return b.translator
+}
+
+// translateForAgent and translateForReader are the two directions of one rule (design decision 4): a text the
+// translator is not for travels unchanged and says nothing, and a service that could not answer travels
+// unchanged with one journal line naming the direction, the reason and how many bytes travelled. No retry, no
+// queue - the reader's message is already waiting.
+func (b *Bot) translateForAgent(ctx context.Context, chatID int64, text string) string {
+	return b.translateDirection(ctx, chatID, "reader->agent", text, true)
+}
+
+func (b *Bot) translateForReader(ctx context.Context, chatID int64, text string) string {
+	return b.translateDirection(ctx, chatID, "answer->reader", text, false)
+}
+
+func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction string, text string, toEnglish bool) string {
+	client := b.translationClient()
+	if client == nil {
+		return text
+	}
+	var result translate.Result
+	if toEnglish {
+		result = client.ToEnglish(ctx, text)
+	} else {
+		result = client.ToReaderLanguage(ctx, text)
+	}
+	if result.Applied {
+		return result.Text
+	}
+	if !result.Skipped {
+		log.Printf("bot: chat %d: %s", chatID, result.JournalLine(direction))
+	}
+	return text
+}
+
 func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText string, notify bool) {
 	// Answer text is the last place a harness tool call can still be hiding: the streaming path
 	// strips it from the draft, finalize strips it from the run-end text, and every answer this
@@ -1072,6 +1143,10 @@ func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText str
 		log.Printf("bot: harness tool call written inside an answer stripped before delivery chat %d: %s", chatID, strings.Join(names, ", "))
 		answerText = stripped
 	}
+	// The answer leaves the bridge in the reader's language (spec telegram-bridge, "The answer reaches the reader
+	// in his language"). The agent side is never asked to write in it: this is where the work is done, and one
+	// hook covers every answer path because every answer of this bridge is delivered through this function.
+	answerText = b.translateForReader(ctx, chatID, answerText)
 	if strings.TrimSpace(answerText) == "" {
 		return
 	}
@@ -4062,6 +4137,10 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	if b.takeTextQuestionAnswer(ctx, msg.Chat.ID, text, len(images) > 0 || len(attachments) > 0) {
 		return nil
 	}
+	// The reader's language is dealt with here and nowhere else (spec telegram-bridge, "The reader's prose
+	// reaches the agent in English"): the prose of his message is handed to the agent side translated, a command
+	// or a lone word travels as it was, and a service that is not there leaves the text alone and says so once.
+	text = b.translateForAgent(ctx, msg.Chat.ID, text)
 	// The run is on the record before the prompt leaves the bridge: from this moment
 	// there is a durable fact that this chat has a run which has not reported its end,
 	// which is what lets a restarted bridge act on it instead of guessing.
