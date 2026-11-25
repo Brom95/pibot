@@ -32,8 +32,25 @@ type Config struct {
 	StateFile       string `json:"stateFile"`
 	TempDir         string `json:"tempDir"`
 	LogFile         string `json:"logFile"`
+	// Translator is the reader's side of the language (spec telegram-bridge, "The reader's prose reaches the agent
+	// in English"). An absent section means the bridge makes no translation call at all: the configuration it loaded
+	// before this section existed is the configuration it loads today. Enabled is the reader's stated word, not a
+	// default the bridge takes on its own.
+	Translator TranslatorConfig `json:"translator,omitempty"`
 
 	configPath string
+}
+
+// TranslatorConfig names the local translation service and the reader's language. Nothing is defaulted into it: an
+// empty Endpoint or an empty ReaderLanguage is the bridge saying "no translator here", and the bridge then sends
+// the text it was given unchanged. ModelName is only what the service is asked to answer as - llama.cpp answers
+// with the model it loaded regardless of this field.
+type TranslatorConfig struct {
+	Enabled        bool   `json:"enabled"`
+	Endpoint       string `json:"endpoint"`
+	ModelName      string `json:"model"`
+	ReaderLanguage string `json:"readerLanguage"`
+	TimeoutMs      int    `json:"timeoutMs,omitempty"`
 }
 
 // ConfigFile is the location of the pibot runtime configuration inside the

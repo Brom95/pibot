@@ -1,0 +1,21 @@
+# The translator service of this machine: llama.cpp serving the Hy-MT3 GGUF on loopback, behind the
+# OpenAI-compatible endpoint the bridge calls (spec telegram-bridge, "The reader's prose reaches the agent in
+# English"). Installed by tools/translator/install.sh, which substitutes the three placeholders below with the
+# model file, the runner binary and the port it checked on this machine - the record it writes beside the unit
+# names this file as the source, so a fix to the unit belongs here and not in the installed copy.
+#
+# --host 127.0.0.1 is not a preference: the endpoint answers in plain text and has no API key.
+#
+[Unit]
+Description=Hy-MT3 translation service (llama.cpp) for the pibot bridge
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=__SERVER__ -m __MODEL__ --host 127.0.0.1 --port __PORT__ --ctx-size 4096 --threads 8
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

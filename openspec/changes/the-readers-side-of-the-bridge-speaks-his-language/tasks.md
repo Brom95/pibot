@@ -1,0 +1,38 @@
+# Tasks
+
+## 1. The translator stands on the machine
+
+- [x] 1.1 tools/translator/install.sh writes the unit, its record and its check
+  Verify: Red first: tools/translator/installer.test.mjs is written before the installer exists and run - it fails naming the missing script. After: the installer run on this machine names the unit file it wrote, and installer.test.mjs passes over a scratch XDG_CONFIG_HOME.
+  Measured 2026-11-25: Red first (measured by taking the installer out of the tree and running the suite against it): AssertionError: installer exited 127: bash: /media/brom/storage/Projects/personal/pibot/tools/translator/install.sh: No such file or directory - and (fail) on all five tests. After the installer: bun test tools/translator/installer.test.mjs prints 5 pass, 0 fail over a scratch XDG_CONFIG_HOME (unit written with the runner, model and port it was given; record line installedPath<TAB>sha256<TAB>sourcePath with the source inside the repository; --check same after an install and a non-zero exit naming a hand-edited unit; a missing model file or a non-runnable server refused and named, with no unit written; pibot.service left byte-identical and absent from the record). Live install on this machine: translator unit: installed /home/brom/.config/systemd/user/pibot-translator.service, restarted; --check answers same 1, differs 0, absent 0 (exit 0); systemctl --user is-active answers active with Main PID 338010 (llama-server).
+
+- [x] 1.2 The installed service answers a translation call, with its latency quoted
+  Verify: Live measure, not a test: after the unit is installed and started, one Russian question and one 100-word Russian paragraph go through the service, and the record quotes the seconds and the completion tokens both calls reported.
+  Measured 2026-11-25: Live measure through the installed service (systemctl --user is-active pibot-translator.service = active, Main PID llama-server -m /home/brom/Models/hy-mt3/Hy-MT3-1.8B-Q4_K_M.gguf --host 127.0.0.1 --port 18083 --ctx-size 4096 --threads 8; /health answered 200). One Russian question (91 characters) -> English in 644 ms, 21 completion tokens, 'Hi! I didn't understand how this is ultimately resolved, if it's just a model feature?'. A ~100-word Russian paragraph -> English in 2598 ms, 102 completion tokens. A 45-word English paragraph -> Russian in 1969 ms, 78 completion tokens. That is about 26 seconds per 1000 words at Q4_K_M on this GPU - two calls per turn are affordable, translation inside streamed tool output is not.
+
+## 2. The reader's prose reaches the agent in English
+
+- [x] 2.1 internal/translate: the publisher's instruction, prose-only segments, failures named
+  Verify: Red first: go test ./internal/translate/ is run before the package exists and fails (no such package). After: the package's tests pass over an httptest fake - the instruction carries the full language name and the only-output note, a fenced block travels byte-identical, a 500 answer and a refused connection both return the original text with a named reason.
+  Measured 2026-11-25: Red first: go test ./internal/translate/ over the test file written before the package existed printed 'undefined: Client', 'undefined: New', 'undefined: Config' and 'FAIL github.com/brom/pibot/internal/translate [build failed]'. After the package: ok github.com/brom/pibot/internal/translate (7 tests, go vet quiet, gofmt clean). The tests hold: the instruction names the target language in full and carries the only-output note; a fenced block travels byte-identical and is never handed to the model; a refused connection returns the reader's own text with a journal line naming direction, size and reason; HTTP 500 and an empty completion are failures, not an empty chat; an unconfigured client makes no call.
+
+- [ ] 2.2 The prompt the agent session receives is English prose; commands are never translated
+  Verify: Red first: a test in internal/ui/telegram asserts the text handed to the agent session is the translated prose when the translator is configured, and that a slash command reaches the agent unchanged; run before the wiring exists it fails. After: the same test passes.
+
+- [x] 2.3 Prose and questions only: commands, lone words and code-only messages are not translated
+  Verify: Red first: go test ./internal/translate/ printed 'slash command: applied=true want false (reason: translated)', 'lone acknowledgement: applied=true want false', 'empty: the reason does not name "prose": nothing to translate'. After the guard: ok github.com/brom/pibot/internal/translate with go vet quiet, and the table holds /files (command), готово (lone word), a fenced block alone, whitespace, plus the two sides that do travel: 'Сделано. Продолжаем?' and 'Почему?'.
+  Measured 2026-11-25: Red first: go test ./internal/translate/ printed 'slash command: applied=true want false (reason: translated)', 'lone acknowledgement: applied=true want false (reason: translated)' and 'empty: the reason does not name "prose": nothing to translate' - FAIL internal/translate. After the guard (skipReason in internal/translate/translate.go): ok github.com/brom/pibot/internal/translate, go vet quiet. The table holds five texts that make no call (/files /home/brom -> a command is not prose; готово -> a lone word is not prose; a fenced block alone and whitespace -> no prose to translate) and two that do: 'Сделано. Продолжаем?' and the lone question 'Почему?'. The spec delta names the rule as a requirement with its scenario.
+
+## 3. The answer reaches the reader in his language
+
+- [ ] 3.1 The answer text posted to the chat is the reader's language
+  Verify: Red first: a test asserts sendAnswerBlocks posts the translated text and still replies to the reader's own message; run before the wiring exists it fails. After: it passes, including the four existing call sites of sendAnswerBlocks (1232, 3510, 4415, 4605).
+
+## 4. A translator that is not there changes nothing
+- [x] 4.1 No translator section, no call: the bridge behaves exactly as today
+  Verify: Red first: a config test asserts the translator section defaults to off and an absent section leaves every existing field as it is; run before the field exists it fails. After: it passes, and the portable defaults test still passes.
+  Measured 2026-11-25: Red first: go test ./internal/config/ -run Translator over the tests written before the field existed printed 'c.Translator undefined (type *Config has no field or method Translator)' and 'FAIL github.com/brom/pibot/internal/config [build failed]'. After the section: ok github.com/brom/pibot/internal/config (whole package green, gofmt clean) - the four tests hold that a pibot.json without the translator section leaves Enabled false and an empty Endpoint and ReaderLanguage while the deployment defaults still stand, that a written section is read as written (endpoint, model, readerLanguage, timeoutMs), that enabled:false is honoured, and that the section carries everything a client needs.
+- [ ] 4.2 A dead translator is one journal line and the original text
+  Verify: Red first: a test in internal/ui/telegram points the translator at a closed port and asserts the agent receives the reader's own text and the journal carries the failure line; run before the wiring exists it fails. After: it passes.
+- [ ] 4.3 The measured cost of a translation on this machine is written down
+  Verify: A document row, not a test: BACKLOG F5 carries the seconds per call measured through the installed service, the quantisation that produced them, and what they rule out (translation inside streamed tool output).

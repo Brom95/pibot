@@ -364,6 +364,19 @@ a quantisation).
 
 ---
 
+## Architecture word of 2026-11-25 (reader), recorded
+
+Only the extension that integrates with pibot may be tied to the Go package. Every other thing this repository
+installs - the workbench doors, the skills, a service like the translator - exists as a standalone solution with
+its own installer, its own record and its own check, and may be taken or left by the reader at install time.
+Consequences the next change has to answer:
+
+- `tools/agent-extensions/install.sh` installs the units as one declared package today; making each unit optional
+  (and each checkable on its own) is a change of its own, not a side effect of the translator.
+- The translator service (`tools/translator/install.sh`, its own systemd user unit, its own `.pibot-installed`
+  record) is built that way from the start: the bridge is only a client of it, and a bridge with no translator
+  section in `pibot.json` does not know it exists.
+
 ## What is open right now
 
 Nothing is open. The reader's list of 2026-11-23 is recorded whole (Q1–Q5, F1–F5, each carrying his own
