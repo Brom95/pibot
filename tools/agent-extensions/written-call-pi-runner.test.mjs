@@ -6,19 +6,30 @@
 // emitBoundary near line 767). The answer comes from the harness code rather than from what a model chose to write.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { makeDeps, default as activate } from "./workbench.ts";
+import { makeDeps, readManagedPiInstall, default as activate } from "./workbench.ts";
 
-// pi's code is named the way this machine names it everywhere: the version in install/current-version, read from the
-// release directory it points at (workbench.ts, the same reading the surface-counts door prints).
-const installHome = join(homedir(), ".pi", "agent", "install");
-const piVersion = readFileSync(join(installHome, "current-version"), "utf8").trim();
-const piRoot = join(installHome, "releases", piVersion, "node_modules", "@earendil-works", "pi-coding-agent");
-const { createExtensionRuntime, loadExtensionFromFactory } = await import(pathToFileURL(join(piRoot, "dist/core/extensions/loader.js")).href);
-const { ExtensionRunner } = await import(pathToFileURL(join(piRoot, "dist/core/extensions/runner.js")).href);
+// (workbench.ts readManagedPiInstall): the managed install when the machine keeps one, and the pi the
+// environment can already find when it does not. Measured 2026-11-25 on this machine, where pi runs
+// through bun: there is no install/current-version at all, command -v pi answers /home/brom/.bun/bin/pi,
+// and the real target of that link sits under
+// /home/brom/.bun/install/global/node_modules/@earendil-works/pi-coding-agent.
+const install = readManagedPiInstall(process.env);
+const skipWithoutHarness = install
+	? false
+	: "neither a managed pi install nor a pi reachable through PATH was found, so pi's own loader and runner cannot be driven here";
+
+let createExtensionRuntime, loadExtensionFromFactory, ExtensionRunner;
+if (install) {
+	const loader = await import(pathToFileURL(join(install.packageDir, "dist/core/extensions/loader.js")).href);
+	createExtensionRuntime = loader.createExtensionRuntime;
+	loadExtensionFromFactory = loader.loadExtensionFromFactory;
+	const runner = await import(pathToFileURL(join(install.packageDir, "dist/core/extensions/runner.js")).href);
+	ExtensionRunner = runner.ExtensionRunner;
+}
 
 const CWD = mkdtempSync(join(tmpdir(), "written-call-pi-runner-"));
 const MARKUP =
@@ -51,7 +62,7 @@ async function runnerWithLogs(logs, modeAt, loadout) {
 	return { runner, logs, setMoment: (m) => { moment = m; } };
 }
 
-test("pi's loader registers the correction, and pi's runner reaches it at the settle boundary", async () => {
+test("pi's loader registers the correction, and pi's runner reaches it at the settle boundary", { skip: skipWithoutHarness }, async () => {
 	const logs = [];
 	const { runner } = await runnerWithLogs(logs, "activation");
 	// pi stores handlers in a Map and asks hasHandlers before it dispatches a boundary at all; a handler registered
@@ -71,7 +82,7 @@ test("pi's loader registers the correction, and pi's runner reaches it at the se
 	assert(logs.some((l) => l.includes("written-call-caught")), "no journal line came from the correction: " + JSON.stringify(logs));
 });
 
-test("a host that answers the mode only after extensions are loaded still gets the correction", async () => {
+test("a host that answers the mode only after extensions are loaded still gets the correction", { skip: skipWithoutHarness }, async () => {
 	// Measured live 2026-11-18 in three probes of this project's own pi process: the mode notice - which asks the mode
 	// when a run starts - printed every time, and the boundary corrections never did. The registration of those
 	// handlers was gated on reading codemode.mode at activation, and at that moment the host answered nothing. A
@@ -94,7 +105,7 @@ test("a host that answers the mode only after extensions are loaded still gets t
 // and records them at direct exposure, which is what pi's loadout hides from the model in mode "only"
 // (dist/extensions/codemode/tool.js, prepareCodemodeLoadout near line 284). A fixture that states the exposure
 // wrongly teaches the code a wrong rule, which is how the miss reached the reader on 2026-11-19 at 02:43:55.
-test("a written call to a name the host declares at direct exposure is repaired at the settle boundary", async () => {
+test("a written call to a name the host declares at direct exposure is repaired at the settle boundary", { skip: skipWithoutHarness }, async () => {
 	const logs = [];
 	const { runner } = await runnerWithLogs(logs, "activation", {
 		declared: ["codemode", "read", "write", "edit", "bash"],

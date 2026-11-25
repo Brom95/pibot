@@ -116,6 +116,21 @@ agent-host-restart.
 
 Finding: they are the local model's own training memory, not something pi or the bridge injects.
 
+Measured 2026-11-25 by the standing script `tools/agent-measure/thinking-narration-scan.mjs`
+(`node tools/agent-measure/thinking-narration-scan.mjs [--sessions <dir>] [--since <YYYY-MM-DD>]`): 97
+session files read, 31068 thinking blocks, 117 of them marked (140374 characters). What a marked block
+followed: a tool result 111 times, a message of the reader's 5 times. Per 1000 thinking blocks —
+qwen3.8-flash-next-unsloth-ud-iq3_xxs 6.6 (44 of 6646), qwen3.8-flash-next-iq3_xxs 4.8 (37 of 7720),
+qwen3.8-flash-next-coder-iq1_m 4.1 (18 of 4395), qwen3.8-flash-next-iq3_s 1.6 (17 of 10681) — and 0.0
+on unsloth/flint-GGUF:UD-Q4_K_XL (0 of 115), ornith-ai/Ornith-1.5-35B-A3B-GGUF:Q4_K_M (0 of 167),
+InternScience/Sage-A1.5-Q4_K_M-GGUF (0 of 665) and unsloth/flint-GGUF:UD-Q3_K_XL (0 of 678).
+
+Decided 2026-11-25 in the change a-run-stops-narrating-a-turn-it-never-had: rule 7 of the standing
+machine rules now names a tool result and a harness-added notice as not a turn of the reader's, and says
+what a run owes when it finds no earlier reasoning of its own — one sentence and the task continued.
+Switching a checkpoint stays the reader's call: three checkpoints this machine has already run carry 0.0,
+and choosing between them changes what answers him.
+
 Measured 2026-11-23 over this machine's session store (95 session files, thinking blocks only):
 18 files carry one of the markers, 172 thinking lines carry one. Marker counts: "audit tool" 86,
 "previous thinking" 110, "/home/alex/projects/webapp" 9, "Explore, general-purpose, Plan" 4,
