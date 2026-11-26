@@ -126,7 +126,7 @@ fi
 # `--rehearse` touch no live service and pass; a run that means the restart says so with `--allow-restart`.
 if [[ "${REHEARSE}" != "1" && "${ALLOW_RESTART}" != "1" && -n "${PIBOT_RESTART_PROJECT_DIR:-}" ]]; then
   printf 'ERROR: этот установщик запущен из-под моста, который он же и перезапускает (PIBOT_RESTART_PROJECT_DIR=%s): systemctl --user restart %s.service остановил бы процесс, который эту установку и попросил, и установка оборвалась бы на середине.\n' "${PIBOT_RESTART_PROJECT_DIR}" "${SERVICE_NAME}" >&2
-  printf '  Без перезапуска моста ставятся файлы агента: bash "%s/tools/agent-environment/agent-env.sh" install --repo-dir "%s" - он же ведёт расширения (%s/tools/agent-extensions/install.sh) и навыки (%s/tools/agent-skills/install.sh).\n' "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" >&2
+  printf '  Без перезапуска моста ставятся файлы агента: bash "%s/tools/agent-environment/agent-env.sh" install --repo-dir "%s" - он же ведёт расширения (%s/tools/agent-extensions/install.sh).\n' "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" >&2
   printf '  Перезапуск моста - слово читателя: он запускает этот скрипт из терминала сам, либо передаёт --allow-restart, когда установка и должна перезапустить сервис.\n' >&2
   exit 1
 fi
@@ -325,17 +325,12 @@ else
   bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" install --repo-dir "${SCRIPT_DIR}"
 fi
 
-# The skills this repository writes, into the same machine-wide place: a rule that lives only in a checkout is
-# read by nobody who works in another directory, and these three are the rules a pi process reads while it works.
-# They are installed for every project the session runs in, not for this checkout alone - so a skill of this
-# repository must not name a path of this repository in it.
-if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
-  log "Skipping agent skills (--no-agent-extensions)"
-  PIBOT_AGENT_SKILLS=0 bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
-else
-  log "Installing agent skills (the OpenSpec pipeline, the artifact shape, the door that asks the reader)"
-  bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
-fi
+# The skills of this repository are not installed by a step of their own. The OpenSpec pipeline and the artifact
+# shape travel in pi-workbench, which declares its skills directory; the door that asks the reader travels inside
+# the bridge package this step installs, whose generated manifest declares it (row 2.3 of
+# each-extension-stands-in-its-own-repository). A declared resource reaches every project a session runs in
+# without a copy sitting loose in the machine's skills directory, and a skill of a package must not name a path
+# of the checkout it was written in.
 
 log "Installing / updating daemon"
 if [[ "${REHEARSE}" == "1" ]]; then

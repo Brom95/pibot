@@ -18,7 +18,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, appendFileSync, existsSync, statSync, readdirSync, rmSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, cpSync, readFileSync, writeFileSync, appendFileSync, existsSync, statSync, readdirSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,11 @@ const SOURCES = ["pibot-integration.ts", "unit-support-core.js", "journal-core.j
 // directory that carries the package marker and no loadable entry point makes pi name no extension at all
 // (the reader's word of 2026-11-26, and the state row 2.1 of extensions-arrive-as-declared-pi-packages ends).
 const LAYOUT = ["package.json", "units/pibot-integration/index.ts", "units/pibot-integration/user-ask-core.js",
-	"units/pibot-integration/journal-core.js", "units/pibot-integration/unit-support-core.js"];
+	"units/pibot-integration/journal-core.js", "units/pibot-integration/unit-support-core.js",
+	// Row 2.3 of each-extension-stands-in-its-own-repository: the bridge's question skill travels inside the package,
+	// in the directory the generated manifest declares under pi.skills, instead of being copied loose into the
+	// machine's skills directory by an installer of its own.
+	"skills/ask-the-master/SKILL.md"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = LAYOUT;
 // Row 1.1 of agent-surface-travels-as-one-declared-package: the units travel as ONE package the machine's own
@@ -132,6 +136,8 @@ test("the package manifest names exactly the units this run installs, and no mod
 	assert.equal(manifest.type, "module", "the units import their cores as ES modules, so the package says so: " + manifestPath);
 	const named = ((manifest.pi || {}).extensions) || [];
 	assert.deepEqual(named.slice().sort(), ["./units/pibot-integration/index.ts"], "one entry point per unit this repository ships, and nothing else: " + JSON.stringify(manifest));
+	const declaredSkills = ((manifest.pi || {}).skills) || [];
+	assert.deepEqual(declaredSkills, ["./skills"], "the skill of the bridge is a declared resource directory of the package, not a loose copy of the machine: " + JSON.stringify(manifest));
 	assert.ok(!named.some((p) => !/\/index\.ts$/.test(p)), "a module file named as an extension is what pi refuses to load: " + named.join(", "));
 	assert.equal(manifest.dependencies, undefined, "the package bundles no dependency; the harness supplies the ones an extension runs against: " + manifestPath);
 
@@ -230,6 +236,10 @@ function mirrorSources(where) {
 	for (const one of SOURCES.concat(["install.sh", "pi-jiti.mjs"])) {
 		copyFileSync(join(HERE, one), join(mirror, one));
 	}
+	// The skill the package declares is part of the checkout a mirror wants to pass for (row 2.3): an
+	// installer that finds no skills directory declares none, and the counts the mirror is measured against
+	// would describe a checkout this repository does not have.
+	cpSync(join(HERE, "skills"), join(mirror, "skills"), { recursive: true });
 	return mirror;
 }
 
@@ -530,7 +540,7 @@ test("the installer knows the one unit this checkout ships (1.1, 2.1)", () => {
 	const dest = PACKAGE_DIR_OF(scratch());
 	const bridge = runExt(["--dest", dest, "--extension=pibot-integration"]);
 	assert.equal(bridge.status, 0, bridge.stderr);
-	assert.deepEqual(tree(dest), ["package.json", "units/pibot-integration/index.ts", "units/pibot-integration/journal-core.js", "units/pibot-integration/user-ask-core.js", "units/pibot-integration/unit-support-core.js"].sort(), "the bridge unit lands under its own directory, with the manifest naming it: " + bridge.stdout);
+	assert.deepEqual(tree(dest), PACKAGE_LAYOUT.slice().sort(), "the bridge unit lands under its own directory, the manifest names it, and the skill of the bridge lands in the declared skills directory: " + bridge.stdout);
 
 	// The retired unit: named on the command line, it is refused by name, with the known units named back.
 	const retired = runExt(["--dest", PACKAGE_DIR_OF(scratch()), "--extension=user-ask"]);
@@ -677,6 +687,51 @@ test("a unit the package holds and this run no longer declares is retired; a for
 	assert.notEqual(kept.status, 0, "a foreign unit inside the package must stop the run, not be deleted: " + kept.stdout);
 	assert.ok(existsSync(join(foreignDir, "index.ts")), "the reader's file stays where it stands");
 	assert.ok(String(kept.stderr).includes("somebody-else"), "and the refusal names it: " + kept.stderr);
+	rmSync(agentDir, { recursive: true, force: true });
+});
+
+// Row 2.3 of each-extension-stands-in-its-own-repository: the last resource this repository wrote by copy is
+// the bridge's own question skill. It now travels inside the declared package - the manifest names its skills
+// directory the way it names the unit entry points - and the copy-installer of skills goes away with the test
+// cases that held it. A loose copy the retired installer wrote is taken back under the rule this installer
+// already keeps for units: only bytes the installer wrote itself are its to remove.
+test("the bridge skill travels inside the declared package, and the skills copy-installer is gone (2.3)", () => {
+	const agentDir = scratch();
+	const pkg = PACKAGE_DIR_OF(agentDir);
+	const ran = runExt(["--dest", pkg]);
+	assert.equal(ran.status, 0, ran.stderr);
+	const source = join(HERE, "skills", "ask-the-master", "SKILL.md");
+	const inPackage = join(pkg, "skills", "ask-the-master", "SKILL.md");
+	assert.ok(existsSync(source), "the skill stands beside the unit of the bridge it belongs to: " + source);
+	assert.ok(existsSync(inPackage), "the installed package holds the skill its manifest declares: " + ran.stdout);
+	assert.equal(readFileSync(inPackage, "utf8"), readFileSync(source, "utf8"), "the installed skill is the bytes of this checkout: " + inPackage);
+
+	assert.ok(!existsSync(join(REPO, "tools", "agent-skills", "install.sh")), "tools/agent-skills/install.sh still stands: a copy-installer of a resource the declared package now carries");
+	assert.ok(!existsSync(join(REPO, "tools", "agent-skills", "installer.test.mjs")), "and its installer test is gone with it");
+	const repoInstall = readFileSync(PIBOT_INSTALL, "utf8");
+	assert.ok(repoInstall.indexOf("agent-skills/install.sh") < 0, "the repository installer still names the skills installer: the lines that name it belong to this row");
+
+	const loose = join(agentDir, "skills", "ask-the-master");
+	mkdirSync(loose, { recursive: true });
+	const looseFile = join(loose, "SKILL.md");
+	writeFileSync(looseFile, readFileSync(source, "utf8"));
+	// The record the retired skills installer left beside what it wrote. A record of copies that no longer stand
+	// answers the provenance question with a machine that does not run them.
+	const skillsRecord = join(agentDir, "skills", ".pibot-installed");
+	writeFileSync(skillsRecord, looseFile + "\t0000000000000000000000000000000000000000000000000000000000000000\t" + join(REPO, "tools", "agent-skills", "install.sh") + "\n");
+	const second = runExt(["--dest", pkg]);
+	assert.equal(second.status, 0, second.stderr);
+	assert.match(second.stdout, /retired .*skills\/ask-the-master\/SKILL\.md/, "the copy the retired installer wrote is named as retired: " + second.stdout);
+	assert.ok(!existsSync(looseFile), "and taken away, because the package declares the same skill now: " + second.stdout);
+	assert.ok(!existsSync(skillsRecord), "and the record of the installer this repository no longer has goes with the copies it named: " + second.stdout);
+	assert.match(second.stdout, /retired .*skills\/\.pibot-installed/, "named as retired like any other leftover: " + second.stdout);
+
+	mkdirSync(loose, { recursive: true });
+	writeFileSync(looseFile, "the reader wrote these words himself\n");
+	const third = runExt(["--dest", pkg]);
+	assert.equal(third.status, 0, third.stderr);
+	assert.ok(existsSync(looseFile), "an edited copy is the reader's, not this installer's to take: " + third.stdout);
+	assert.ok(String(third.stdout).indexOf("retired " + looseFile) < 0, "and it is not named as retired: " + third.stdout);
 	rmSync(agentDir, { recursive: true, force: true });
 });
 

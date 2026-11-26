@@ -85,8 +85,8 @@ fi
 # A command part is called with the verb and nothing else: each step finds its own place to work through the
 # environment pi and pi-lens already agree on (PI_CODING_AGENT_DIR, PILENS_CONFIG_PATH, PI_LENS_HOME), so a
 # reader who moved one of those directories moves the whole layer with it.
-# The record of what this layer installed and from where, in the shape tools/agent-extensions/install.sh and
-# tools/agent-skills/install.sh already keep: `installedPath<TAB>sha256<TAB>sourcePath`, one line per destination,
+# The record of what this layer installed and from where, in the shape tools/agent-extensions/install.sh
+# already keeps: `installedPath<TAB>sha256<TAB>sourcePath`, one line per destination,
 # newest write winning. It exists so that the installed surface can answer where it came from: a session in another
 # repository that finds a defect in a file installed by this layer has no door that writes rows back here, and
 # without this line its only choice is to search the filesystem - or to fix the installed copy and lose the fix on

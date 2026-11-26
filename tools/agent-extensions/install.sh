@@ -107,6 +107,8 @@ while [[ $# -gt 0 ]]; do
     --dest=*) DEST_DIR="${1#--dest=}"; shift ;;
     --extensions-dir) [[ $# -ge 2 ]] || fail "--extensions-dir needs a directory"; EXTENSIONS_WANTED="$2"; shift 2 ;;
     --extensions-dir=*) EXTENSIONS_WANTED="${1#--extensions-dir=}"; shift ;;
+    --skills-dir) [[ $# -ge 2 ]] || fail "--skills-dir needs a directory"; SKILLS_WANTED="$2"; shift 2 ;;
+    --skills-dir=*) SKILLS_WANTED="${1#--skills-dir=}"; shift ;;
     --extension) [[ $# -ge 2 ]] || fail "--extension needs a name"; WANTED="${WANTED}${WANTED:+,}${2}"; shift 2 ;;
     --extension=*) WANTED="${WANTED}${WANTED:+,}${1#--extension=}"; shift ;;
     --force) FORCE=1; shift ;;
@@ -126,6 +128,10 @@ PACKAGE_DIR="${DEST_DIR}"
 # The record belongs to the package it describes, so the provenance answer (agent_surface) reads the bytes
 # this run wrote beside the manifest that names them.
 EXTENSIONS_DIR="${EXTENSIONS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/extensions}"
+# The directory pi discovers skills in, named the same way: two levels above the package. Row 2.3 of
+# each-extension-stands-in-its-own-repository retires the loose skill copy this repository used to write there,
+# because the skill now travels inside the package and the manifest declares its directory.
+SKILLS_DIR="${SKILLS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/skills}"
 RECORD="${PACKAGE_DIR}/.pibot-installed"
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
@@ -175,6 +181,19 @@ for name in ${names}; do
   entries="${entries}${entries:+ }$(printf "%s" "${one}" | paste -sd" " -)"
 done
 
+# Row 2.3 of each-extension-stands-in-its-own-repository: the skill of the bridge - the question door a run asks
+# the reader through - is declared beside the unit of the bridge, inside this package, instead of being copied
+# loose into the machine's skills directory by an installer of its own. A resource the manifest declares needs no
+# second door; a copy the machine holds loose is a file no package update reaches.
+for skill_dir in "${SOURCE_DIR}"/skills/*/; do
+  [[ -d "${skill_dir}" ]] || continue
+  skill_name="$(basename "${skill_dir}")"
+  while IFS= read -r skill_file; do
+    [[ -n "${skill_file}" ]] || continue
+    entries="${entries}${entries:+ }${skill_file#"${SOURCE_DIR}/"}=skills/${skill_name}/${skill_file#"${skill_dir}"}"
+  done < <(find "${skill_dir}" -type f | sort)
+done
+
 # The manifest is a declaration too, and it is GENERATED rather than shipped: it has to name exactly the units
 # this run installs, because a run asked for one unit (--extension) must not leave a manifest pointing pi at a
 # file the machine does not hold. @generated is the marker the two walks below read as this source is the one
@@ -186,9 +205,11 @@ INSTALLER_SOURCE="${SOURCE_DIR}/install.sh"
 
 unit_indexes=""
 unit_names=""
+skills_declared=0
 for entry in ${entries}; do
   rel="${entry#*=}"
   case "${rel}" in
+    skills/*) skills_declared=1; continue ;;
     units/*/index.ts) ;;
     *) continue ;;
   esac
@@ -212,7 +233,13 @@ build_manifest() {
       first=0
       printf '"%s"' "${idx}"
     done
-    printf ']\n  }\n'
+    printf ']'
+    # The skills directory is declared only when this run filled it, the same rule that keeps the manifest from
+    # naming a file the machine does not hold.
+    if [[ "${skills_declared}" == 1 ]]; then
+      printf ',\n    "skills": ["./skills"]'
+    fi
+    printf '\n  }\n'
     printf '}\n\n'
   } > "${MANIFEST_FILE}"
 }
@@ -271,6 +298,9 @@ fi
 # module left there by a previous install of this very tool stops pi from starting at all.
 for entry in ${entries}; do
   src="${entry%%=*}"
+  # A declaration whose source path is already its path inside the package - the skills directory is one -
+  # is not a leftover of the flat layout this sweep cleans, and its source name must not be read as one.
+  [[ "${src}" == "${entry#*=}" ]] && continue
   stale="${DEST_DIR}/${src}"
   [[ -f "${stale}" ]] || continue
   if cmp -s "${SOURCE_DIR}/${src}" "${stale}"; then
@@ -443,12 +473,56 @@ if [[ -f "${LEGACY_RECORD}" ]]; then
   fi
 fi
 
+# Row 2.3 of each-extension-stands-in-its-own-repository: the loose skill copy the retired skills installer
+# wrote into the machine's skills directory. It is taken back only where its bytes are the skill this package
+# declares - the same rule the unit retirement keeps. A copy the reader edited is his to keep: it is left where
+# it stands, and the run does not stop over it, because the declared package carries the skill either way.
+loose_skill_names=""
+for entry in ${entries}; do
+  rel="${entry#*=}"
+  case "${rel}" in
+    skills/*/*) name="${rel#skills/}"; name="${name%%/*}"
+      case " ${loose_skill_names} " in *" ${name} "*) ;; *) loose_skill_names="${loose_skill_names}${loose_skill_names:+ }${name}" ;; esac ;;
+  esac
+done
+if [[ -d "${SKILLS_DIR}" && -n "${loose_skill_names}" ]]; then
+  for loose_name in ${loose_skill_names}; do
+    loose="${SKILLS_DIR}/${loose_name}"
+    [[ -d "${loose}" ]] || continue
+    while IFS= read -r loose_file; do
+      [[ -n "${loose_file}" ]] || continue
+      shipped="${SOURCE_DIR}/skills/${loose_file#"${SKILLS_DIR}/"}"
+      [[ -f "${shipped}" ]] && cmp -s "${shipped}" "${loose_file}" || { log "kept ${loose_file} - its bytes are not the skill this package declares, so they are the reader's"; continue; }
+      rm -f "${loose_file}"
+      log "retired ${loose_file} - the loose skill copy this repository no longer writes; the package declares it"
+      retired=$((retired + 1))
+    done < <(find "${loose}" -type f | sort)
+    find "${loose}" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
+    rmdir "${loose}" 2>/dev/null || true
+  done
+  # The record the retired skills installer left beside what it wrote describes those copies. Once nothing it
+  # names stands, it goes with them - the same rule the record of the layout before the package keeps, and for the
+  # same reason: a stale record answers where a file came from with a machine that no longer runs it.
+  skills_record="${SKILLS_DIR}/.pibot-installed"
+  if [[ -f "${skills_record}" ]]; then
+    skills_still=0
+    while IFS=$'\t' read -r skills_path _skills_rest; do
+      [[ -n "${skills_path}" && -e "${skills_path}" ]] && skills_still=1
+    done < "${skills_record}"
+    if [[ "${skills_still}" == 0 ]]; then
+      rm -f "${skills_record}"
+      log "retired ${skills_record} - the record of the skills installer this repository no longer has"
+    fi
+  fi
+fi
+
 record_touch
 
 for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
   [[ "${src}" != "@generated" ]] || continue
+  [[ "${src}" == "${rel}" ]] && continue
   dst="${PACKAGE_DIR}/${rel}"
   stale="${EXTENSIONS_DIR}/${src}"
   [[ -f "${stale}" && "${stale}" != "${dst}" ]] || continue
