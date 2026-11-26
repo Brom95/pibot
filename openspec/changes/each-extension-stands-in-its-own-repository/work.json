@@ -1,15 +1,25 @@
 {
   "goal": {
     "state": "active",
-    "reason": "the reader asked on 2026-11-26 that extensions be installed normally and stand apart from pibot",
+    "reason": "the reader's word of 2026-11-26 (extensions installed normally, standing apart from the bridge repository) and his word of 2026-11-27 setting this change's goal to completion",
     "at": "2026-11-26",
-    "set_at": "2026-11-26T05:23:42Z",
-    "set_by": "agent",
+    "set_at": "2026-11-26T07:12:11Z",
+    "set_by": "the reader",
     "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b",
     "left_row": "",
     "unfinished_at": "",
     "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "the reader asked on 2026-11-26 that extensions be installed normally and stand apart from pibot",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T05:23:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
