@@ -43,6 +43,8 @@ work list in a file its tools do not read: BACKLOG.md was removed for that reaso
 
 ## What stands in its own repository
 
+The machine's units stand under one project root: `/media/brom/storage/Projects/personal/pibot_project` holds `pibot` (the bridge), `pi-workbench` and `pi-translator` (the extensions), each a repository of its own with its own OpenSpec root, its own tests and its own install path (pibot-project-holds-every-unit, 2026-11-26). A session started at that root is handed the three sub-projects by the run-start briefing; an OpenSpec tool works in the root its call names.
+
 An extension that answers without the Go bridge lives in its own git repository and is a pi package the harness names:
 install it with `pi install <path>`, and `pi list` shows it and `pi config` can narrow it. pibot ships the bridge and
 the one extension tied to it. `pi list` named six packages on 2026-11-26: npm:pi-unsloth-webtools,

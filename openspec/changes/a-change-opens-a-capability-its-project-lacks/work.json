@@ -1,15 +1,23 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "state": "paused",
+    "reason": "Both rows are closed and committed (0dec815); the archive of this change waits on the reader's named word, so the bridge checkout carries one active goal - pibot-project-holds-every-unit - while this one is paused.",
     "at": "2026-11-26",
-    "set_at": "2026-11-26T09:48:21Z",
+    "set_at": "2026-11-26T10:43:23Z",
     "set_by": "agent",
-    "holder": "01a21725-3fbf-705a-9780-c9a57ddafa07",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a21725-3fbf-705a-9780-c9a57ddafa07",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T09:48:21Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a21725-3fbf-705a-9780-c9a57ddafa07"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
