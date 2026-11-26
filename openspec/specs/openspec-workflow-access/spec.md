@@ -394,6 +394,16 @@ describing the whole tool again.
 - **WHEN** the agent passes an argument the chosen action does not read
 - **THEN** the answer says which arguments this action reads, and no command runs
 
+#### Scenario: An element of a batch named without its action
+
+- **WHEN** an element of a batch question carries an action argument at the wrong level
+- **THEN** the answer names that element's own action alongside the arguments it reads, and no command runs for it
+
+#### Scenario: A batch call refused at the top names the actions its list carries
+
+- **WHEN** a call carrying a list of questions puts one question's argument at the top of the call
+- **THEN** the answer names the actions the list carries rather than an empty one, and 0 commands run
+
 ### Requirement: A tool name says what the tool is about
 
 The tools that report on, or plan the update of, the OpenSpec installation SHALL be named for that installation, so
@@ -604,6 +614,13 @@ command the CLI actually ran. No shape of this argument writes anything to the p
 
 - **WHEN** the strict argument arrives with an action that runs no CLI check
 - **THEN** the answer names the arguments that action does read, and 0 commands ran
+
+#### Scenario: A whole-tree check that refused items names them
+
+- **WHEN** the validation question is asked with no item named and the CLI exits non-zero having printed its
+  per-item verdicts
+- **THEN** the answer names the items it refused with the reason the CLI gave each, states how many items passed
+  and how many were checked, and names the question that asks one item on its own
 
 ### Requirement: An upgrade is quoted as a pair of versions and re-asked everywhere
 
