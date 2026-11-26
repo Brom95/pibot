@@ -233,7 +233,7 @@ test("installing the declared parts never touches the path the daemon reads its 
 		assert.equal(ran.status, 0, ran.stderr + ran.stdout);
 		assert.equal(readFileSync(configPath, "utf8"), secrets, "the daemon's own configuration is not this step's to write, whatever the step is named");
 		assert.doesNotMatch(ran.stdout, /pibot\.json/, "and the report does not speak of that path at all: " + ran.stdout);
-		for (const part of [goplsAt(where), settingsAt(where), join(where.dir, ".pibot-installed"), join(where.dir, "settings.json")]) {
+		for (const part of [goplsAt(where), settingsAt(where), join(where.dir, ".installed-record"), join(where.dir, "settings.json")]) {
 			assert.notEqual(part, configPath, `a declared part may not be aimed at the configuration file: ${part}`);
 		}
 	} finally {

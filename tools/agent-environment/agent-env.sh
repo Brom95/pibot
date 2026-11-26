@@ -93,7 +93,13 @@ fi
 # the next install (measured 2026-11-17: two defects fixed in the installed copy, the row that found them naming no
 # source). The name is held until the arguments are read, because `--agent-dir` moves the whole installation and a
 # record left at the default path would describe a directory this run never wrote.
-RECORD="${AGENT_DIR}/.pibot-installed"
+RECORD="${AGENT_DIR}/.installed-record"
+# Row 1.4 of the-workbench-unit-stands-in-its-own-package: the rules-file record takes the one name every
+# installer on this machine writes, and a machine holding the old name is migrated by moving the file.
+if [[ -e "${AGENT_DIR}/.pibot-installed" && ! -e "${RECORD}" ]]; then
+  mv "${AGENT_DIR}/.pibot-installed" "${RECORD}"
+  echo "migrated install record: ${AGENT_DIR}/.pibot-installed -> ${RECORD}"
+fi
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 record_note() {
   local tmp="${RECORD}.tmp.$$"

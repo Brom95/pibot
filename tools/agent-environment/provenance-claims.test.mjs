@@ -39,7 +39,7 @@ test("agent-env.sh claims no provenance for a file it no longer installs", () =>
 	try {
 		assert.doesNotMatch(res.stdout + res.stderr, /AGENTS\.md/, `a run of this layer named a rules copy: ${res.stdout}${res.stderr}`);
 		let record = "";
-		try { record = readFileSync(join(dir, ".pibot-installed"), "utf8"); } catch { record = ""; }
+		try { record = readFileSync(join(dir, ".installed-record"), "utf8"); } catch { record = ""; }
 		const aimed = record.split("\n").filter((l) => l.split("\t")[0].endsWith("/AGENTS.md"));
 		assert.equal(aimed.length, 0, `the record names a rules copy this layer does not write:\n${record}`);
 		assert.equal(res.status, 0, `a fixture machine that cannot build gopls is reported, not a crash: ${res.stderr}`);

@@ -6,7 +6,7 @@
 // Nothing here imports the other unit: pi reads every top-level .ts or .js in the directory it discovers
 // extensions in as an extension of its own, so a unit directory is closed at run time (decision 2). Code both
 // units need is one source file that tools/agent-extensions/install.sh copies into each unit directory and records
-// per destination in .pibot-installed - here, ./unit-support-core.js.
+// per destination in .installed-record - here, ./unit-support-core.js.
 //
 // The pure half of each door travels beside it as plain JavaScript under node --test: ./user-ask-core.js for the
 // questionnaire and its answers, ./journal-core.js for the journal and unit readings.

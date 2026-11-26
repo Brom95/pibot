@@ -45,7 +45,7 @@ const installedDirs = [...new Set((makeWorkbenchDeps({}).surfaceRecords ? makeWo
 	.filter((p) => /\.(ts|js|mjs)$/.test(p))
 	.map((p) => dirname(p)))];
 console.log(`\nthis repository's doors: ${rows.length} drawn from ${unitFiles.length} extension directories: ${unitFiles.map((d) => d.split("/").pop()).join(", ")}`);
-console.log(`extension directories the installers recorded for this machine (.pibot-installed): ${installedDirs.join(", ") || "none"}`);
+console.log(`extension directories the installers recorded for this machine (.installed-record): ${installedDirs.join(", ") || "none"}`);
 console.log(`door names per unit: ${unitFiles.map((d) => d.split("/").pop() + " " + rows.filter((r) => r.unit === d).length).join(", ")}`);
 console.log(`\ndeclared to the model: ${declared.length} doors, ${sum(declared)} characters`);
 console.log(`deferred, shown only after tool_search loads them: ${rows.length - declared.length} doors, ${sum(rows) - sum(declared)} characters not on every request`);

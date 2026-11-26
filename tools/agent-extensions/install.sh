@@ -132,7 +132,22 @@ EXTENSIONS_DIR="${EXTENSIONS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/ex
 # each-extension-stands-in-its-own-repository retires the loose skill copy this repository used to write there,
 # because the skill now travels inside the package and the manifest declares its directory.
 SKILLS_DIR="${SKILLS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/skills}"
-RECORD="${PACKAGE_DIR}/.pibot-installed"
+RECORD="${PACKAGE_DIR}/.installed-record"
+# Row 1.4 of the-workbench-unit-stands-in-its-own-package: one record name for every installer on this machine.
+# A machine installed under the old name is migrated by moving the file, never by rewriting it - the bytes are
+# the install's own, and a record that names a file no longer on disk is worse for the next session than none.
+RECORD_NAME=".installed-record"
+LEGACY_RECORD_NAME=".pibot-installed"
+migrate_record() {
+  local dir="$1"
+  if [[ -e "${dir}/${LEGACY_RECORD_NAME}" && ! -e "${dir}/${RECORD_NAME}" ]]; then
+    mv "${dir}/${LEGACY_RECORD_NAME}" "${dir}/${RECORD_NAME}"
+    echo "migrated install record: ${dir}/${LEGACY_RECORD_NAME} -> ${dir}/${RECORD_NAME}"
+  fi
+}
+migrate_record "${PACKAGE_DIR}"
+migrate_record "${EXTENSIONS_DIR}"
+migrate_record "${SKILLS_DIR}"
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 # Files on disk are not a surface until the harness that runs sessions knows about them, and the check has to
@@ -365,7 +380,7 @@ record_drop() {
 # beside them. Left in place, a unit loads twice - once from there, once from the package - and the reader has
 # no way to see which copy a session is running. A directory this installer owns is retired; a directory whose
 # bytes are neither the shipped ones nor the record's is refused, exactly as an overwritten live file is.
-LEGACY_RECORD="${EXTENSIONS_DIR}/.pibot-installed"
+LEGACY_RECORD="${EXTENSIONS_DIR}/.installed-record"
 legacy_record_sha() {
   [[ -f "${LEGACY_RECORD}" ]] || return 0
   awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${LEGACY_RECORD}" || true
@@ -503,7 +518,7 @@ if [[ -d "${SKILLS_DIR}" && -n "${loose_skill_names}" ]]; then
   # The record the retired skills installer left beside what it wrote describes those copies. Once nothing it
   # names stands, it goes with them - the same rule the record of the layout before the package keeps, and for the
   # same reason: a stale record answers where a file came from with a machine that no longer runs it.
-  skills_record="${SKILLS_DIR}/.pibot-installed"
+  skills_record="${SKILLS_DIR}/.installed-record"
   if [[ -f "${skills_record}" ]]; then
     skills_still=0
     while IFS=$'\t' read -r skills_path _skills_rest; do

@@ -68,7 +68,7 @@ function scratch() {
 // Files under `dir`, relative, sorted. readdirSync({recursive: true}) names directories too on some
 // node versions, so the file test is explicit rather than left to the version in use.
 //
-// Dot-prefixed entries are left out: the one the installer keeps is `.pibot-installed`, its own bookkeeping of
+// Dot-prefixed entries are left out: the one the installer keeps is `.installed-record`, its own bookkeeping of
 // the bytes it wrote, and pi's rule - the one this suite exists to hold - is about the `.ts` and `.js` a top
 // level module looks like to it, which `topLevelCodeFiles` below asserts on its own, without the filter.
 function tree(dir) {
@@ -290,7 +290,7 @@ test("bytes that are not the installer's are refused without --force, named by b
 test("the record names every file the installer wrote, and every line of it matches the bytes on disk", () => {
 	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
-	const record = readFileSync(join(dest, ".pibot-installed"), "utf8").trim().split("\n");
+	const record = readFileSync(join(dest, ".installed-record"), "utf8").trim().split("\n");
 	const rows = record.map((line) => line.split("\t"));
 	assert.equal(rows.length, LAYOUT.length, `one line per installed file: ${rows.length}`);
 	for (const [where, sha, src] of rows) {
@@ -568,7 +568,7 @@ test("a unit this installer wrote and no longer declares is retired; one it neve
 	// The machine of the earlier release: an install that carried the `user-ask` unit, with its two record lines.
 	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
-	const recPath = join(dest, ".pibot-installed");
+	const recPath = join(dest, ".installed-record");
 	mkdirSync(join(dest, "user-ask"), { recursive: true });
 	// The retired unit has no source left in this checkout to copy: the bytes are named here, because what the
 	// case asks is whether the record owns the bytes on the machine, not whether a source still stands.
@@ -606,7 +606,7 @@ test("a unit this installer wrote and no longer declares is retired; one it neve
 	const victim = join(dest3, "user-ask", "index.ts");
 	// The record says the shipped bytes stand there; the machine holds other bytes. That is the case the
 	// refusal is for, so the line hashes the source, not what the test just wrote.
-	writeFileSync(join(dest3, ".pibot-installed"), readFileSync(join(dest3, ".pibot-installed"), "utf8") + recordSourceLine(dest3, "user-ask/index.ts", "the bytes an older release installed\n", "user-ask.ts") + "\n");
+	writeFileSync(join(dest3, ".installed-record"), readFileSync(join(dest3, ".installed-record"), "utf8") + recordSourceLine(dest3, "user-ask/index.ts", "the bytes an older release installed\n", "user-ask.ts") + "\n");
 	writeFileSync(victim, "edited on the machine\n");
 	const refused = runExt(["--dest", dest3]);
 	assert.notEqual(refused.status, 0, "bytes that are not the record's must stop the run: " + refused.stdout);
@@ -649,7 +649,7 @@ test("the record names the manifest this installer generates as generated", () =
 	const pkg = PACKAGE_DIR_OF(agentDir);
 	const ran = runExt(["--dest", pkg]);
 	assert.equal(ran.status, 0, ran.stderr);
-	const lines = readFileSync(join(pkg, ".pibot-installed"), "utf8").split("\n").filter((l) => l.trim()).map((l) => l.split("\t"));
+	const lines = readFileSync(join(pkg, ".installed-record"), "utf8").split("\n").filter((l) => l.trim()).map((l) => l.split("\t"));
 	const generated = lines.filter((c) => String(c[0]).endsWith("/package.json"));
 	assert.equal(generated.length, 1, "the record carries no line for the manifest this installer wrote: " + JSON.stringify(lines));
 	assert.equal(generated[0][3], "generated", "the record line of the file this installer generates carries no marker, so the map reads field three as its source and compares a JSON manifest against a shell script: " + JSON.stringify(generated[0]));
@@ -674,7 +674,7 @@ test("a unit the package holds and this run no longer declares is retired; a for
 	const staleFile = join(staleDir, "index.ts");
 	writeFileSync(staleFile, "the bytes an earlier install of this installer left\n");
 	const staleSha = createHash("sha256").update(readFileSync(staleFile)).digest("hex");
-	appendFileSync(join(pkg, ".pibot-installed"), `${staleFile}\t${staleSha}\t${join(HERE, "install.sh")}\n`);
+	appendFileSync(join(pkg, ".installed-record"), `${staleFile}\t${staleSha}\t${join(HERE, "install.sh")}\n`);
 	const ran = runExt(["--dest", pkg]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.ok(!existsSync(staleDir), "the unit this run no longer declares is still inside the package: " + ran.stdout);
@@ -717,14 +717,14 @@ test("the bridge skill travels inside the declared package, and the skills copy-
 	writeFileSync(looseFile, readFileSync(source, "utf8"));
 	// The record the retired skills installer left beside what it wrote. A record of copies that no longer stand
 	// answers the provenance question with a machine that does not run them.
-	const skillsRecord = join(agentDir, "skills", ".pibot-installed");
+	const skillsRecord = join(agentDir, "skills", ".installed-record");
 	writeFileSync(skillsRecord, looseFile + "\t0000000000000000000000000000000000000000000000000000000000000000\t" + join(REPO, "tools", "agent-skills", "install.sh") + "\n");
 	const second = runExt(["--dest", pkg]);
 	assert.equal(second.status, 0, second.stderr);
 	assert.match(second.stdout, /retired .*skills\/ask-the-master\/SKILL\.md/, "the copy the retired installer wrote is named as retired: " + second.stdout);
 	assert.ok(!existsSync(looseFile), "and taken away, because the package declares the same skill now: " + second.stdout);
 	assert.ok(!existsSync(skillsRecord), "and the record of the installer this repository no longer has goes with the copies it named: " + second.stdout);
-	assert.match(second.stdout, /retired .*skills\/\.pibot-installed/, "named as retired like any other leftover: " + second.stdout);
+	assert.match(second.stdout, /retired .*skills\/\.installed-record/, "named as retired like any other leftover: " + second.stdout);
 
 	mkdirSync(loose, { recursive: true });
 	writeFileSync(looseFile, "the reader wrote these words himself\n");
