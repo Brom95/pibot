@@ -68,11 +68,15 @@
     },
     "2.2": {
       "files": [
-        "~/.pi/agent/settings.json"
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/surface-map.test.mjs"
       ],
       "notes": [
         "The install is the reader's act for a machine-wide package; the row's measurement is the listing the harness answers, not a drill a person performs.",
-        "pi config must be able to narrow each package - that is what a declared resource directory buys."
+        "pi config must be able to narrow each package - that is what a declared resource directory buys.",
+        "Row 1.3 closed 2026-11-26: pi-workbench and pi-translator are registered OpenSpec stores, and a door call naming a store reads that repository (pi-workbench 12fa05b, pibot 887e80a).",
+        "This row owes the harness side: both repositories declared with the harness's own package command, and the discovery directory a fresh install finds them through.",
+        "Queued for the reader's judgement: pi-workbench row 1.3 of the-workbench-unit-stands-in-its-own-package (179 PIBOT_* / .pibot-installed / [pibot] names the moved sources read, no import reaches the bridge) and rows 1.1-1.2 of a-goal-that-moves-on-says-who-moved-it."
       ]
     },
     "2.3": {
