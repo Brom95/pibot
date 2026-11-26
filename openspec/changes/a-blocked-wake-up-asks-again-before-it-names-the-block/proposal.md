@@ -31,4 +31,6 @@ None.
 ## Impact
 
 - internal/agent/pi (the state-read attempts, the probe), internal/manager (the owed wake-up).
-- This change stays queued until a live failure is available to read; its rows cannot be written from a fixture.
+- This change stays queued until a live failure is available to read; its rows cannot be written from a fixture. It
+  carries no spec delta for the same reason: the capability changes only once the reading names the attempt policy, and
+  the change declares `skip_specs: true` so the validator says the absence is meant rather than forgotten.

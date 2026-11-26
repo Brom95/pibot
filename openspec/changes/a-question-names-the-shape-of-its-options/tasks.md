@@ -23,10 +23,14 @@
 
 - [x] 2.1 The spec delta says what the skill and the door owe.
   Verify: `openspec/changes/a-question-names-the-shape-of-its-options/specs/agent-questions/spec.md` carries the
-  MODIFIED copy of «The asking skill names the calling form the session can take» whole - its two scenarios unchanged -
-  with the option shape inside it, and `openspec_query { action: "validate", args: { item: "a-question-names-the-shape-of-its-options", store: "pibot" } }`
+  ADDED requirement «An option of a question is stated as the object it is» with its two scenarios, and `openspec_query { action: "validate", args: { item: "a-question-names-the-shape-of-its-options", store: "pibot" } }`
   answers valid: true.
   Measured 2026-11-26: openspec/changes/a-question-names-the-shape-of-its-options/specs/agent-questions/spec.md carries the MODIFIED copy of «The asking skill names the calling form the session can take» with its two scenarios unchanged, the option shape added to its body, and one new scenario (A run writes an option as a bare string). openspec_query { action: "validate", args: { item: "a-question-names-the-shape-of-its-options", store: "pibot" } } -> valid: true, issues: [], 1 item passed.
+  Amended 2026-11-27: this delta first carried a MODIFIED copy of «The asking skill names the calling form the session can
+  take» with the shape sentence inside it, and the validator answered WARNING on it - "Requirement text is very long
+  (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state
+  one behavior" - so the shape rule was lifted out into the ADDED requirement it now is and the existing requirement is
+  left untouched.
 
 ## 3. The repository agrees
 

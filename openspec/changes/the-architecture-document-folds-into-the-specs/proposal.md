@@ -32,3 +32,12 @@ None.
 
 - architecture_test.go (the tables it reads), ARCHITECTURE.md (removed), openspec/specs/layer-boundaries/spec.md.
 - AGENTS.md gains the pointer naming the specs as the home of the layer rules.
+
+## Open decisions
+
+The delta written 2026-11-27 states the shape of the fold - one home for the rules, one table the guard reads, and a
+reason carried by every transitional arrow. The requirements that carry the facts themselves (what the composition root
+decides, who states an ending and who closes a draft, the order the drain spends its window in) are written by the row
+that moves each section, read out of ARCHITECTURE.md rather than from memory, and the document is removed only when the
+last of them stands in the spec. Deleting ARCHITECTURE.md before those requirements exist would move the rules from one
+home to none, and the reader's word on archiving is asked after the rows close.
