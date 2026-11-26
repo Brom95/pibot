@@ -14,8 +14,9 @@
 
 ## 2. The install is the harness's own
 
-- [ ] 2.1 pibot installs the bridge and the bridge's own unit, and nothing else
+- [x] 2.1 pibot installs the bridge and the bridge's own unit, and nothing else
   Verify: bash tools/agent-extensions/install.sh --check answers a line for the bridge unit and no line for the units that left, and bash install.sh --check exits 0 with no step writing a workbench file; red first: the same check today answers eight lines over two units.
+  Measured 2026-11-26: Red first, recorded when the row was opened (2026-11-26): the same check answered «agent extensions check: 8 same, 0 differ, 0 missing - 8 declarations -> packages/pibot-agent», four lines per unit over two units, units/workbench among them. Measured 2026-11-26 after the move: `bash tools/agent-extensions/install.sh --check` answers «same .../units/pibot-integration/index.ts», «... user-ask-core.js», «... journal-core.js», «... unit-support-core.js», «same .../package.json», «declaration: declared ...», «agent extensions check: 5 same, 0 differ, 0 missing - 5 declarations» - no line for a unit that left. `bash install.sh --check` ends with the same five lines and rc=0, and no step of it writes a workbench file. The stale unit was taken away by the installer's own retirement rule (row 1.1's evidence quotes the refusal it printed first and the install line «0 installed, 1 updated, 4 unchanged, 3 retired»); ls packages/pibot-agent/units answers pibot-integration alone. pibot's suites answer this state: bun test «163 pass / 1 skip / 0 fail / 164 tests across 16 files», go test ./internal/... ok for every package.
 
 - [ ] 2.2 The separated packages are declared with the harness's own package command
   Verify: pi list names pi-workbench and pi-translator beside the bridge package, and the harness's extension-discovery directory holds no unit either installer wrote; red first: pi list names four packages and neither name is among them (measured 2026-11-26).
