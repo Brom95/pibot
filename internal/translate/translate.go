@@ -43,6 +43,11 @@ type Config struct {
 	// built without those settings is in.
 	MaxBytesPerCall int
 	AnswerBudget    time.Duration
+	// Tools names the agent tools whose reported output the reader asked to have translated, in the words he
+	// wrote in the translator's own settings. No name is the reader saying no tool output is translated - the
+	// state this machine was put in on 2026-11-26 (spec telegram-bridge,
+	// "The reader names the tools whose output the translator translates").
+	Tools []string
 }
 
 // Source names which text a translation call is asked about. The rules about what the translator is *not* for
@@ -61,6 +66,10 @@ const (
 	SourceAnswer Source = "answer"
 	// SourceQuestionAnswer is the reader's answer to a question the agent asked him.
 	SourceQuestionAnswer Source = "answer to a question"
+	// SourceToolOutput names what the bridge is asking about: what one tool call reported. Only a tool the
+	// reader named in the translator's own settings is ever asked about (spec telegram-bridge, "The reader names
+	// the tools whose output the translator translates").
+	SourceToolOutput Source = "tool output"
 )
 
 // Result is either a translation or the original text plus the reason it stayed. Applied is the whole answer to
@@ -101,6 +110,21 @@ func New(cfg Config) *Client {
 	// we remove the time-response limit»). Timeout zero is Go's "no deadline": the bridge waits as long as
 	// the service takes, and only a timeout the reader wrote in pibot.json cuts a call short.
 	return &Client{cfg: cfg, http: &http.Client{Timeout: cfg.Timeout}}
+}
+
+// WantsToolOutput answers whether the reader named one tool's output. It compares exact names, because a tool
+// name is what the reader writes and what the bridge reads off a tool-call block - a prefix match would translate
+// output the reader never asked about.
+func (c *Client) WantsToolOutput(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, named := range c.cfg.Tools {
+		if named == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Enabled is honest about what the client was given: no endpoint or no reader language means no translation.
@@ -183,6 +207,13 @@ func (c *Client) ToEnglishAnswer(ctx context.Context, text string) Result {
 // option label can be one word and the reader still has to read that word.
 func (c *Client) ToReaderLanguageQuestion(ctx context.Context, text string) Result {
 	return c.translate(ctx, text, c.cfg.ReaderLanguage, SourceQuestion)
+}
+
+// ToReaderLanguageToolOutput is the direction a tool's report travels when the reader named that tool: one call
+// for one report. The bound it carries is the client's own - a report longer than MaxBytesPerCall is refused
+// whole rather than cut, and the reader keeps the words the agent side said.
+func (c *Client) ToReaderLanguageToolOutput(ctx context.Context, text string) Result {
+	return c.translate(ctx, text, c.cfg.ReaderLanguage, SourceToolOutput)
 }
 
 // ToReaderLanguageBudgeted is the same direction for a text of no natural length: an answer. It asks for the
@@ -299,7 +330,9 @@ func skipReason(text string, source Source) string {
 	// The length rule is about a message the reader sent unprompted. A choice the agent offered him, and the one-
 	// word answer he gave it, are text the agent side has to read whatever their length (row 3.2 of
 	// the-translator-captures-questions-and-keeps-its-own-file).
-	if source != SourceQuestion && source != SourceQuestionAnswer && words < 2 && !strings.HasSuffix(trimmed, "?") {
+	// A tool the reader named is a tool he asked about, so its report is translated whatever its length - a
+	// one-word report is the answer he wanted in his own language.
+	if source != SourceQuestion && source != SourceQuestionAnswer && source != SourceToolOutput && words < 2 && !strings.HasSuffix(trimmed, "?") {
 		return "a lone word is not prose"
 	}
 	return ""

@@ -112,6 +112,17 @@ func translatorFileHolds(t *testing.T, key string) bool {
 	return holds
 }
 
+// Row 4.1: the tool names the reader wants translated are settings like every other one - written by him in the
+// translator's own file, read from it, and nothing is defaulted into them.
+func TestTheTranslatorFileNamesTheToolsItCovers(t *testing.T) {
+	writeConfig(t, `{"telegramBotToken":"fixture-token","telegramAllowedUserId":42}`)
+	writeTranslatorSettings(t, `{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian","tools":["service_journal","vcc_recall"]}`)
+	c := Load()
+	if len(c.Translator.Tools) != 2 || c.Translator.Tools[0] != "service_journal" || c.Translator.Tools[1] != "vcc_recall" {
+		t.Fatalf("the tool names in the translator's own file were not read: %+v", c.Translator)
+	}
+}
+
 // Row 1.2: a reader whose translator settings still sit inside the bridge's runtime file - which is exactly the
 // state this machine was in on 2026-11-25 - finds them moved into the translator's own file, once, with the move
 // named in the log. The bridge's file comes back without the section, because a configuration cannot be written

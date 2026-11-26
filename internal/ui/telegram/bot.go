@@ -1109,6 +1109,7 @@ func (b *Bot) translationClient() *translate.Client {
 		Timeout:         time.Duration(b.cfg.Translator.TimeoutMs) * time.Millisecond,
 		MaxBytesPerCall: b.cfg.Translator.MaxBytesPerCall,
 		AnswerBudget:    time.Duration(b.cfg.Translator.AnswerBudgetMs) * time.Millisecond,
+		Tools:           b.cfg.Translator.Tools,
 	})
 	return b.translator
 }
@@ -1128,6 +1129,43 @@ func (b *Bot) translateForReader(ctx context.Context, chatID int64, text string)
 // translateDirection is the one place a direction name, a journal line and a translation call meet. The source
 // says which text is being asked about, and it decides which client method is called - a question is short and
 // travels in one call, an answer of no natural length travels in pieces within the budget the reader named.
+// toolCallBlockForReader answers one question: is the report of this tool call text the reader asked to have
+// translated? The reader's list is the translator's own settings (row 4.1), so a tool he did not name is left
+// alone - the state he put this machine in on 2026-11-26 - and a call that has not reported yet has no report to
+// ask about. The translated words go on a copy of the block: the block the engine handed, its tool name, its
+// call handle and its machine shape stay as the agent side said them.
+func (b *Bot) toolCallBlockForReader(ctx context.Context, chatID int64, block *contract.Block) *contract.Block {
+	if !block.ResultKnown {
+		return block
+	}
+	client := b.translationClient()
+	if client == nil {
+		return block
+	}
+	name := strings.TrimSpace(block.ToolName)
+	if name == "" || !client.WantsToolOutput(name) {
+		return block
+	}
+	original := strings.TrimSpace(block.ResultText)
+	if original == "" {
+		return block
+	}
+	// A report the agent side carries as an object keeps that carrying: the language rule of this system says no
+	// field of a tool result is rewritten by a translator. A report that is only text - what bash and codemode
+	// hand back - has no carrying to break, and it is translated.
+	if shape, shapeRead := ReadToolResultShape(name, original); shapeRead && shape.TextFromEnvelope {
+		log.Printf("bot: chat %d: the report of %s keeps its machine shape, so it is not translated", chatID, name)
+		return block
+	}
+	translated := b.translateDirection(ctx, chatID, "tool->reader", original, translate.SourceToolOutput)
+	if translated == original {
+		return block
+	}
+	copied := *block
+	copied.ResultText = translated
+	return &copied
+}
+
 func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction string, text string, source translate.Source) string {
 	client := b.translationClient()
 	if client == nil {
@@ -1139,6 +1177,9 @@ func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction st
 		result = client.ToReaderLanguageQuestion(ctx, text)
 	case translate.SourceQuestionAnswer:
 		result = client.ToEnglishAnswer(ctx, text)
+	case translate.SourceToolOutput:
+		// A tool's report is one bounded call (row 4.2 of the-translator-captures-questions-and-keeps-its-own-file).
+		result = client.ToReaderLanguageToolOutput(ctx, text)
 	case translate.SourceAnswer:
 		// The answer is the text of no natural length, so it is the budgeted one (row 2.2 of
 		// a-long-answer-is-translated-in-chunks-or-says-so).
@@ -4446,6 +4487,11 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	proseStream := false
 	switch block.Kind {
 	case contract.BlockToolCall:
+		// Row 4.2 of the-translator-captures-questions-and-keeps-its-own-file (spec telegram-bridge, "The reader
+		// names the tools whose output the translator translates"): the reader's word about a tool's report is
+		// read here, where the report is turned into the block the draft carries, and it works on a copy - the
+		// block the engine handed keeps the words the agent side spoke.
+		block = b.toolCallBlockForReader(ctx, chatID, block)
 		stream, ok = ToolStreamBlock(block)
 	case contract.BlockThinking, contract.BlockHeading, contract.BlockReport:
 		tag, text := StreamTagForBlock(block)

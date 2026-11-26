@@ -470,6 +470,44 @@ Recorded live: /home/brom/.pi/agent/pibot.json now holds
 "readerLanguage": "Russian", "timeoutMs": 15000}`; both units are active (pibot.service and
 pibot-translator.service), and the bridge restarted onto that settings file with this session running through it.
 
+## The reader's tap of 2026-11-26: questions travel through the translator, and the translator keeps its own file
+
+Asked whether the translator should cover the questions the agent side asks, the reader tapped the archive card
+«no. we need to translate questions and answers» - his word for *no* to the question this backlog had posed
+(answer in English and let the bridge do the last mile) and *yes* to translating questions and their answers. Two
+things follow, and the change `the-translator-captures-questions-and-keeps-its-own-file` (11 rows) is what carries
+them:
+
+- **What is translated now**: the reader's message toward the agent, the answer toward the reader, a question the
+  agent side asks and every choice it offers toward the reader, and the words the reader types answering such a
+  question toward the agent. What is not translated by default: a tool's reported output. Which tools are is the
+  reader's list - the `tools` key of the translator's own settings - and an empty list is no tool output
+  translated.
+- **The translator's settings keep their own file**: `/home/brom/.cache/pibot/pibot-translator.json`, named by
+  `PIBOT_TRANSLATOR_CONFIG` like `pibot.json` is named by `PIBOT_CONFIG`. The bridge running on this machine still
+  reads its section from `pibot.json` - measured 2026-11-26, that file holds
+  `{"enabled": true, "endpoint": "http://127.0.0.1:18083/v1/chat/completions", "model": "hy-mt3",
+  "readerLanguage": "Russian", "maxBytesPerCall": 3000}` and `/home/brom/.cache/pibot` holds no
+  `pibot-translator.json` at all. The move runs on the bridge's next start, once, and logs
+  `config: translator settings moved from the bridge document into <path> (enabled true, endpoint ..., model
+  ..., readerLanguage ..., timeoutMs 0 means no deadline, maxBytesPerCall 3000, tools none)`; the second start says
+  nothing and rewrites no file.
+
+The measurement that keeps tool output off translation by default is the Go suite, not a document:
+`go test ./internal/translate/ -run NamedTool` (a client with no list covers no tool) and
+`go test ./internal/ui/telegram/ -run ToolOutputTranslation` (a bridge naming one tool is asked once and translates
+only that tool's report; a report the agent side carries as an object is never asked about, because no field of a
+tool result is rewritten by a translator anywhere in this system). Re-run those two commands to re-take the figure.
+
+Where this change's tests were written is now a rule of the repository rather than a habit of one run: AGENTS.md,
+"Where a test belongs". A door installable into any pi installation without pibot is its own unit under
+`tools/agent-extensions/` with `.test.mjs` beside it and no reference to pibot in code or test; a door that exists
+only with the Go bridge lives in `pibot-integration`, and its tests are Go tests in the bridge packages it guards.
+Bridge-side code stays bridge-side even when the service it calls stands on its own - reading the translator's
+settings, calling the service, drawing a translated chat is the bridge's behavior - so the translator's Go tests
+live in `internal/config`, `internal/translate` and `internal/ui/telegram`, while the service keeps its own suite
+(`tools/translator/installer.test.mjs`). No extension test is written in the bridge for a unit that is not part of
+`pibot-integration` (the reader's word, 2026-11-26).
 ## What is open right now
 
 The reader's list of 2026-11-23 is recorded whole (Q1–Q5, F1–F5, each carrying his own
