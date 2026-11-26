@@ -586,7 +586,9 @@ The installer of this repository SHALL treat each extension it ships as its own 
 inside the package it installs, its own entry point, its own module files, and its own lines in the record
 it leaves beside what it wrote. Its check SHALL answer per that unit. An extension directory this
 repository installed and no longer declares SHALL be removed by that installer; a directory it did not
-install SHALL be left where it stands and named.
+install SHALL be left where it stands and named. An extension whose doors answer without the bridge SHALL
+reach the machine from a repository of its own through the harness's own package command, and this
+installer SHALL NOT write it.
 
 #### Scenario: An extension the repository stopped shipping
 - **WHEN** the installer runs over a machine that carries an extension directory this repository installed in an earlier run and no longer declares
@@ -656,7 +658,8 @@ The installer SHALL declare the package it writes in the machine's own package s
 harness that runs sessions to install it, and a later run over the same machine SHALL NOT add a second
 declaration of the same package. The harness's own package listing SHALL name that package, and no unit
 this installer wrote SHALL remain installed where the harness discovers extensions by directory, so no
-unit loads twice.
+unit loads twice. Every extension unit a session of this machine runs under SHALL be named by that
+listing, whatever repository it came from.
 
 #### Scenario: The machine's package listing names the surface
 - **WHEN** the harness is asked which packages the machine declares after this installer has run
@@ -776,3 +779,24 @@ difference, and one whose bytes no longer match SHALL be named as edited after i
 - **WHEN** a record line names no generated marker, whatever the installer that wrote it knew
 - **THEN** the map compares that line as it has always compared one, and says the record carries no marker, so
   the installer's next run is what makes the line honest
+
+### Requirement: A unit that answers without the bridge lives in a repository of its own
+
+An extension that answers questions no part of the bridge owns SHALL live in a repository of its own, carrying its
+own installer, its own tests, its own OpenSpec root and its own package manifest, and SHALL be installed by the
+harness's own package command. The bridge's repository SHALL ship only the extension whose doors are the bridge's.
+
+#### Scenario: A session in a project that holds no bridge
+
+- **WHEN** a session runs in a project that carries none of the bridge's code
+- **THEN** the doors of the unit installed apart answer there, and its code and tests name nothing of the bridge
+
+#### Scenario: The bridge repository stops shipping the unit
+
+- **WHEN** the bridge's checkout no longer declares the unit and its installer runs over that machine
+- **THEN** the unit is left standing where its own install put it, named as not this installer's, and the bridge's checkout holds no copy of it
+
+#### Scenario: The listing names every unit a session reaches
+
+- **WHEN** the harness is asked which packages the machine declares
+- **THEN** each extension unit whose doors a session of this machine can reach is named there, with the source it was installed from
