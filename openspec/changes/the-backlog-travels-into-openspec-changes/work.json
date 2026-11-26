@@ -1,15 +1,23 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "the reader named the backlog move on 2026-11-26",
+    "state": "blocked",
+    "reason": "6 of 6 rows closed; the archive is the reader's word",
     "at": "2026-11-26",
-    "set_at": "2026-11-26T05:04:07Z",
+    "set_at": "2026-11-26T05:23:36Z",
     "set_by": "agent",
-    "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the reader named the backlog move on 2026-11-26",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T05:04:07Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b"
+      }
+    ]
   },
   "tasks": {
     "1.1": {

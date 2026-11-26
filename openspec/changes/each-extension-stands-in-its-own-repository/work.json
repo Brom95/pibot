@@ -1,5 +1,14 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "active",
+    "reason": "the reader asked on 2026-11-26 that extensions be installed normally and stand apart from pibot",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T05:23:42Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b",
+    "history": []
+  },
   "tasks": {
     "1.1": {
       "files": [
