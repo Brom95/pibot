@@ -3153,29 +3153,6 @@ When the translator is not configured, unreachable, answers an error, answers em
 - **WHEN** the service answers a piece with `finish_reason: length`, having produced fewer characters than the piece it was given
 - **THEN** the original text is posted, the reason names the running-out of room, and no partial translation reaches the chat
 
-### Requirement: A long answer is translated in pieces along its prose boundaries
-
-An answer longer than the byte budget the reader names MUST be translated in pieces cut along its own prose boundaries and stitched back in the source order. A fenced block stays whole and is never sent as a piece.
-
-#### Scenario: A long answer is translated in pieces
-
-- **WHEN** an answer exceeds the byte budget
-- **THEN** every piece the service was asked about was within the budget, the text posted to the chat is the stitched translation in source order, and no fenced block of the answer was sent
-
-### Requirement: The bridge sets no time limit of its own
-
-A limit on how long translating an answer may take, and a deadline for one call, exist only where the reader wrote them; a value he did not write means the bridge waits as long as the service takes. When a budget the reader named is spent before the answer is whole, the answer MUST reach the chat as it is - the translated pieces followed by the remainder exactly as the agent wrote it - with one journal line naming the direction, the bytes translated, the bytes left and the reason.
-
-#### Scenario: No budget written means no cut
-
-- **WHEN** a long answer is translated in a bridge whose translator section names no answer budget and no call deadline
-- **THEN** every piece of the answer is asked for and the whole answer reaches the chat translated
-
-#### Scenario: A budget the reader named is spent before the answer is whole
-
-- **WHEN** the reader wrote an answer time budget and a long answer runs past it
-- **THEN** the chat receives the translated pieces followed by the untranslated remainder as one message, and the journal names the bytes translated, the bytes left and that budget as the reason
-
 ### Requirement: A question the agent asks reaches the reader in his language
 
 When the bridge is configured with a translator and a reader language, the question message the reader is shown MUST carry the question and every option in his language. The controls keep their positions, the suggested choice keeps its mark, and the answer the centre records for a tap stays the choice the asking side named.
@@ -3194,36 +3171,3 @@ When the bridge is configured with a translator and a reader language, the quest
 
 - **WHEN** a question is asked in a bridge whose translator settings name no endpoint
 - **THEN** the question message carries the asking side's own words and no translation call is made
-
-### Requirement: The translator keeps its own settings file
-
-The translator's endpoint, model name, reader language, budgets and named tools SHALL be read from a settings file of their own, and a bridge whose translator file names no endpoint or no reader language SHALL make no translation call at all.
-
-#### Scenario: The translator file is what the bridge reads
-
-- **WHEN** the translator's own file names an endpoint and a reader language and the bridge's runtime file names none
-- **THEN** the bridge translates with those values
-
-#### Scenario: No translator file means no translator
-
-- **WHEN** no translator settings file exists and the bridge's runtime file carries no translator section
-- **THEN** the bridge sends the text it was given and makes no translation call
-
-#### Scenario: The file is named where a reader can find it
-
-- **WHEN** the translator's settings are read
-- **THEN** the location this project names for them is its own file beside the bridge's runtime file, overridable by an environment variable
-
-### Requirement: The reader names the tools whose output the translator translates
-
-The translator's settings SHALL carry a list of tool names. The reported output of a tool on that list SHALL reach the chat translated into the reader's language, and the output of a tool the reader did not name SHALL reach it unchanged with no translation call. An empty or absent list means no tool output is translated.
-
-#### Scenario: A named tool's output is read in the reader's language
-
-- **WHEN** a run reports the output of a tool the reader named in the translator's settings
-- **THEN** the tool line the chat shows carries the translated output and the tool's own name unchanged
-
-#### Scenario: A tool the reader did not name costs nothing
-
-- **WHEN** a run reports the output of a tool absent from the list
-- **THEN** the output reaches the chat exactly as the agent side reported it and no translation call is made
