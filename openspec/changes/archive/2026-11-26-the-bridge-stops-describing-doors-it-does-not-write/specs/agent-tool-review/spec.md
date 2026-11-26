@@ -1,11 +1,9 @@
-# agent-tool-review Specification
+## REMOVED Requirements
 
-## Purpose
-Keeps the standards by which a tool the repository adds to an agent's own session is written and reviewed present
-in the machine rather than in one conversation, so a later review re-measures the earlier one instead of arguing
-it again.
-
-## Requirements
+// The behaviour stays; only its home moves. Every block below is copied whole from this repository's own
+// spec file, and the matching ADDED blocks stand in pi-workbench's change
+// 2026-11-26-the-tool-specs-move-to-the-extension-that-writes-them, which is archived first so the text is
+// never held by neither side.
 
 ### Requirement: The machine carries the checklist for its own tools
 
@@ -68,7 +66,6 @@ dated note records. A trim that removes a sentence carrying a measurement is a l
 
 - **WHEN** shortening a description would remove the measured case that put a sentence there
 - **THEN** the review keeps the sentence and names the measurement, rather than reporting the token saving
-
 ### Requirement: A claim about a tool carries where its number can be re-run
 
 Every claim a review rests on a measurement SHALL be recorded with its evidence in a dated research note kept with
@@ -159,7 +156,6 @@ When the calls of a session are carried inside one wrapper tool - the mode in wh
 - **WHEN** a report quotes how many doors a session called, or how many readings of planning files its shell still did
 - **THEN** the report names the reading that printed the figure, and the count read off the names on the calls and the count read out of the wrapper scripts stay apart rather than becoming one number
 - **AND** the named reading gives that figure back when the next review runs it, and the other reading is allowed to answer zero for the same transcript only if it says, beside the zero, that this mode hides the doors
-
 ### Requirement: A measurement that changes code names the text it changes
 
 A measurement that changes a file in order to show what a test would catch - a mutation, a probe, a temporary
@@ -179,7 +175,6 @@ NOT report the absence of an effect as a result.
 - **WHEN** the anchor is found in the file
 - **THEN** the measurement applies the change, runs the named test, and prints the anchor it used with the result
 - **AND** the file is left as it was found
-
 ### Requirement: Text meant for another program travels as its own value
 
 A measurement or a tool call that carries a longer text - an evidence note, a commit message, a line quoted from
@@ -200,7 +195,6 @@ carry, runs, with one journal line for the event.
 - **WHEN** a write or an edit carries text with an unresolved substitution marker in it
 - **THEN** the first attempt is refused, naming the marker and the place it stands in the text
 - **AND** the file is left unwritten, and the repeated call writes it with one journal line for the event
-
 ### Requirement: The installed surface names the repository it comes from
 
 An answer reachable from any project on the machine SHALL name the repository that is the source of the agent-side
@@ -242,7 +236,6 @@ with its counts.
 - **WHEN** a session asks the surface door what the installed surface of this machine is after an install
 - **THEN** one answer carries the package listing, this repository's check line and the counts a session started
   after the install registers, and each line names where it was read
-
 ### Requirement: A reach claim is settled by a live probe
 
 A review that claims a session can reach a tool the model is not shown SHALL settle it by starting one session of
@@ -265,7 +258,6 @@ read from a harness's documentation alone SHALL say that it is a reading of docu
 
 - **WHEN** a reachability claim arrives with no probe behind it
 - **THEN** the claim is labelled as a reading of documentation, and the note says what probe would confirm it
-
 ### Requirement: A cited failure is reproducible when the row closes
 
 Evidence written under a closed task row that cites a failing run - a test that went red, a count printed - SHALL
@@ -290,7 +282,6 @@ open until the reading is taken.
 - **WHEN** the reproduction prints a different failure from the one the row remembered
 - **THEN** the note quotes what was printed, says what was expected, and the row is not closed on the remembered
   words
-
 ### Requirement: A check that reads the project's own work files survives the work finishing
 
 A check that reads the project's own work files - a task checklist, a work record - SHALL ask about the shape of
@@ -316,7 +307,6 @@ as a failure, while a change that carries neither a proposal nor a checklist SHA
 - **WHEN** the check meets a change directory holding a proposal and no task rows
 - **THEN** the answer names that change as a backlog item and its exit does not call it a failure
 - **AND** a directory holding neither a proposal nor a checklist is still named as a failure
-
 ### Requirement: A fixture for a shape of text is quoted from where it was seen
 
 A test that pins a detector of text shapes - a prose tell, a class of calls, a pattern over documents - SHALL take
@@ -337,7 +327,6 @@ SHALL be replaced by the quoted one before the row that adds it closes.
 - **WHEN** the row's evidence quotes the failing test
 - **THEN** it names the document the fixture was copied from, so a later reader can open that document and see the
   shape the test now pins
-
 ### Requirement: The standing machine rules arrive from the extension that runs the session
 
 The system SHALL compose the standing machine rules inside the extension every pi process of the machine loads, and
@@ -355,7 +344,6 @@ depend on a file some installer copied into the machine beforehand.
 
 - **WHEN** a session already running is handed a standing text that differs from the one it has
 - **THEN** the harness patches only that part of the prompt rather than replaying the whole prompt to the model
-
 ### Requirement: The standing rules are measured as they are composed
 
 The system SHALL state the standing rules as one text the tests measure as they ship: a bound on its size, a bound on
@@ -372,7 +360,6 @@ beside the shell that way comes before. Neither number SHALL be read out of a fi
 - **WHEN** the standing text describes tools or counts of the machine surface that the run-start message also reports
 - **THEN** the standing text carries no such copy: the mode, the tool names and the counts come from the message the
   process writes about itself
-
 ### Requirement: The installer writes no rules file into the agent directory
 
 The installer of this repository SHALL NOT copy or own a rules file at the agent directory, and its check SHALL NOT
@@ -388,7 +375,6 @@ report one. A file at that path belongs to whoever put it there.
 - **WHEN** the installed copy is removed from a machine that had it
 - **THEN** the installer's check answers that nothing is missing, and a pi process started afterwards still reads the
   standing rules from the extension
-
 ### Requirement: The machine rules name the way to a tool, not the tools of one repository
 
 The system SHALL carry, in the machine-wide rules text every session of this machine reads, one named way to reach a
@@ -413,7 +399,6 @@ a shell work that a registered tool already answers.
 - **WHEN** the rules stop naming the tools of one repository
 - **THEN** the figures saying what each hidden tool costs or saves every request stay in the standing text or in
   the change that withdrew the list, so the withdrawal reads as a measured trim and not as a lost fact
-
 ### Requirement: A session is told which tool mode it runs in
 
 The system SHALL tell a session whose harness runs every tool call through a script what that mode is, at the start of
@@ -433,7 +418,6 @@ handed that message.
 - **WHEN** a session whose harness does not report the script-only tool mode begins a run
 - **THEN** no mode message is handed to it, and the tools of that repository keep the reach their own definitions
   declare
-
 ### Requirement: A script-only session is not declared a model-side finding call
 
 The system SHALL keep the model-side tool-finding call out of the tools declared to a session whose harness runs every
@@ -451,7 +435,6 @@ the way to a tool the session was not shown.
 - **WHEN** a session reads the machine rules for the way to a tool it was not shown
 - **THEN** the rules name the finding call that answers from inside a script, and name asking it as the step before a
   shell does the same work by hand
-
 ### Requirement: The text a door costs is bounded where it is actually paid
 
 The machine SHALL bound the text of the doors it registers on the surface a session actually pays for: a door
@@ -470,7 +453,6 @@ a drift.
 - **WHEN** a change lowers the text a door carries
 - **THEN** the recorded figure names the number before the trim, the number after it, the day each was read, and
   the part of the door - description, parameter descriptions, guidelines, snippet - that lost the characters
-
 ### Requirement: Guidance a door gives in prose has a refusal where the rule bites
 
 When a door's text warns the model away from a call the code can detect, the machine SHALL move that warning into a
@@ -509,7 +491,6 @@ machine may rely on. Prose that prevents something no code can detect stays in t
 
 - **WHEN** a guideline prevents a mistake the door cannot notice
 - **THEN** the sentence stays in the door's text
-
 ### Requirement: The mode message names what a ready-made tool replaces in the shell
 
 The system SHALL carry, in the message that tells a script-only session its tool mode, a catalog of the ready-made tools the process reports, with one line for each kind of work those tools answer and a tag on every line naming the shell work it replaces. The catalog SHALL cover every ready-made tool the process reports, whether or not the harness declares it to the model, and the machine SHALL refuse a ready-made tool that has no line and no tag, naming that tool.
@@ -541,7 +522,6 @@ The system SHALL carry, in the message that tells a script-only session its tool
   that name elsewhere
 - **THEN** the message does not name the tool, and the refusal a script gets for calling it says what the
   process does offer instead
-
 ### Requirement: A reading counts the shell work a tagged tool would have answered
 
 The system SHALL offer a reading, over the session files the machine already writes, that counts the runs reaching for the shell for work the catalog tags to a ready-made tool, and that reading SHALL print its own baseline so the next reading compares against a number and not against memory.
@@ -550,7 +530,6 @@ The system SHALL offer a reading, over the session files the machine already wri
 
 - **WHEN** the reading runs over session files written after the catalog reached the mode message
 - **THEN** it prints the runs carrying a shell call for tagged work and the calls made to those tools, next to the baseline figures the reading itself names
-
 ### Requirement: An archive refuses while a named capability has no delta
 
 The system SHALL refuse to archive a change whose proposal names a capability under New, Modified or Removed Capabilities while that change holds no delta file for it, and the refusal SHALL name each such capability, the delta path expected inside the change directory, and the tool action that writes it. A capability the proposal never names SHALL NOT be checked, and a change whose deltas agree with its promises SHALL archive exactly as before, in the same argv it used before the refusal existed. A delta that no capability line names SHALL NOT be refused: the answer SHALL name it as a spec change the proposal did not promise.
@@ -574,7 +553,6 @@ The system SHALL refuse to archive a change whose proposal names a capability un
 
 - **WHEN** a proposal carries a bullet under those headings that names no kebab-case capability, saying for instance that behaviour is unchanged
 - **THEN** the reading treats it as no promise, the archive runs, and the audit of archived changes does not report that change
-
 ### Requirement: The way a run is pointed at ready tools is chosen by a reading
 
 The way a run is pointed at the ready-made tools of a script-only session - the wording the session is handed, or declaring the tools to the model - SHALL be chosen by a reading that states what each candidate costs every request and what each changed in the runs, and the installed form SHALL be the one that reading shows effective at the lower cost. This requirement was promised by the proposal of make-a-run-choose-the-ready-tool-by-wording-or-by-declaring on 2026-11-19 and never written as a delta, so it reached neither the spec nor any later session; it is carried here in that proposal's own shape.
@@ -588,7 +566,6 @@ The way a run is pointed at the ready-made tools of a script-only session - the 
 
 - **WHEN** the machine installs one candidate and leaves the other
 - **THEN** the change records the number of the candidate not taken, so the next reading compares against a figure rather than against a memory
-
 ### Requirement: Every agent extension this repository ships is installed, checked and retired on its own
 The installer of this repository SHALL treat each extension it ships as its own unit: its own directory
 inside the package it installs, its own entry point, its own module files, and its own lines in the record
@@ -609,7 +586,6 @@ installer SHALL NOT write it.
 #### Scenario: Two extensions installed by one run
 - **WHEN** the installer installs the extension of the run's own work and the extension of the bridge in one run
 - **THEN** each lands in its own directory with its own entry point inside the package the installer writes, and the check answers a line for each file of each of them
-
 ### Requirement: One extension composes the surface a run is told about over the extensions that stand apart
 
 The repository SHALL carry one extension that composes what every session of the machine is told about its own tool
@@ -638,7 +614,6 @@ never itself a unit, and a recorded destination that is not code is never an ext
 
 - **WHEN** no record file is readable on a machine running this repository's extension without an install
 - **THEN** the doors of the extension that composes the message are still counted, and the composition is handed to the run
-
 ### Requirement: A pointer names only doors the session's own surface carries
 
 Every door a machine-written pointer names to a run SHALL be a door this process reports as registered or declared in
@@ -660,7 +635,6 @@ it. A pointer that sends a run to a door shaped for a different question costs t
 
 - **WHEN** the catalog of the mode message names a tool whose arguments no line states
 - **THEN** the check over the catalog fails, naming the tool and the work its line was meant to answer
-
 ### Requirement: The installed agent surface is declared where the harness keeps its packages
 The installer SHALL declare the package it writes in the machine's own package settings, by asking the
 harness that runs sessions to install it, and a later run over the same machine SHALL NOT add a second
@@ -680,7 +654,6 @@ listing, whatever repository it came from.
 #### Scenario: Nothing is installed in both places
 - **WHEN** the installer finishes over a machine that carried the units in the harness's extension directory in an earlier install
 - **THEN** that directory holds no unit this installer wrote, and each unit stands once inside the declared package
-
 ### Requirement: The installer's check answers the declaration beside the files
 The check this repository runs over its own installed surface SHALL answer, in its own line, whether the
 package it writes is declared in the machine's package settings, beside the per-file lines it already
@@ -690,7 +663,6 @@ counted as installed.
 #### Scenario: An undeclared package is a failure the check names
 - **WHEN** the package directory stands on the machine but the machine's package settings do not declare it
 - **THEN** the check answers a line naming that package as not declared, and its exit says the surface is not in place
-
 ### Requirement: The machine reading of the agent surface is asked away from any project
 
 The reading that asks a harness what a fresh session registers SHALL be started by the door in a scratch
@@ -709,7 +681,6 @@ be named with the command it asked and what came back, and SHALL NOT arrive as a
 - **WHEN** the harness the door asked for is not on the machine, or answers nothing inside the timeout
 - **THEN** the answer names the command it asked, what it got back, and says nothing was read, and it prints no
   number it did not read
-
 ### Requirement: A standing measure does not read the harness's private files
 
 The system SHALL NOT hold a standing measure of this repository that reads the harness's private source files to
@@ -728,7 +699,6 @@ answer.
 - **WHEN** a check needs the harness's own code and this machine does not expose it where the check expected
 - **THEN** the answer names what was looked for and says the question is not answered here, rather than failing a
   suite or composing a path the machine never gave
-
 ### Requirement: A machine skill states its three parts
 
 Every skill the repository installs for the machine MUST state three parts in natural language: when the skill
@@ -741,7 +711,6 @@ present, and a skill missing one is a failed check, not a style note.
 - **WHEN** the standing measure runs over a skill whose front matter says when to load it and whose body never
   says where following it stops
 - **THEN** the skill's row names the missing part, and the check exits non-zero
-
 ### Requirement: A skill edit is measured on both sides
 
 A change that edits a machine skill MUST record the same measurement taken with the old text and with the new:
@@ -751,7 +720,6 @@ the skill's row from the standing measure. An edit whose record names only the a
 
 - **WHEN** a closed row about a skill edit names the shape after the edit and no number measured before it
 - **THEN** the standing check over the change's rows reports the row as missing its before side
-
 ### Requirement: The installed skill copy is the repository's copy
 
 The standing surface check MUST report, for each machine skill, whether the installed copy equals the repository
@@ -763,7 +731,6 @@ repository, not editing the installed file.
 - **WHEN** a session writes to the machine's installed skill file without changing the repository's source of
   the same skill
 - **THEN** the surface answer names that skill as differing from its source, with the two paths
-
 ### Requirement: A file the installer generates is named as generated
 
 The map from installed agent-side files to their sources SHALL name a destination the installer writes itself as
@@ -787,7 +754,6 @@ difference, and one whose bytes no longer match SHALL be named as edited after i
 - **WHEN** a record line names no generated marker, whatever the installer that wrote it knew
 - **THEN** the map compares that line as it has always compared one, and says the record carries no marker, so
   the installer's next run is what makes the line honest
-
 ### Requirement: A unit that answers without the bridge lives in a repository of its own
 
 An extension that answers questions no part of the bridge owns SHALL live in a repository of its own, carrying its

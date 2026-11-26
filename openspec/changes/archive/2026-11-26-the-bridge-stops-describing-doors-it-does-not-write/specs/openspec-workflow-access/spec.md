@@ -1,9 +1,9 @@
-# openspec-workflow-access Specification
+## REMOVED Requirements
 
-## Purpose
-TBD - created by archiving change openspec-commands-as-agent-tools. Update Purpose after archive.
-
-## Requirements
+// The behaviour stays; only its home moves. Every block below is copied whole from this repository's own
+// spec file, and the matching ADDED blocks stand in pi-workbench's change
+// 2026-11-26-the-tool-specs-move-to-the-extension-that-writes-them, which is archived first so the text is
+// never held by neither side.
 
 ### Requirement: Counts come from one call
 
@@ -26,7 +26,6 @@ from, so that a report and a re-check cannot disagree by silence.
 
 - **WHEN** the file on disk no longer matches what the call read
 - **THEN** the answer says so rather than reporting a count that is no longer true
-
 ### Requirement: Closing a row carries its evidence
 
 The system SHALL close one named row only together with the evidence line that row's own Verify line asked for, SHALL
@@ -47,7 +46,6 @@ after the change. A row without a Verify line SHALL NOT be closed silently.
 
 - **WHEN** the named row does not exist in that file
 - **THEN** nothing is written and the answer lists the nearest row names it did find
-
 ### Requirement: The wrapper answers in the CLI's own words
 
 For every question the CLI can answer, the system SHALL run that CLI and pass its answer through, including its
@@ -71,7 +69,6 @@ answer already keeps; it SHALL NOT fall back to a fragment of that JSON when the
 - **WHEN** the CLI exits non-zero with a JSON answer that names the problems it found
 - **THEN** the answer the agent reads quotes those problems, with the file each one is about, and not a fragment of
   the JSON that carried them
-
 ### Requirement: One call returns what is linked to a change
 
 The system SHALL answer, for a named change, in one call: its identity (root, schema, change name), the state of its
@@ -95,7 +92,6 @@ part): one text, not two that say different amounts.
 
 - **WHEN** an agent reads a linked answer in order to write its report
 - **THEN** the row counts come with it, stamped with the file they were counted from, and no second question is needed
-
 ### Requirement: The wrapper's own version is visible and updated by word
 
 The system SHALL report the installed OpenSpec version and the latest release published upstream, and SHALL answer an
@@ -116,7 +112,6 @@ update request with the exact command it would run, changing nothing until the r
 
 - **WHEN** the release query fails
 - **THEN** the installed version is still reported and the answer names the unreachable part
-
 ### Requirement: The wrapper works wherever OpenSpec lives
 
 The system SHALL take the repository as an argument and answer for that repository, so that the same tool serves
@@ -145,7 +140,6 @@ machine use for a file.
 
 - **WHEN** the agent looks for the argument that names a repository
 - **THEN** it is not called `path`, and no argument of these tools reads as a file
-
 ### Requirement: An instruction call names its change
 
 When the agent asks the tool for an artifact's instructions, the tool SHALL name the change it was asked about in the
@@ -161,7 +155,6 @@ instead of letting the CLI answer with its own error.
 
 - **WHEN** the caller names no change and the root holds more than one active change
 - **THEN** the tool refuses, lists the active changes, and makes no call
-
 ### Requirement: A change is opened and archived through the tool
 
 The tool SHALL open a change directory when asked, SHALL refuse a name that is not one kebab-case word and a name that
@@ -188,7 +181,6 @@ repeat arrives.
 
 - **WHEN** the caller repeats the change's exact name alongside the request
 - **THEN** the tool makes the single call and returns the CLI's answer about what it moved and what it synced
-
 ### Requirement: A shell run of a covered question meets the tool pointer first
 
 The system SHALL notice a shell run that puts an OpenSpec CLI verb the tools already answer at a command position, and
@@ -225,7 +217,6 @@ state change chained after a guarded verb is not lost in silence.
 - **WHEN** one shell line carries a guarded OpenSpec verb and, chained to it, a command that would change state
 - **THEN** the refusal names the tool and the exact call to use instead
 - **AND** it says that the whole line was refused, so the chained command did not run either
-
 ### Requirement: The generated skills stay the CLI's own files
 
 A change that answers OpenSpec questions SHALL NOT carry a local edit to a generated `openspec-*` skill, and the
@@ -250,7 +241,6 @@ skill in its place.
 - **WHEN** the project decides the generated instruction files are not its surface
 - **THEN** the change removes them whole, quotes the generator's own answer about the unconfigured tool, and leaves one
   hand-written skill whose every step is a tool call
-
 ### Requirement: A store is a named argument, not a copied flag
 
 For every OpenSpec question whose CLI accepts a store, the system SHALL take the store as an argument of the call and put
@@ -271,7 +261,6 @@ runs. The system SHALL answer which stores are registered on the machine, in the
 
 - **WHEN** the agent asks which stores are registered
 - **THEN** one call returns the CLI's own empty answer, and no second question is needed to be sure
-
 ### Requirement: Initialization is asked for, never done on the side
 
 The system SHALL answer `no OpenSpec root` for a directory without one without creating anything, and SHALL create a
@@ -288,7 +277,6 @@ instruction files, so that the tool surface stays the surface.
 - **WHEN** the caller repeats the absolute project path
 - **THEN** the CLI initializes that project and the answer carries the CLI's own report, with no generated instruction
   files for the agent to inherit
-
 ### Requirement: A list of OpenSpec questions answers in one call
 
 The system SHALL answer a list of questions about one OpenSpec project in a single call, each answer under the
@@ -324,7 +312,6 @@ fit SHALL be refused whole, naming its length, and nothing runs for it.
 - **WHEN** one element names an action that does not exist or is missing the argument it needs
 - **THEN** that element answers with the refusal the same question would get alone, and the other elements are
   answered
-
 ### Requirement: A question asked of a read never writes to the project
 
 The system SHALL answer the read verbs from the read call and refuse its write verbs there in words that name the tool
@@ -341,7 +328,6 @@ schema of the read call.
 
 - **WHEN** the schema of the read call is read
 - **THEN** it offers the read verbs and no write verb
-
 ### Requirement: A tool description names the call it replaces
 
 Each tool this project adds to an agent session SHALL say in its own description which call, or which shell
@@ -377,7 +363,6 @@ where that belongs instead.
 
 - **WHEN** an agent reads the description of one of these tools
 - **THEN** the description says what that tool does not answer, and which tool or which file answers it instead
-
 ### Requirement: A wrong argument is answered with the arguments that action takes
 
 When a call reaches these tools with an argument the chosen action does not use, or without one it requires, the
@@ -403,7 +388,6 @@ describing the whole tool again.
 
 - **WHEN** a call carrying a list of questions puts one question's argument at the top of the call
 - **THEN** the answer names the actions the list carries rather than an empty one, and 0 commands run
-
 ### Requirement: A tool name says what the tool is about
 
 The tools that report on, or plan the update of, the OpenSpec installation SHALL be named for that installation, so
@@ -420,7 +404,6 @@ that a name cannot be read as a statement about the tool itself.
 - **WHEN** the rules, the skills and the specs of this project are searched for the names the two tools carried
   before
 - **THEN** the search returns nothing
-
 ### Requirement: A call that asks several questions answers all of them
 
 The query call SHALL answer every question a call carries, the call's own action first and then the questions
@@ -451,7 +434,6 @@ a refusal over the cap SHALL state the number it counted and run no command.
 
 - **WHEN** a call carries an action and no list
 - **THEN** the answer is what it was before this requirement: that question's answer and nothing else
-
 ### Requirement: A row's criterion reaches the agent in full
 
 The query tool SHALL read a row's Verify line as the whole criterion the file holds: the label line and every line indented deeper beneath it, joined into one sentence. It SHALL print that sentence whole wherever it quotes a criterion, and SHALL NOT fold a measured note or a neighbouring row into it.
@@ -478,7 +460,6 @@ The query tool SHALL read a row's Verify line as the whole criterion the file ho
 
 - **WHEN** a row's Verify fits the line its label sits on
 - **THEN** the Verify is that line, unchanged
-
 ### Requirement: A spec too big for the bound is answered narrowed, and the narrowing is named
 
 When a spec question cannot fit the bound the query tool keeps, the tool SHALL ask the same question in the CLI's
@@ -502,7 +483,6 @@ to a file as its first answer.
 
 - **WHEN** a spec question fits the bound as it does today
 - **THEN** the answer is what it is now: the CLI's own content, whole
-
 ### Requirement: One requirement is readable by number
 
 The query tool SHALL take a requirement number with a spec question and SHALL answer with that requirement's own
@@ -518,7 +498,6 @@ answer and the one-requirement answer fit together.
 
 - **WHEN** the number asked is above the count the spec holds
 - **THEN** the answer names the count the spec holds and runs nothing further
-
 ### Requirement: A change name is accepted under either name the CLI uses
 
 Where an action of the query tool needs the name of a change, the tool SHALL accept that value under either
@@ -534,7 +513,6 @@ the action. An argument neither name reaches SHALL still meet the refusal that l
 
 - **WHEN** a call gives an argument neither accepted name reaches
 - **THEN** the refusal names the arguments this action reads, as it does today
-
 ### Requirement: The active-change answer says what each change is about
 
 The query tool's answer that lists a project's active changes SHALL say, beside each change's row counts, what
@@ -565,7 +543,6 @@ to get them.
 
 - **WHEN** what the answer would quote for one change is longer than the bound it keeps for one change
 - **THEN** the answer keeps whole words only, and names how many characters of that text it left out
-
 ### Requirement: The open-row answer is bounded and says what it bounded
 
 The system SHALL accept a bound on how many open rows the answer lists for one change, and SHALL state the whole
@@ -586,7 +563,6 @@ lists the rest.
 
 - **WHEN** an answer under a bound quotes the rows of a change
 - **THEN** the closed, open and total figures it carries are the figures the checklist holds, not the rows listed
-
 ### Requirement: The strict check is askable of the read door
 
 The door that answers this project's OpenSpec questions SHALL take the strict check as an argument of its
@@ -621,7 +597,6 @@ command the CLI actually ran. No shape of this argument writes anything to the p
   per-item verdicts
 - **THEN** the answer names the items it refused with the reason the CLI gave each, states how many items passed
   and how many were checked, and names the question that asks one item on its own
-
 ### Requirement: An upgrade is quoted as a pair of versions and re-asked everywhere
 
 The machine SHALL replace its OpenSpec install only on the reader's named version, and the answer SHALL quote the
@@ -646,7 +621,6 @@ path the old install's shape was relied on SHALL be read from the new one rather
 - **WHEN** the new CLI words one of the wrapper's answers differently or drops an argument it used to take
 - **THEN** the answer of the row that re-asked it names the difference, and the wrapper is fixed or the difference is
   written down before the change closes
-
 ### Requirement: The project takes no second copy of the CLI's generated surface
 
 A project of this machine SHALL keep the skills it writes itself and SHALL NOT gain a second copy of the CLI's skills
@@ -663,7 +637,6 @@ as they stand in the reader's own configuration rather than rewritten by a proje
 
 - **WHEN** a new CLI stops giving effect to a setting the machine's configuration still carries
 - **THEN** the configuration is quoted as it stands, and no project edits the reader's file to remove it
-
 ### Requirement: A checklist row that wraps is read whole
 
 The system SHALL carry a checklist row that continues over several lines as one row - its text and its criterion to the
@@ -679,7 +652,6 @@ line break.
 
 - **WHEN** a row that fits one line is read by the same answer
 - **THEN** the text it carried before the reading is unchanged
-
 ### Requirement: A checklist row is created with its context
 
 The writing door SHALL refuse a call that adds a row to a change's checklist when that call carries neither the
@@ -702,7 +674,6 @@ was not given. A refused call writes nothing: neither the checklist nor the reco
 - **WHEN** the row is refused for having no context
 - **THEN** the answer names the arguments that carry files and notes, so the caller can make the call again with
   them
-
 ### Requirement: One call writes a row and its record entry
 
 The writing door SHALL write a new checklist row and the context attached to it as one act: the row enters the
@@ -724,7 +695,6 @@ answer SHALL carry the counts of the checklist after the write and the number of
 - **WHEN** the work door is asked for the next task after the write, and that row is the first open row of the
   checklist
 - **THEN** it offers that row with the criterion the writing call carried and the files and notes it attached
-
 ### Requirement: A written row joins the shape of its checklist
 
 The writing door SHALL take the group, the row number, the checkbox and the indent of the Verify continuation from
@@ -754,7 +724,6 @@ checklist SHALL find nothing to say about a row number and a group that disagree
 
 - **WHEN** the checklist is checked strictly after rows were written through the door
 - **THEN** the check reports no mismatch between a row's leading number and the group heading over it
-
 ### Requirement: An artifact is written whole through the door
 
 The writing door SHALL write a change's `proposal.md`, `design.md` and `tasks.md`, and a delta under
@@ -772,7 +741,6 @@ open such a capability, and its answer SHALL name the capability as new and say 
 
 - **WHEN** the caller asks the project door for the instructions of an artifact kind
 - **THEN** the same kind written through this door keeps the sections those instructions name
-
 ### Requirement: The doors name each other's questions
 
 The system SHALL carry in the description and the argument list of each OpenSpec door - the door that asks the
@@ -800,7 +768,6 @@ answer it.
 
 - **WHEN** the argument lists of the three doors are read together
 - **THEN** no question appears in two lists, and each list names the door where the missing question lives
-
 ### Requirement: A backlog item is opened as a change
 
 An item of work the project has accepted but does not intend to work today SHALL enter the project as an active
@@ -822,7 +789,6 @@ picked up. The project SHALL NOT keep a list of such items in a file its tools d
 
 - **WHEN** a run takes a queued change and writes its first row
 - **THEN** the row arrives through the row door with the files it touches and the notes it needs, and the change reads as work in progress from that write
-
 ### Requirement: A change may open a capability its project does not hold
 
 A delta whose requirements are all ADDED SHALL be written for a capability the project holds no directory for, and
