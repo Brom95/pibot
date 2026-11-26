@@ -1,0 +1,76 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the reader named the backlog move on 2026-11-26",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T05:04:07Z",
+    "set_by": "agent",
+    "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "openspec/changes/"
+      ],
+      "notes": [
+        "The items and their measurements are in BACKLOG.md under F1, F2, F4, Q2/Q3 and the Architecture word of 2026-11-25; each proposal quotes the number or the file list the backlog carried rather than restating the idea.",
+        "A queued change carries a proposal only: no rows, no delta yet. openspec validate is not run on it until it is picked up."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "AGENTS.md"
+      ],
+      "notes": [
+        "The current file's closing paragraph names BACKLOG.md as where the unit split waits; that sentence goes with the file it names.",
+        "Rule wording stays English per the machine rules."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/standing-speech.test.mjs"
+      ],
+      "notes": [
+        "MACHINE_RULES_BLOCKS is composed at workbench.ts:2918-2937; a new block is added rather than editing an existing one, so the measurement of the composed length moves visibly.",
+        "The suite runs under bun: bun test --timeout 30000 tools/agent-extensions/."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-measure/openspec-work-check.mjs",
+        "tools/agent-measure/openspec-work-check.test.mjs",
+        "scripts/openspec-work-check.sh"
+      ],
+      "notes": [
+        "scripts/openspec-work-check.sh is untracked (git status shows ?? scripts/) and has no test; the measure keeps its four questions and takes --root so a fixture tree can be pointed at it.",
+        "The requirement it guards is «A check that reads the project's own work files survives the work finishing» in agent-tool-review."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "BACKLOG.md",
+        "discussed-features.md",
+        "tmp/",
+        "out.log",
+        ".ruff_cache/"
+      ],
+      "notes": [
+        "Measured 2026-11-26: no code, test or spec under tools/ or internal/ names BACKLOG.md or discussed-features.md; archived changes quote them as history and stay untouched.",
+        "tmp/ (1,1 MB), reference/ (1,5 MB) and .pi/fusion (1,3 MB) are gitignored scratch; reference/telegram-richmessage stays, the rest goes."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "openspec/changes/"
+      ],
+      "notes": [
+        "The per-checkpoint narration table (Q1) is already quoted in 2026-11-25-withdrawn-a-run-stops-narrating-a-turn-it-never-had/tasks.md; its re-runnability claim is not revived because tools/agent-measure/thinking-narration-scan.mjs is no longer in the tree."
+      ]
+    }
+  }
+}

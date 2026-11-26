@@ -33,3 +33,20 @@ test("the standing rules say nothing about how to write to the reader", () => {
 	const at = standing.indexOf("Documentation and code");
 	assert(/\n3\. \*\*/.test(standing.slice(at)), "rule 2 no longer ends where a rule about artefacts would end; the text after it is: " + standing.slice(at, at + 240));
 });
+// Row 2.2 of the-backlog-travels-into-openspec-changes (the reader's word of 2026-11-26): the standing text is also
+// where a run is told what it may write knowledge into, where a test belongs, and that a queued item of work is a
+// change rather than a line in a file. The case below is red until the composition carries all three.
+
+test("the standing rules name where knowledge lives, where a test belongs, and what a queued item is", () => {
+	const standing = standingMachineRules();
+	const NAMED = [
+		[/knowledge about the project[^.]*openspec/i, "the home of project knowledge"],
+		[/AGENTS\.md[^.]*workbench|workbench[^.]*AGENTS\.md/i, "the two homes of agent behaviour"],
+		[/(test|test file)[^.]*code it guards/i, "where a test belongs"],
+		[/merge[^.]*test|test[^.]*merge/i, "mergeable tests are merged"],
+		[/queued[^.]*change|backlog[^.]*change/i, "a queued item is an active change"],
+	];
+	const missing = NAMED.filter(([p]) => !p.test(standing)).map(([, what]) => what);
+	assert(missing.length === 0, "the standing text names none of: " + missing.join(", ") + ". Read back: " + standing.slice(0, 300));
+});
+

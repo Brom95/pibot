@@ -1,0 +1,77 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/unit-support-core.js",
+        "tools/agent-skills/",
+        "tools/agent-measure/"
+      ],
+      "notes": [
+        "Measured 2026-11-26: 26 test files sit in tools/agent-extensions and 11 of them carry four cases or fewer (1 case: standing-speech, language-rule; 2: compaction-pointer; 3: mode-visibility, mutate, surface-machine-reading; 4: code-pattern-declaration, codemode-mode-notice, guards-against-the-readers-rule, openspec-archive-delta, source-search-guard).",
+        "unit-support-core.js is today byte-copied into both unit directories because no import crosses an extension directory; as two packages it becomes a file each package carries once.",
+        "The new repository carries its own package.json with a pi manifest and conventional directories, and its own tsconfig for the type check."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/translator/install.sh",
+        "tools/translator/pibot-translator.service",
+        "tools/translator/installer.test.mjs"
+      ],
+      "notes": [
+        "The bridge keeps its Go client and its Go tests (internal/config, internal/translate, internal/ui/telegram) - the reader's rule of 2026-11-26 keeps bridge behavior bridge-side.",
+        "The door is what makes the package a package: pi list names a declared package, and a package carrying only a shell installer loads nothing."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "openspec/"
+      ],
+      "notes": [
+        "init runs with the absolute path repeated in confirm, once per new root, and configures no agent instruction files (--tools none)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "install.sh",
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "The bridge unit keeps a copy step (its checkout is the bridge) and is declared with the harness's own package command, as the agent-tool-review requirement already asks.",
+        "The ask-the-master skill travels with the bridge unit: it exists to reach the reader through the bridge's dialog."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "~/.pi/agent/settings.json"
+      ],
+      "notes": [
+        "The install is the reader's act for a machine-wide package; the row's measurement is the listing the harness answers, not a drill a person performs.",
+        "pi config must be able to narrow each package - that is what a declared resource directory buys."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-skills/install.sh",
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "agent_surface keeps the record reading for the unit that is still copied, and gains the harness's listing beside it.",
+        "The generated-file rule of 2026-11-26 (a generated destination is not a difference) stays true for the manifest the bridge installer still writes."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The requirement it guards is «One extension composes the surface a run is told about over the extensions that stand apart», which today reads the standing units from one installer's record."
+      ]
+    }
+  }
+}
