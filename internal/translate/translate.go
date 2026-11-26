@@ -45,6 +45,24 @@ type Config struct {
 	AnswerBudget    time.Duration
 }
 
+// Source names which text a translation call is asked about. The rules about what the translator is *not* for
+// differ by source: a lone word the reader sent unprompted is not prose, while a choice the agent put in front
+// of him is a line he has to read whatever its length (row 3.2 of
+// the-translator-captures-questions-and-keeps-its-own-file, spec telegram-bridge "The translator is applied to
+// prose and questions only").
+type Source string
+
+const (
+	// SourcePrompt is the reader's own message, sent unprompted.
+	SourcePrompt Source = "reader message"
+	// SourceQuestion is a question the agent asked its reader: its words, and each choice it offers.
+	SourceQuestion Source = "question"
+	// SourceAnswer is an answer the agent wrote.
+	SourceAnswer Source = "answer"
+	// SourceQuestionAnswer is the reader's answer to a question the agent asked him.
+	SourceQuestionAnswer Source = "answer to a question"
+)
+
 // Result is either a translation or the original text plus the reason it stayed. Applied is the whole answer to
 // "did the bridge change this text"; a caller that logs logs Reason instead of guessing.
 type Result struct {
@@ -144,12 +162,27 @@ func segments(text string) []segment {
 
 // ToEnglish is the direction the agent side uses.
 func (c *Client) ToEnglish(ctx context.Context, text string) Result {
-	return c.translate(ctx, text, "English")
+	return c.translate(ctx, text, "English", SourcePrompt)
 }
 
-// ToReaderLanguage is the direction the chat side uses.
+// ToReaderLanguage is the direction the chat side uses for text of no special shape.
 func (c *Client) ToReaderLanguage(ctx context.Context, text string) Result {
-	return c.translate(ctx, text, c.cfg.ReaderLanguage)
+	return c.translate(ctx, text, c.cfg.ReaderLanguage, SourceAnswer)
+}
+
+// ToEnglishAnswer is the direction the reader's answer to a question of the agent's travels in: the agent side
+// works in English, and the words answering a question are prose the agent has to read (row 3.1 of
+// the-translator-captures-questions-and-keeps-its-own-file).
+func (c *Client) ToEnglishAnswer(ctx context.Context, text string) Result {
+	return c.translate(ctx, text, "English", SourceQuestionAnswer)
+}
+
+// ToReaderLanguageQuestion is the direction a question travels in: the asking side wrote it, the reader has to
+// read it and answer it. It keeps one call - a question and its choices are short, measured 644 ms for a
+// 91-character question through the installed service - and it does not skip a line for being short, because an
+// option label can be one word and the reader still has to read that word.
+func (c *Client) ToReaderLanguageQuestion(ctx context.Context, text string) Result {
+	return c.translate(ctx, text, c.cfg.ReaderLanguage, SourceQuestion)
 }
 
 // ToReaderLanguageBudgeted is the same direction for a text of no natural length: an answer. It asks for the
@@ -159,15 +192,15 @@ func (c *Client) ToReaderLanguage(ctx context.Context, text string) Result {
 // one call: measured 644 ms for 91 characters, a prompt is short and better late by half a second than
 // assembled from pieces.
 func (c *Client) ToReaderLanguageBudgeted(ctx context.Context, text string) Result {
-	return c.translateBudgeted(ctx, text, c.cfg.ReaderLanguage)
+	return c.translateBudgeted(ctx, text, c.cfg.ReaderLanguage, SourceAnswer)
 }
 
-func (c *Client) translateBudgeted(ctx context.Context, text string, targetLanguage string) Result {
+func (c *Client) translateBudgeted(ctx context.Context, text string, targetLanguage string, source Source) Result {
 	sourceBytes := len([]byte(text))
 	if !c.Enabled() {
 		return Result{Reason: "not configured (no endpoint or no reader language)", Skipped: true, SourceBytes: sourceBytes, Text: text}
 	}
-	if reason := skipReason(text); reason != "" {
+	if reason := skipReason(text, source); reason != "" {
 		return Result{Reason: reason, Skipped: true, SourceBytes: sourceBytes, Text: text}
 	}
 	var deadline time.Time
@@ -238,15 +271,17 @@ func (c *Client) translateBudgeted(ctx context.Context, text string, targetLangu
 }
 
 // skipReason names the text the translator is not for. The reader's word of 2026-11-25: the translator applies to
-// prose and to questions - a slash command is the bridge's own speech, a lone word is not prose, and a message
-// whose only content is a fenced block holds nothing a model could translate. Each of them would cost a round
-// trip to the service for no gain.
-func skipReason(text string) string {
+// prose and to questions - a slash command is the bridge's own speech, a lone word the reader sent unprompted is
+// not prose, and a text whose only content is a fenced block holds nothing a model could translate. Each of them
+// would cost a round trip to the service for no gain. Which text is being asked about decides the length rule:
+// it stands for a prompt and for an answer, and it does not stand for a question the agent asked, whose choices
+// the reader has to read whatever their length.
+func skipReason(text string, source Source) string {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return "no prose to translate"
 	}
-	if strings.HasPrefix(trimmed, "/") {
+	if source == SourcePrompt && strings.HasPrefix(trimmed, "/") {
 		return "a command is not prose"
 	}
 	proseRuns := 0
@@ -261,18 +296,21 @@ func skipReason(text string) string {
 	if proseRuns == 0 {
 		return "no prose to translate"
 	}
-	if words < 2 && !strings.HasSuffix(trimmed, "?") {
+	// The length rule is about a message the reader sent unprompted. A choice the agent offered him, and the one-
+	// word answer he gave it, are text the agent side has to read whatever their length (row 3.2 of
+	// the-translator-captures-questions-and-keeps-its-own-file).
+	if source != SourceQuestion && source != SourceQuestionAnswer && words < 2 && !strings.HasSuffix(trimmed, "?") {
 		return "a lone word is not prose"
 	}
 	return ""
 }
 
-func (c *Client) translate(ctx context.Context, text string, targetLanguage string) Result {
+func (c *Client) translate(ctx context.Context, text string, targetLanguage string, source Source) Result {
 	sourceBytes := len([]byte(text))
 	if !c.Enabled() {
 		return Result{Reason: "not configured (no endpoint or no reader language)", Skipped: true, SourceBytes: sourceBytes, Text: text}
 	}
-	if reason := skipReason(text); reason != "" {
+	if reason := skipReason(text, source); reason != "" {
 		return Result{Reason: reason, Skipped: true, SourceBytes: sourceBytes, Text: text}
 	}
 	var rebuilt []string

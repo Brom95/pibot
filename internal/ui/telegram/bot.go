@@ -1118,25 +1118,35 @@ func (b *Bot) translationClient() *translate.Client {
 // unchanged with one journal line naming the direction, the reason and how many bytes travelled. No retry, no
 // queue - the reader's message is already waiting.
 func (b *Bot) translateForAgent(ctx context.Context, chatID int64, text string) string {
-	return b.translateDirection(ctx, chatID, "reader->agent", text, true)
+	return b.translateDirection(ctx, chatID, "reader->agent", text, translate.SourcePrompt)
 }
 
 func (b *Bot) translateForReader(ctx context.Context, chatID int64, text string) string {
-	return b.translateDirection(ctx, chatID, "answer->reader", text, false)
+	return b.translateDirection(ctx, chatID, "answer->reader", text, translate.SourceAnswer)
 }
 
-func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction string, text string, toEnglish bool) string {
+// translateDirection is the one place a direction name, a journal line and a translation call meet. The source
+// says which text is being asked about, and it decides which client method is called - a question is short and
+// travels in one call, an answer of no natural length travels in pieces within the budget the reader named.
+func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction string, text string, source translate.Source) string {
 	client := b.translationClient()
 	if client == nil {
 		return text
 	}
 	var result translate.Result
-	if toEnglish {
-		result = client.ToEnglish(ctx, text)
-	} else {
-		// The answer direction is the one of no natural length, so it is the budgeted one (row 2.2 of
+	switch source {
+	case translate.SourceQuestion:
+		result = client.ToReaderLanguageQuestion(ctx, text)
+	case translate.SourceQuestionAnswer:
+		result = client.ToEnglishAnswer(ctx, text)
+	case translate.SourceAnswer:
+		// The answer is the text of no natural length, so it is the budgeted one (row 2.2 of
 		// a-long-answer-is-translated-in-chunks-or-says-so).
 		result = client.ToReaderLanguageBudgeted(ctx, text)
+	default:
+		// Everything else travels toward the agent side: the reader's message today, the reader's answer to a
+		// question of the agent's from row 3.1 of the-translator-captures-questions-and-keeps-its-own-file.
+		result = client.ToEnglish(ctx, text)
 	}
 	if result.Applied && result.LeftBytes == 0 {
 		return result.Text

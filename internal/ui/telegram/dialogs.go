@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/brom/pibot/internal/telegram"
+	"github.com/brom/pibot/internal/translate"
 )
 
 // questionFlow is the lock one chat's question flow works under, made on first sight of that chat. It is the
@@ -50,6 +51,11 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	// controls answer nothing, and the message they ride on goes on taking the reader's words for a question
 	// nobody waits behind (row 2.7, measured live 2026-11-14 05:48:12).
 	b.takeOffTheControlsOfQuestionsThatClosed(ctx, chatID)
+	// The words the reader is about to be shown are asked for in his language before anything is drawn (spec
+	// telegram-bridge, "A question the agent asks reaches the reader in his language"). The asking side's own
+	// words stay in the centre and a control stays keyed by token and position, so a translated label cannot
+	// move an answer - the choice the agent is told about is the choice the agent wrote.
+	prompt, options, recommended = b.translateQuestionForReader(ctx, chatID, prompt, options, recommended)
 	rows, err := QuestionRows(token, options, recommended, Sentence(Cancel))
 	if err != nil {
 		log.Printf("pibot: question chat=%d token=%q cannot be answered by tap: %v", chatID, token, err)
@@ -81,7 +87,7 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	// exactly this" is the rewrite happening, not a failure to report.
 	if id, ok := b.takeQuestionRedraw(chatID, token, options); ok {
 		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, id, text, "", keyboard); err == nil || telegram.IsMessageNotModified(err) {
-			b.recordQuestionMessageID(chatID, token, id, text, options)
+			b.recordQuestionMessageID(chatID, token, id, text, prompt, options)
 			return
 		} else {
 			log.Printf("pibot: the question chat=%d token=%q could not be drawn again on message %d (%v), so it goes to the reader as a message of its own", chatID, token, id, err)
@@ -94,7 +100,31 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	}
 	// The message the controls rode on is remembered, because a run that ends with this question still open
 	// has to take them off without being told which message it was (row 3.4).
-	b.recordQuestionMessage(chatID, token, resp, text, options)
+	b.recordQuestionMessage(chatID, token, resp, text, prompt, options)
+}
+
+// translateQuestionForReader asks the translator for the words a question is drawn with: the question first,
+// then each choice in its own call - a joined list comes back merged or renumbered, and the numbered lines are
+// the positions a tap is resolved by (design decision 2 of the-translator-captures-questions-and-keeps-its-own-file).
+// The recommendation the asking side named is carried by position, because the translated choice is no longer the
+// string the asking side wrote. A bridge with no translator hands back exactly what it was given.
+func (b *Bot) translateQuestionForReader(ctx context.Context, chatID int64, prompt string, options []string, recommended string) (string, []string, string) {
+	if b.translationClient() == nil {
+		return prompt, options, recommended
+	}
+	translatedPrompt := b.translateDirection(ctx, chatID, "question->reader", prompt, translate.SourceQuestion)
+	translatedOptions := make([]string, 0, len(options))
+	for _, option := range options {
+		translatedOptions = append(translatedOptions, b.translateDirection(ctx, chatID, "question->reader", option, translate.SourceQuestion))
+	}
+	recommendedOut := ""
+	for i, option := range options {
+		if option == recommended {
+			recommendedOut = translatedOptions[i]
+			break
+		}
+	}
+	return translatedPrompt, translatedOptions, recommendedOut
 }
 
 // HandleDialogCallback answers a tap on one open question. The centre decides whether that tap answers
@@ -196,6 +226,9 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 type questionRecord struct {
 	messageID int64
 	text      string
+	// prompt is the question as the reader was shown it - translated when the bridge is configured with a
+	// translator - so a confirmation about this question can name it in the words he read.
+	prompt string
 	// options are the controls the question carried, in the order the asking side gave them. They are kept so
 	// the shape of the next question can be compared with the question this chat just closed.
 	options []string
@@ -213,18 +246,18 @@ type redrawRecord struct {
 // recordQuestionMessage remembers the message a question rode on. A delivery whose identity this bridge cannot
 // read is named in the log rather than stored quietly: such a question cannot be cleaned later, and the reader
 // deserves to know that the cleanup is not coming.
-func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, text string, options []string) {
+func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, text string, prompt string, options []string) {
 	id, err := strconv.ParseInt(telegram.MessageIDOf(response), 10, 64)
 	if err != nil || id == 0 {
 		log.Printf("pibot: question chat=%d token=%q was delivered without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
 		return
 	}
-	b.recordQuestionMessageID(chatID, token, id, text, options)
+	b.recordQuestionMessageID(chatID, token, id, text, prompt, options)
 }
 
 // recordQuestionMessageID remembers the message a question rides on, given the identity outright - which is
 // what a redraw has: the message it just rewrote, not a Telegram response to read apart.
-func (b *Bot) recordQuestionMessageID(chatID int64, token string, id int64, text string, options []string) {
+func (b *Bot) recordQuestionMessageID(chatID int64, token string, id int64, text string, prompt string, options []string) {
 	if id == 0 {
 		log.Printf("pibot: question chat=%d token=%q was drawn without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
 		return
@@ -240,7 +273,7 @@ func (b *Bot) recordQuestionMessageID(chatID int64, token string, id int64, text
 	if b.questionMessages[chatID] == nil {
 		b.questionMessages[chatID] = map[string]questionRecord{}
 	}
-	b.questionMessages[chatID][token] = questionRecord{messageID: id, text: text, options: options}
+	b.questionMessages[chatID][token] = questionRecord{messageID: id, text: text, prompt: prompt, options: options}
 	// The message id goes in the journal because it is the fact a question's whole life is measured by: one
 	// question, one message, rewritten once per tap (row 4.1). The Telegram call log says which method moved
 	// what; only this line says which message a question is standing on.
@@ -527,7 +560,12 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		}
 		return false
 	}
-	opened, ok := door.AnswerSoleQuestion(chatID, text)
+	// The words the reader typed answering a question of the agent's are prose the agent side has to read in
+	// English (spec telegram-bridge, "The reader's prose reaches the agent in English"), and they are translated
+	// here because this is the one door a typed answer travels on. The chat keeps the words he wrote: what he
+	// reads back is the question his message answered, in his own language (row 3.1).
+	answer := b.translateDirection(ctx, chatID, "question-answer->agent", text, translate.SourceQuestionAnswer)
+	opened, ok := door.AnswerSoleQuestion(chatID, answer)
 	if !ok {
 		return false
 	}
@@ -545,8 +583,15 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	// The line the chat gets depends on the act that closed its question: typed words that answered a
 	// question which offered options supersede the press the reader could have made instead (row 6.1 of
 	// carry-agent-questions-to-the-interface).
+	// The question is named in the words the reader was shown, which is what he answered: the asking side wrote
+	// it in its own language, and a confirmation quoting those words would name something the reader never read
+	// (row 2.3 of the-translator-captures-questions-and-keeps-its-own-file).
+	questionWords := opened.Prompt
+	if hadRecord && held.prompt != "" {
+		questionWords = held.prompt
+	}
 	if said := answerNoticeFor(opened.Kind); said != "" {
-		if _, err := b.tg.SendMessage(ctx, chatID, said+" "+opened.Prompt, "", true, 0); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, said+" "+questionWords, "", true, 0); err != nil {
 			log.Printf("pibot: could not tell chat=%d that its message answered a question: %v", chatID, err)
 		}
 	}
