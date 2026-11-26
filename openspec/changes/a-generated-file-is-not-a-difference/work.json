@@ -55,7 +55,9 @@
         "tools/agent-extensions/surface-provenance.test.mjs"
       ],
       "notes": [
-        "Records written before this change exist on this machine until the installer re-runs; refusing or silently reclassifying them would either break the answer or lie about it."
+        "Records written before this change exist on this machine until the installer re-runs; refusing or silently reclassifying them would either break the answer or lie about it.",
+        "Refined on 2026-11-26 while the change was being read on the live machine: a first version of this row's answer inferred generatedness from the digest - \"note: 1 record line carries no generated marker, and its bytes are still the digest the record carries (index.ts)\" - and it was wrong, because install.sh records the digest of the bytes it left for copied files too, so a stale copy matched itself. Red first, printed by bun test --timeout 30000 tools/agent-extensions/surface-provenance.test.mjs: \"AssertionError: the answer infers generatedness from the digest of a copy: note: 1 record line carries no generated marker, and its bytes are still the digest the record carries (package.unmarked.json); a re-run of the installer is what marks them\".",
+        "The fixture gained a fourth record (surface \"legacy extension files\", one unmarked line) and the skills line's digest now carries the bytes the installer left, which is what install.sh records for a copy: the copy has been hand-edited since, so a real drift stays named differs. The sentence is printed only where it can change what a reader does - an unmarked line answered as a difference - and says no more than the record says."
       ]
     },
     "3.1": {

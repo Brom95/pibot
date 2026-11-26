@@ -13,6 +13,7 @@
 // <agent dir>/packages/pibot-agent/units/workbench/index.ts and asks the harness to declare that package, so
 // pi list names it; a new pi process is what picks it up.
 
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
@@ -2098,12 +2099,12 @@ export function buildTools(deps: Deps, work: WorkState = makeWorkState(), mode: 
 			" source checkout the copies came from, said to be present or absent, and for" +
 			" each surface one counted line and one line per installed file, marked same," +
 			" differs (edited after install), not installed (the record names it and the" +
-			" disk does not hold it) or source gone (the checkout no longer carries it)." +
+			" disk does not hold it), source gone (the checkout no longer carries it)" +
+			" or generated (a destination the installer writes itself, answered against the" +
+			" digest its record carries for the bytes it left)." +
 			" Nothing is written here and no path is guessed: a checkout this machine does" +
 			" not hold is reported absent, because an invented path sends a session to edit" +
-			" the wrong tree. Measured 2026-11-17: two defects were fixed in installed" +
-			" copies of this surface while the row that found them named no source, and the" +
-			" next install would have replaced the fix with the old bytes. The map comes from" +
+			" the wrong tree. The map comes from" +
 			" the installers' own records - `tools/agent-extensions/install.sh` for the" +
 			" extension files, `tools/agent-skills/install.sh` for the skills," +
 			" `tools/agent-environment/agent-env.sh` for the rules file - so the answer is as" +
@@ -2157,9 +2158,10 @@ export function buildTools(deps: Deps, work: WorkState = makeWorkState(), mode: 
 // machine installed, and it holds no door that writes rows back into the repository that owns them. Measured
 // 2026-11-17: two defects were fixed in the installed copy of the surface while the row that found them carried no
 // source path, so the fix had nowhere to travel and the next install would have replaced it. The map is the
-// installers' - each leaves `installedPath<TAB>sha256<TAB>sourcePath` lines beside what it wrote - and this reading
-// only repeats them: the sha column is quoted, never re-derived, and a checkout the records name that this machine
-// does not hold comes back absent. An invented path would send a session to edit the wrong tree, which is the one
+// installers' - each leaves `installedPath<TAB>sha256<TAB>sourcePath` lines beside what it wrote, with a fourth
+// `generated` field on the line of a destination it writes rather than copies - and this reading repeats them: the
+// sha column is re-derived only to answer such a line, which has no checkout file to compare against, and a
+// checkout the records name that this machine does not hold comes back absent. An invented path would send a session to edit the wrong tree, which is the one
 // outcome the row exists to prevent.
 /** Where the harness running this session is installed, read from the files its installer leaves behind.
  *
@@ -2298,12 +2300,15 @@ function surfaceMapAnswer(deps: Deps, params: Record<string, unknown>): ReturnTy
 		const entries = String(record.text).split("\n").filter((l) => l.trim()).map((l) => l.split("\t")).filter((c) => c.length >= 3).map((c) => {
 			const installed = c[0];
 			const source = c[2];
-			sources.push(source);
-			return { installed: installed, source: source, status: surfaceEntryStatus(deps, installed, source) };
+			const generated = String(c[3] || "").trim() === SURFACE_GENERATED;
+			if (!generated) sources.push(source);
+			return { installed: installed, source: source, digest: c[1], generated: generated, status: surfaceEntryStatus(deps, installed, source, c[1], c[3]) };
 		});
-		const counts = new Map<string, number>([["same", 0], ["differs", 0], ["not installed", 0], ["no source in this checkout", 0], ["source gone", 0]]);
+		const counts = new Map<string, number>([["same", 0], ["differs", 0], ["not installed", 0], ["no source in this checkout", 0], ["source gone", 0], [SURFACE_GENERATED, 0], [SURFACE_GENERATED_EDITED, 0]]);
 		for (const e of entries) {
 			if (e.status === "same") counts.set("same", (counts.get("same") || 0) + 1);
+			else if (e.status === SURFACE_GENERATED) counts.set(SURFACE_GENERATED, (counts.get(SURFACE_GENERATED) || 0) + 1);
+			else if (e.status === SURFACE_GENERATED_EDITED) counts.set(SURFACE_GENERATED_EDITED, (counts.get(SURFACE_GENERATED_EDITED) || 0) + 1);
 			else if (e.status === "differs") counts.set("differs", (counts.get("differs") || 0) + 1);
 			else if (e.status === "source gone") counts.set("source gone", (counts.get("source gone") || 0) + 1);
 			else {
@@ -2315,7 +2320,27 @@ function surfaceMapAnswer(deps: Deps, params: Record<string, unknown>): ReturnTy
 			}
 		}
 		const shown = entries.slice(0, 12);
-		lines.push(`${record.surface}: ${entries.length} ${entries.length === 1 ? "line" : "lines"}, same ${counts.get("same")}, differs ${counts.get("differs")}, not installed ${counts.get("not installed")} (of which no source in this checkout ${counts.get("no source in this checkout")}), source gone ${counts.get("source gone")} (record ${record.path})`);
+		const head = [
+			`${record.surface}: ${entries.length} ${entries.length === 1 ? "line" : "lines"}`,
+			`same ${counts.get("same")}`,
+			`differs ${counts.get("differs")}`,
+			`not installed ${counts.get("not installed")} (of which no source in this checkout ${counts.get("no source in this checkout")})`,
+			`source gone ${counts.get("source gone")}`,
+			`generated ${counts.get(SURFACE_GENERATED)} (edited after install ${counts.get(SURFACE_GENERATED_EDITED)})`,
+		].join(", ");
+		lines.push(`${head} (record ${record.path})`);
+		// A record line written before installers marked the files they generate carries no fourth field, so the map
+		// keeps comparing it against the path the line names - and says which lines are still of that shape, rather
+		// than leave a reader to guess why a file the installer wrote reads as a difference.
+		// A record line with no fourth field keeps the byte-for-byte comparison it has always had, and the answer says
+		// how many of its lines are of that shape. The sentence is printed where it can change what a reader does -
+		// a line answered as a difference - and it names no more than the record says: the map does not infer from a
+		// digest that a copy was generated, because install.sh records the digest of the bytes it left for copies too
+		// (measured live 2026-11-26, when a first version of this rule called index.ts - a real drift, its source had
+		// moved on since the install - a generated file).
+		const unmarked = entries.filter((e) => !e.generated);
+		const drifting = unmarked.filter((e) => e.status === "differs");
+		if (drifting.length) lines.push(`  note: ${unmarked.length} ${unmarked.length === 1 ? "record line carries" : "record lines carry"} no generated marker, and ${drifting.length} of ${unmarked.length} ${unmarked.length === 1 ? "is" : "are"} answered as a difference; their status is the byte-for-byte comparison against the source the line names, and a re-run of the installer is what marks them`);
 		for (const e of shown) lines.push(`  ${e.status}: ${e.installed} <- ${e.source}`);
 		if (entries.length > shown.length) lines.push(`  ... and ${entries.length - shown.length} more: ask again with surface=${record.surface} and raise nothing, the count above is the whole list`);
 		surfaces.push({ surface: record.surface, record: record.path, lines: entries.length, counts: Object.fromEntries(counts) });
@@ -2325,17 +2350,32 @@ function surfaceMapAnswer(deps: Deps, params: Record<string, unknown>): ReturnTy
 	const present = checkout ? deps.existsDir(checkout.replace(/ \(the recorded sources share .*\)$/, "")) : false;
 	lines.splice(1, 1, `source checkout: ${checkout ?? "unknown - the records name no source path"} (${present ? "present" : "absent - this machine does not hold that checkout; the records name it and nothing here invents a path"})`);
 	lines.push(harnessInstallLine(deps));
-	lines.push("Compared byte for byte against the source as it stands now; the sha column each record carries is the digest the installer wrote when it copied. Nothing was written here.");
+	lines.push("Compared byte for byte against the source as it stands now; a line the installer marked generated is compared against the digest its record carries for the bytes it wrote, because no checkout file stands behind it. Nothing was written here.");
 	return textResult(lines.join("\n"), { checkout: checkout, present: present, surfaces: surfaces });
 }
 
 // One record line, classified. Order matters: a destination the disk does not hold is reported first, since that is
 // the state a reader can act on (install it), and a source the checkout no longer carries is the state that means
 // the copy on disk is an orphan of an older revision.
-function surfaceEntryStatus(deps: Deps, installed: string, source: string): string {
+// The digest of bytes in the shape the installers record them: sha256, hex - the form the second column of a
+// record line holds.
+function sha256Hex(text: string): string {
+	return createHash("sha256").update(text).digest("hex");
+}
+
+
+function surfaceEntryStatus(deps: Deps, installed: string, source: string, digest?: string, marker?: string): string {
 	let installedBytes: string | null = null;
-	let sourceBytes: string | null = null;
 	try { installedBytes = deps.readFile(installed); } catch { installedBytes = null; }
+	// A destination the installer generates rather than copies has no checkout file to compare against - its record
+	// line names the installer itself in the third field, and the fourth says the file is the installer's own output
+	// (row 1.1 of a-generated-file-is-not-a-difference). Such a line is answered against the digest the installer
+	// recorded for the bytes it left there.
+	if (String(marker || "").trim() === SURFACE_GENERATED) {
+		if (installedBytes === null) return SURFACE_NO_SOURCE;
+		return digest && sha256Hex(String(installedBytes)) === digest ? SURFACE_GENERATED : SURFACE_GENERATED_EDITED;
+	}
+	let sourceBytes: string | null = null;
 	try { sourceBytes = deps.readFile(source); } catch { sourceBytes = null; }
 	if (installedBytes === null) return sourceBytes === null ? SURFACE_NO_SOURCE : "not installed";
 	if (sourceBytes === null) return "source gone";
@@ -2346,11 +2386,15 @@ function surfaceEntryStatus(deps: Deps, installed: string, source: string): stri
 // older install left behind. Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13
 // skill lines were in this state (extensions and skills this repository has since renamed or removed), and the
 // answer called them simply "not installed", which reads as work to do.
-// The word for a record line the disk does not hold and the checkout cannot supply either - a line of history an
-// older install left behind. Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13
-// skill lines were in this state (extensions and skills this repository has since renamed or removed), and the
-// answer called them simply "not installed", which reads as work to do.
 const SURFACE_NO_SOURCE = "not installed (no source in this checkout)";
+
+// A destination the installer writes rather than copies - the package manifest of the package pi loads - has no
+// checkout counterpart: its record line names the installer's own script as its source. The fourth field,
+// `generated`, is what says so, and these are the words the map counts such lines under. Measured live on
+// 2026-11-26: the map of this machine read "same 7, differs 1" over exactly such a line - a difference no
+// session could act on.
+const SURFACE_GENERATED = "generated";
+const SURFACE_GENERATED_EDITED = "generated, edited after install";
 
 // The two numbers a session can otherwise only guess: how many doors this extension registered, and how many the
 // model was actually shown (row 3.2 of agent-tool-surface-rework). The need is measured, not supposed: in the

@@ -51,6 +51,13 @@ function fixture() {
 	// inst/extensions/git-history/index.ts: neither the disk nor the checkout holds it any more - a line of history,
 	// and saying only "not installed" would send a reader to install something the source tree cannot build.
 	put(inst, "skills/dropped/SKILL.md", "ORPHAN STILL ON DISK\n");
+	// A file the installer generates rather than copies, and a second one somebody edited by hand afterwards:
+	// no checkout file stands behind either, and the record line carries the digest of the bytes the installer left
+	// (rows 2.1 and 2.2 of a-generated-file-is-not-a-difference).
+	put(src, "tools/agent-extensions/install.sh", "#!/usr/bin/env bash\nINSTALLER\n");
+	put(inst, "legacy/package.unmarked.json", "GENERATED, UNMARKED\n");
+	put(inst, "package.json", "GENERATED MANIFEST\n");
+	put(inst, "package.touched.json", "GENERATED MANIFEST, THEN EDITED BY HAND\n");
 
 	const records = [
 		{
@@ -59,11 +66,21 @@ function fixture() {
 				`${join(inst, "extensions/workbench/index.ts")}\t${sha("SOURCE WORKBENCH\n")}\t${join(src, "tools/agent-extensions/workbench.ts")}`,
 				`${join(inst, "skills/dropped/SKILL.md")}\t${sha("ORPHAN STILL ON DISK\n")}\t${join(src, "tools/agent-skills/dropped/SKILL.md")}`,
 				`${join(inst, "extensions/git-history/index.ts")}\t${sha("GONE BOTH SIDES\n")}\t${join(src, "tools/agent-extensions/git-history.ts")}`,
+				`${join(inst, "package.json")}\t${sha("GENERATED MANIFEST\n")}\t${join(src, "tools/agent-extensions/install.sh")}\tgenerated`,
+				`${join(inst, "package.touched.json")}\t${sha("GENERATED MANIFEST\n")}\t${join(src, "tools/agent-extensions/install.sh")}\tgenerated`,
 			].join("\n") + "\n"),
 		},
 		{
 			surface: "skills",
-			path: put(inst, "skills/.pibot-installed", `${join(inst, "skills/keep/SKILL.md")}\t${sha("SOURCE SKILL\n")}\t${join(src, "tools/agent-skills/keep/SKILL.md")}\n`),
+			// The digest is of the bytes the installer left, exactly as install.sh records them for a copy: the copy has
+			// been hand-edited since, so its bytes still match the record while its source has moved on - a real drift.
+			path: put(inst, "skills/.pibot-installed", `${join(inst, "skills/keep/SKILL.md")}\t${sha("HAND EDITED AFTER INSTALL\n")}\t${join(src, "tools/agent-skills/keep/SKILL.md")}\n`),
+		},
+		{
+			// A record written before installers marked the files they generate: the line names the installer's own
+			// script as the source, and the bytes on disk are still the digest the record carries for them.
+			surface: "legacy extension files",
+			path: put(inst, "legacy/.pibot-installed", `${join(inst, "legacy/package.unmarked.json")}\t${sha("GENERATED, UNMARKED\n")}\t${join(src, "tools/agent-extensions/install.sh")}\n`),
 		},
 		{
 			surface: "rules file",
@@ -271,4 +288,63 @@ test("the installed answer names a skill whose copy differs from its source, wit
 	assert.match(body, /installed skills compared with their sources: [0-9]+ match, [0-9]+ differ/, "the installed answer says nothing about skills: " + body);
 	assert.ok(body.includes(join(f.inst, "skills/keep/SKILL.md")), "the installed path of the hand-edited skill is not named: " + body);
 	assert.ok(body.includes(join(f.src, "tools/agent-skills/keep/SKILL.md")), "and neither is the source it should match: " + body);
+});
+
+// Rows 2.1 to 2.3 of a-generated-file-is-not-a-difference: the map is what a session reads to decide whether a
+// file of the installed surface is its own to fix, and a file the installer generates has no checkout counterpart
+// to compare against. Measured live on 2026-11-26, minutes after an install that said "8 same, 0 differ": the map
+// read "same 7, differs 1" and named the package manifest as differing against install.sh - a difference no one
+// can act on. Red first, all three cases meet the door exactly as a session does and read that answer.
+test("the map answers a generated line as generated and keeps it out of the difference count", async () => {
+	const f = fixture();
+	try {
+		const lines = (await answer(f.records)).body.split("\n");
+		const head = lines.find((l) => l.startsWith("extension files:"));
+		assert.ok(head.includes("generated 1"), "the count line says nothing about generated lines: " + head);
+		assert.ok(head.includes("differs 0"), "a generated line is still counted as a difference: " + head);
+		const clean = lines.filter((l) => l.trim().startsWith("generated: "));
+		assert.equal(clean.length, 1, "nothing in the list is answered as generated: " + lines.join(" | "));
+		assert.ok(!lines.some((l) => l.includes("differs: ") && l.includes("package.json")), "the generated manifest is named as a difference: " + lines.join(" | "));
+	} finally {
+		rmSync(f.src, { recursive: true, force: true });
+		rmSync(f.inst, { recursive: true, force: true });
+	}
+});
+
+test("a generated file whose bytes are no longer the recorded ones is named as edited after install", async () => {
+	const f = fixture();
+	try {
+		const lines = (await answer(f.records)).body.split("\n");
+		const head = lines.find((l) => l.startsWith("extension files:"));
+		assert.ok(head.includes("edited after install 1"), "the counts carry no name for a generated file that moved: " + head);
+		const moved = lines.filter((l) => l.includes("generated, edited after install: "));
+		assert.equal(moved.length, 1, "the hand-edited generated file is not named under that name: " + lines.join(" | "));
+		assert.ok(moved[0].includes("package.touched.json"), "the line named is not the file that moved: " + moved[0]);
+	} finally {
+		rmSync(f.src, { recursive: true, force: true });
+		rmSync(f.inst, { recursive: true, force: true });
+	}
+});
+
+test("a record line with no marker keeps its comparison and says it carries no marker", async () => {
+	const f = fixture();
+	try {
+		const lines = (await answer(f.records)).body.split("\n");
+		// The answer may say that a line carries no marker; it may not claim, from the digest alone, that the line
+		// was generated. Measured live on 2026-11-26, a first version of this rule called a stale installed copy
+		// (index.ts, whose source had moved on since the install) a generated file, because install.sh records the
+		// digest of the bytes it left for copied files as well.
+		const at = lines.findIndex((l) => l.startsWith("legacy extension files:"));
+		const block = at >= 0 ? lines.slice(at + 1, at + 4) : [];
+		const note = block.find((l) => l.includes("no generated marker"));
+		assert.ok(note, "a record line with no marker is answered as if the map knew what the installer that wrote it knew: " + lines.join(" | "));
+		assert.ok(/1 record line carries no generated marker/.test(note), "the answer does not say how many lines are of that shape: " + note);
+		assert.ok(note.includes("re-run of the installer"), "and it does not name the act that makes the line honest: " + note);
+		assert.ok(!note.includes("its bytes are still the digest"), "the answer infers generatedness from the digest of a copy: " + note);
+		assert.ok(lines.some((l) => l.trim().startsWith("differs: ") && l.includes("skills/keep/SKILL.md")), "a copy whose source has moved on since the install is no longer named a difference: " + lines.join(" | "));
+		assert.ok(lines.some((l) => l.trim().startsWith("source gone: ")), "the statuses an unmarked line already had lost their words: " + lines.join(" | "));
+	} finally {
+		rmSync(f.src, { recursive: true, force: true });
+		rmSync(f.inst, { recursive: true, force: true });
+	}
 });

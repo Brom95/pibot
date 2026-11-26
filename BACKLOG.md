@@ -251,6 +251,8 @@ The headers of the test files this change touched now name `bun test`.
 
 Fix shape for its own change: the record names a generated file as generated (its source column carries the marker), and the map counts such lines separately instead of comparing them. The installer path stays readable from the record file beside what it wrote.
 
+**Closed 2026-11-26 by `a-generated-file-is-not-a-difference`** (8 of 8 rows): `record_put` writes a fourth field on the line of a destination the installer generates, the map answers such a line against the digest the installer recorded, and a line whose bytes have moved since is named `generated, edited after install`. Quoted live after a re-install, and re-takeable with `node tools/agent-measure/surface-map-live.mjs`: `extension files: 8 lines, same 7, differs 0, not installed 0 (of which no source in this checkout 0), source gone 0, generated 1 (edited after install 0)`. One correction worth keeping: the first shape of the marker-absent sentence inferred generatedness from the digest, and it mislabelled a stale installed copy - install.sh records the digest of the bytes it left for copies too.
+
 ## Q3. Inject the OpenSpec skills when the work is OpenSpec work
 
 Today the four skills are installed machine-wide (tools/agent-skills/install.sh into
@@ -499,14 +501,14 @@ What waits on the reader's word now:
 2. ~~The length policy for answers~~ — answered the same evening by
    `a-long-answer-is-translated-in-chunks-or-says-so` (4 of 4 rows): an answer over `maxBytesPerCall` is translated
    in pieces, a named `timeoutMs` that is not met submits the report as it is, and zero means no deadline.
-3. `agent_surface action=map` still reports `differs` forever for the generated `package.json` manifest of the
-   extension package, quoted live again on 2026-11-25 after a fresh install: "extension files: 8 lines, same 7,
-   differs 1" with the line "differs: /home/brom/.pi/agent/packages/pibot-agent/package.json <- .../install.sh".
-   The installer generates that file itself and records the shell script as its source, so the door compares JSON
-   against a shell script. Fix shape is written down (the record names a generated destination as generated, and the
-   map checks it against the digest the installer recorded for those bytes); it is a change of its own, and it
-   touches the same capability as `the-mode-notice-names-the-web-doors`, so it waits for that change to be archived
-   or for the reader to say which goes first.
+3. ~~`agent_surface action=map` reports `differs` forever for the generated `package.json` manifest~~ — answered
+   on 2026-11-26 by `a-generated-file-is-not-a-difference` (8 of 8 rows), after the reader tapped the archive of
+   `the-mode-notice-names-the-web-doors` the same day. The install record carries a fourth field, `generated`, on
+   the line of a destination the installer writes itself, and the map answers such a line against the digest the
+   installer recorded for those bytes. Quoted live after a re-install: "extension files: 8 lines, same 7, differs
+   0, not installed 0 (of which no source in this checkout 0), source gone 0, generated 1 (edited after install
+   0)", where the same machine had read "same 7, differs 1". Re-take the figure with `node
+   tools/agent-measure/surface-map-live.mjs`.
 
 An order the agent offers on 2026-11-25, as an offer and not a decision: Q5 (taken the same day) and F3 first -
 each is one thing the run is never told, and both doors already exist; then Q3 (skills chosen for what the run is
