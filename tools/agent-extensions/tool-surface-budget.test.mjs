@@ -69,7 +69,7 @@ const PER_DESCRIPTION_BOUND = 1800;
 // the three that also carry the generated note. Where the alternative lies is said once, in design decision 7:
 // the naming text could live in `promptGuidelines` instead, which costs the same tokens and puts the whole
 // 1800 within reach again - a change of shape, not of budget, and the reader's word to take.
-const NAMING_NOTE = "What this door never does:";
+const NAMING_NOTE = "What this tool never does:";
 const NAMED_DESCRIPTION_BOUND = 2400;
 
 // A third kind, stated for the same reason: the question door writes its own bounds into the text an agent reads
@@ -147,7 +147,7 @@ test("the surface is measured as it ships, and the measurement cannot quietly me
 		assert(m.description >= 200, `${m.name} carries a ${m.description}-character description; a stub would pass any budget, and the four parts a description owes cannot fit in it`);
 	}
 	const withParams = ALL.filter((m) => m.params.length >= 1);
-	assert(withParams.length >= 8, `${withParams.length} of ${ALL.length} tools carry parameter descriptions; the schema is what an agent reads to call a door correctly, and a measure that finds none is not measuring the surface`, );
+	assert(withParams.length >= 8, `${withParams.length} of ${ALL.length} tools carry parameter descriptions; the schema is what an agent reads to call a tool correctly, and a measure that finds none is not measuring the surface`, );
 	assert(total(ALL) > 30000, `the whole measured surface is ${total(ALL)} characters; that is not this surface, so the bounds below mean nothing`);
 });
 
@@ -155,7 +155,7 @@ test("no tool's own description outgrows the bound the surface is written to", (
 	const boundOf = (m) => (m.descriptionText.includes(NAMING_NOTE) ? NAMED_DESCRIPTION_BOUND : (m.descriptionText.includes(QUESTIONNAIRE_NOTE) ? QUESTIONNAIRE_DESCRIPTION_BOUND : PER_DESCRIPTION_BOUND));
 	const over = byLargestDescription().filter((m) => m.description > boundOf(m));
 	if (!over.length) return;
-	assert(false, `${over.length} tool description(s) exceed the bound written for their kind (${PER_DESCRIPTION_BOUND} for a door carrying prose only, ${NAMED_DESCRIPTION_BOUND} for one that also carries the generated naming note, ${QUESTIONNAIRE_DESCRIPTION_BOUND} for the question door that carries the questionnaire's own bounds):\n${report(over)}\nThe bound is crossed by prose to be cut, not by traps to keep: a sentence naming a measured refusal, a sentence naming the call this tool stands in for, and the naming text that sends a wrong-door caller to the right door all stay. The tests that quote phrases out of these descriptions say what the meaning has to keep.`);
+	assert(false, `${over.length} tool description(s) exceed the bound written for their kind (${PER_DESCRIPTION_BOUND} for a tool carrying prose only, ${NAMED_DESCRIPTION_BOUND} for one that also carries the generated naming note, ${QUESTIONNAIRE_DESCRIPTION_BOUND} for the question tool that carries the questionnaire's own bounds):\n${report(over)}\nThe bound is crossed by prose to be cut, not by traps to keep: a sentence naming a measured refusal, a sentence naming the call this tool stands in for, and the naming text that sends a caller to the right tool all stay. The tests that quote phrases out of these descriptions say what the meaning has to keep.`);
 });
 
 test("the whole surface stays within the budget every session on this machine pays", () => {
@@ -166,22 +166,22 @@ test("the whole surface stays within the budget every session on this machine pa
 	const sent = total(declared);
 	// Printed, not assumed: the next review quotes this line instead of re-deriving the number by hand, and a row's
 	// evidence can name the figure the same test measured (the pattern the wiring test's cost line already keeps).
-	console.log(`TOOL SURFACE as this test measures it: declared ${sent} characters over ${declared.length} doors (about ${Math.round(sent / 4)} tokens), against the bound of ${TOTAL_BOUND}; deferred ${deferred.length} door(s) carry ${total(deferred)} characters more, paid only when a session reaches for one.`);
+	console.log(`TOOL SURFACE as this test measures it: declared ${sent} characters over ${declared.length} tools (about ${Math.round(sent / 4)} tokens), against the bound of ${TOTAL_BOUND}; deferred ${deferred.length} tool(s) carry ${total(deferred)} characters more, paid only when a session reaches for one.`);
 	const deferredTotal = total(deferred);
 	assert(
 		deferredTotal <= DEFERRED_TOTAL_BOUND,
-		`the deferred doors carry ${deferredTotal} characters, over the bound of ${DEFERRED_TOTAL_BOUND} by ${deferredTotal - DEFERRED_TOTAL_BOUND}: a session that loads one of them pays that text. Parts across the deferred doors: descriptions ${deferred.reduce((a, m) => a + m.description, 0)}, parameter descriptions ${deferred.reduce((a, m) => a + m.paramTotal, 0)}, prompt guidelines ${deferred.reduce((a, m) => a + m.guidelines, 0)}, snippets ${deferred.reduce((a, m) => a + m.snippet, 0)}. The before figure, 37432, was measured by this test on 2026-11-19. Cut the guidelines that repeat the schema or that a refusal already says; the heaviest: ${report(byLargestDescription().slice(0, 3))}`,
+		`the deferred tools carry ${deferredTotal} characters, over the bound of ${DEFERRED_TOTAL_BOUND} by ${deferredTotal - DEFERRED_TOTAL_BOUND}: a session that loads one of them pays that text. Parts across the deferred tools: descriptions ${deferred.reduce((a, m) => a + m.description, 0)}, parameter descriptions ${deferred.reduce((a, m) => a + m.paramTotal, 0)}, prompt guidelines ${deferred.reduce((a, m) => a + m.guidelines, 0)}, snippets ${deferred.reduce((a, m) => a + m.snippet, 0)}. The before figure, 37432, was measured by this test on 2026-11-19. Cut the guidelines that repeat the schema or that a refusal already says; the heaviest: ${report(byLargestDescription().slice(0, 3))}`,
 	);
-	assert(sent <= TOTAL_BOUND, `the declared surface sends ${sent} characters with every request to every project on this machine (about ${Math.round(sent / 4)} tokens; ${deferred.length} door(s) deferred carry ${total(deferred)} more, paid only when a session reaches for one), over the budget of ${TOTAL_BOUND} by ${sent - TOTAL_BOUND}. The largest four:\n${report(byLargestDescription().slice(0, 4))}\nThe baseline recorded in this file is 36721 at commit 40ad6a6, measured by this same test. Cut the prose that repeats the schema, and leave the measured traps: the next review re-measures this number rather than arguing it.`);
+	assert(sent <= TOTAL_BOUND, `the declared surface sends ${sent} characters with every request to every project on this machine (about ${Math.round(sent / 4)} tokens; ${deferred.length} tool(s) deferred carry ${total(deferred)} more, paid only when a session reaches for one), over the budget of ${TOTAL_BOUND} by ${sent - TOTAL_BOUND}. The largest four:\n${report(byLargestDescription().slice(0, 4))}\nThe baseline recorded in this file is 36721 at commit 40ad6a6, measured by this same test. Cut the prose that repeats the schema, and leave the measured traps: the next review re-measures this number rather than arguing it.`);
 });
 
-test("the doors this machine never calls are registered undeclared, under one class the caller can see", () => {
+test("the tools this machine never calls are registered undeclared, under one class the caller can see", () => {
 	// The figure that made the deferral a decision, printed here because it lives nowhere else now: the standing
 	// rules carried it until row 1.2 of the-machine-rules-come-from-the-extension took the surface prose out. Recorded
 	// 2026-11-18 against this same surface before the rule: 30 593 characters of door text over 7 declared doors,
 	// against the bound this file guards. It is recorded, not re-measured: the state it describes is gone.
 	const deferredToday = ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only");
-	console.log(`DEFERRAL, recorded and measured: before the rule the same extension paid 30 593 characters of door text over 7 declared doors against the bound of ${TOTAL_BOUND} (recorded 2026-11-18); today ${deferredToday.length} doors are deferred, and their ${total(deferredToday)} characters are paid only when a session reaches for one.`);
+	console.log(`DEFERRAL, recorded and measured: before the rule the same extension paid 30 593 characters of tool text over 7 declared tools against the bound of ${TOTAL_BOUND} (recorded 2026-11-18); today ${deferredToday.length} tools are deferred, and their ${total(deferredToday)} characters are paid only when a session reaches for one.`);
 	const byName = new Map(ALL.map((m) => [m.name, m]));
 	const stillDeclared = DEFERRED.filter((name) => {
 		const m = byName.get(name);
@@ -189,10 +189,10 @@ test("the doors this machine never calls are registered undeclared, under one cl
 	});
 	assert(
 		!stillDeclared.length,
-		`${stillDeclared.length} of the ${DEFERRED.length} doors measured at zero calls in 30 days are still declared to every request: ${stillDeclared.map((n) => `${n} (exposure ${byName.get(n)?.exposure ?? "absent"})`).join(", ")}. They cost ${DEFERRED.reduce((a, n) => a + (byName.get(n) ? byName.get(n).description + byName.get(n).paramTotal + byName.get(n).guidelines + byName.get(n).snippet : 0), 0)} characters on every request of every session on this machine. pi's own reach field is what changes that: register with exposure "deferred" (docs/extensions.md, "Tool Exposure", pi 1.5.2) and the door stays callable - a codemode script reaches it the moment it is registered - while tool_search finds it and declares it when a session needs it.`
+		`${stillDeclared.length} of the ${DEFERRED.length} tools measured at zero calls in 30 days are still declared to every request: ${stillDeclared.map((n) => `${n} (exposure ${byName.get(n)?.exposure ?? "absent"})`).join(", ")}. They cost ${DEFERRED.reduce((a, n) => a + (byName.get(n) ? byName.get(n).description + byName.get(n).paramTotal + byName.get(n).guidelines + byName.get(n).snippet : 0), 0)} characters on every request of every session on this machine. pi's own reach field is what changes that: register with exposure "deferred" (docs/extensions.md, "Tool Exposure", pi 1.5.2) and the tool stays callable - a codemode script reaches it the moment it is registered - while tool_search finds it and declares it when a session needs it.`
 	);
 	const groups = new Set(DEFERRED.map((name) => byName.get(name).namespace));
-	assert(groups.size === 1 && !groups.has(""), `the deferred doors share one namespace: ${[...groups].join(" | ") || "(no namespace)"}. The class heading and its description are what a caller reads instead of the ten paragraphs of the doors themselves.`);
+	assert(groups.size === 1 && !groups.has(""), `the deferred tools share one namespace: ${[...groups].join(" | ") || "(no namespace)"}. The class heading and its description are what a caller reads instead of the ten paragraphs of the tools themselves.`);
 	const [group] = [...groups];
 	const groupDescription = Math.max(...DEFERRED.map((name) => byName.get(name).namespaceDescription));
 	assert(groupDescription > 80 && groupDescription <= 400, `the namespace "${group}" carries a ${groupDescription}-character class description: short enough to read, long enough to say what the class is for.`);
