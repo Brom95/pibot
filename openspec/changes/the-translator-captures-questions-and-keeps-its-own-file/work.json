@@ -1,0 +1,110 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/config/config.go",
+        "internal/config/translator_config_test.go",
+        "internal/config/translator_budget_test.go"
+      ],
+      "notes": [
+        "PIBOT_TRANSLATOR_CONFIG is the test seam for the path, mirroring PI_CONFIG_FILE.",
+        "Config.Translator loses its json tag so Save cannot write translator settings into pibot.json."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/config/config.go",
+        "internal/config/translator_config_test.go"
+      ],
+      "notes": [
+        "Values are carried unchanged: nothing is re-defaulted for a section that predates this change.",
+        "The logged line is what a deploy reads to know the settings moved."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/app/app.go",
+        "internal/app/settings_translator_test.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "TranslatorSettings gains the tool list beside the endpoint and the reader language."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/dialogs.go",
+        "internal/ui/telegram/translator_question_test.go"
+      ],
+      "notes": [
+        "One translation call per option, never one joined call: the model may merge or renumber a list.",
+        "The recommended mark is applied by position, not by comparing the asking side's string with a translated one."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/translator_question_test.go"
+      ],
+      "notes": [
+        "This row exists so the translated path never becomes the only path."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/dialogs.go",
+        "internal/ui/telegram/translator_question_test.go"
+      ],
+      "notes": [
+        "The question record carries the prompt the reader was shown, so the echo names it without asking the service again."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/dialogs.go",
+        "internal/ui/telegram/translator_question_test.go"
+      ],
+      "notes": [
+        "The hook sits before AnswerSoleQuestion, the only door a typed answer travels on."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/source_test.go"
+      ],
+      "notes": [
+        "The command and code-only rules keep standing for every source; only the length rule becomes source-dependent."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/config/config.go",
+        "internal/translate/translate.go",
+        "internal/app/app.go",
+        "internal/translate/translate_test.go"
+      ],
+      "notes": [
+        "The list starts empty on this machine by the reader's tap of 2026-11-26."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/translator_tool_output_test.go"
+      ],
+      "notes": [
+        "Only a block that reports an output is asked about, so one call per reported call and no cache.",
+        "The manager's own block is never mutated: the translation rides a copy."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "BACKLOG.md"
+      ],
+      "notes": [
+        "The figure of 26 seconds per 1000 words is quoted from the F5 entry already standing in BACKLOG.md."
+      ]
+    }
+  }
+}
