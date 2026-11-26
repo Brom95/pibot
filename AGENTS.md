@@ -56,3 +56,18 @@ Behaviour the reader can feel is written in `openspec/` before it is built: prop
 Verify line, archive. Rows are added and closed with `openspec_write` / `openspec_row_close`, not by editing
 `tasks.md`. A test goes red before the code that turns it green, and the evidence under a closed row quotes the
 failure it printed first.
+## How an extension reaches a machine
+
+A unit reaches a pi installation the way the harness installs extensions: a package directory with a `package.json`
+whose `pi` key names its entry points, declared by a `packages` entry in `$PI_CODING_AGENT_DIR/settings.json` written
+with `pi install <path>` — which records a path and copies nothing. Installers write no extension copies and no loose
+skill directories into the agent home any more; a skill travels inside the package that owns it (`pi.skills`), and a
+retired copy is removed only after the installer has compared it with its source. The one file an installer still
+writes there is the bridge's daemon launcher, because the systemd unit runs it (rows 2.2 and 2.3 of
+each-extension-stands-in-its-own-repository, 2026-11-26).
+
+The surface a run is told about is the set of units the harness declares: the surface counts and the mode notice read
+the declared packages and the entry points their own manifests name, so a unit standing in its own repository is
+counted beside the unit that composes the message, and an `npm:` package stays another extension's even when its
+manifest names an entry point.
+
