@@ -90,13 +90,19 @@
     },
     "2.3": {
       "files": [
-        "tools/agent-skills/install.sh",
         "tools/agent-extensions/install.sh",
-        "tools/agent-extensions/installer.test.mjs"
+        "tools/agent-extensions/installer.test.mjs",
+        "tools/agent-skills/install.sh",
+        "tools/agent-skills/installer.test.mjs",
+        "tools/agent-skills/ask-the-master"
       ],
       "notes": [
         "agent_surface keeps the record reading for the unit that is still copied, and gains the harness's listing beside it.",
-        "The generated-file rule of 2026-11-26 (a generated destination is not a difference) stays true for the manifest the bridge installer still writes."
+        "The generated-file rule of 2026-11-26 (a generated destination is not a difference) stays true for the manifest the bridge installer still writes.",
+        "Row 2.2 closed 2026-11-26 (pibot 057e92d): pi install declares pi-workbench and pi-translator beside packages/pibot-agent, and no copy of either unit lands in the package directory.",
+        "Red first as written is now stale and the live numbers replace it: tools/agent-extensions/install.sh --check answers 5 same / 0 differ / 0 missing over ONE unit, and the two installer test files run 35 pass / 1 skip / 0 fail across 2 files - so what this row must take away is tools/agent-skills/install.sh (it still copies tools/agent-skills/ask-the-master into the machine's skills directory) with its installer-test cases, not eight copy lines of two units.",
+        "The surface map today answers copy lines: agent_surface action=map gives extension files 5 lines (same 4, generated 1) each as <installed path> <- <checkout file>, and skills 13 lines with same 1, not installed 7 and source gone 5 - the five sources that left with pi-workbench. agent_surface action=installed already reads the machine's declared packages from /home/brom/.pi/agent/settings.json (6 entries), which is the reading the map half should switch to: name the declared package of each unit rather than a copied file.",
+        "Design the row owes a decision: tools/agent-skills holds only the ask-the-master skill, so retiring its installer means that skill travels as a declared resource (pi.skills) of the bridge package the installer builds, with the copied skill under /home/brom/.pi/agent/skills retired by the retirement step installer.test.mjs already holds for units/workbench."
       ]
     },
     "3.1": {
