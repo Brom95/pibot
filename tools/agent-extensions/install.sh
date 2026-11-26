@@ -317,10 +317,14 @@ record_get() {
   awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${RECORD}" || true
 }
 
+# An optional fourth argument marks a destination this installer generates instead of copies: the line then
+# carries `generated` beside the digest it already had, which is what lets the surface map tell a file it must
+# not diff against a checkout file from one it must (row 1.1 of a-generated-file-is-not-a-difference).
 record_put() {
-  local tmp
+  local tmp mark=''
   tmp="${RECORD}.tmp.$$"
-  { [[ -f "${RECORD}" ]] && awk -F'\t' -v want="$1" '$1 != want' "${RECORD}"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } > "${tmp}" || return 1
+  [[ -z "${4}" ]] || mark=$'\t'"${4}"
+  { [[ -f "${RECORD}" ]] && awk -F'\t' -v want="$1" '$1 != want' "${RECORD}"; printf '%s\t%s\t%s%s\n' "$1" "$2" "$3" "${mark}"; } > "${tmp}" || return 1
   mv "${tmp}" "${RECORD}"
 }
 
@@ -445,9 +449,9 @@ for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
   if [[ "${src}" == "@generated" ]]; then
-    src_file="${MANIFEST_FILE}"; record_src="${INSTALLER_SOURCE}"; src_label="the manifest this installer writes"
+    src_file="${MANIFEST_FILE}"; record_src="${INSTALLER_SOURCE}"; src_label="the manifest this installer writes"; record_mark=generated
   else
-    src_file="${SOURCE_DIR}/${src}"; record_src="${SOURCE_DIR}/${src}"; src_label="${src}"
+    src_file="${SOURCE_DIR}/${src}"; record_src="${SOURCE_DIR}/${src}"; src_label="${src}"; record_mark=''
   fi
   dst="${PACKAGE_DIR}/${rel}"
   [[ -f "${src_file}" ]] || fail "this installer is missing its source: ${src_file}"
@@ -455,12 +459,12 @@ for entry in ${entries}; do
     recorded="$(record_get "${dst}")"
     if [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${dst}")" ]]; then
       install -D -m 644 "${src_file}" "${dst}"
-      record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
+      record_put "${dst}" "$(sha_of "${dst}")" "${record_src}" "${record_mark}"
       log "updated ${dst} - the bytes here were the ones this installer left, and ${src_label} has moved on"
       updated=$((updated + 1))
     elif [[ "${FORCE}" == "1" ]]; then
       install -D -m 644 "${src_file}" "${dst}"
-      record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
+      record_put "${dst}" "$(sha_of "${dst}")" "${record_src}" "${record_mark}"
       log "replaced ${dst} (the bytes here are not the ones this installer wrote; --force)"
       installed=$((installed + 1))
     else
@@ -474,12 +478,12 @@ for entry in ${entries}; do
       fail "refusing to overwrite a file it did not install; rerun with --force to replace it"
     fi
   elif [[ -f "${dst}" ]]; then
-    record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
+    record_put "${dst}" "$(sha_of "${dst}")" "${record_src}" "${record_mark}"
     log "unchanged ${dst}"
     unchanged=$((unchanged + 1))
   else
     install -D -m 644 "${src_file}" "${dst}"
-    record_put "${dst}" "$(sha_of "${dst}")" "${record_src}"
+    record_put "${dst}" "$(sha_of "${dst}")" "${record_src}" "${record_mark}"
     log "installed ${dst}"
     installed=$((installed + 1))
   fi

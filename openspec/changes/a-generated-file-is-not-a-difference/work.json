@@ -1,0 +1,85 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Backlog item 3: the surface map reports the installer-generated manifest as a permanent difference.",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T02:44:15Z",
+    "set_by": "agent",
+    "holder": "01a2141c-314b-73c5-857d-2ef8c1086996",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "record_put grows an optional fourth argument; the walks that copy checkout files keep passing three fields, so their records stay as they are.",
+        "installer.test.mjs already drives the installer into a temp package directory and reads the record afterwards - reuse that harness rather than writing a second one."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "A check that answered: no production change is expected in this row, and the evidence is the count the suite prints."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-provenance.test.mjs"
+      ],
+      "notes": [
+        "surfaceEntryStatus gains the record's digest column and the marker; surfaceMapAnswer's per-surface count map gains a generated entry and prints it in the head line.",
+        "The fixture already builds records by hand (installedPath TAB sha256 TAB sourcePath) - add a fourth TAB field there."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-provenance.test.mjs"
+      ],
+      "notes": [
+        "Compare a sha256 of the bytes read against the record's second field - never against the file named in the third field."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-provenance.test.mjs"
+      ],
+      "notes": [
+        "Records written before this change exist on this machine until the installer re-runs; refusing or silently reclassifying them would either break the answer or lie about it."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The door's description is where a session learns the status words before it meets them in an answer."
+      ]
+    },
+    "3.2": {
+      "files": [],
+      "notes": [
+        "The installer rewrites the record it reads, which is what makes the generated marker reach the map on this machine.",
+        "This row is the machine-side half of the change; the tests above cannot answer it because they build their own records."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "BACKLOG.md"
+      ],
+      "notes": [
+        "The backlog line quotes the live map counts from the previous row, not the change name alone."
+      ]
+    }
+  }
+}
