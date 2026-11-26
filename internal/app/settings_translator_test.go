@@ -6,10 +6,11 @@ import (
 	"github.com/brom/pibot/internal/config"
 )
 
-// Row 4.1 / 2.2 of the-readers-side-of-the-bridge-speaks-his-language: the root is the only place that reads a
-// settings file, and the bridge sees the translator as its own Settings shape. A reader who wrote the section
-// into pibot.json has to find it on the other side of the wiring, and a reader who wrote nothing has to find
-// nothing there.
+// Row 4.1 / 2.2 of the-readers-side-of-the-bridge-speaks-his-language, read through row 1.3 of
+// the-translator-captures-questions-and-keeps-its-own-file: the root is the only place that reads a settings
+// file - the bridge's own, and the translator's own - and the bridge sees the translator as its Settings shape.
+// A reader who wrote translator settings has to find them on the other side of the wiring, and a reader who wrote
+// nothing has to find nothing there.
 //
 // Run: go test ./internal/app/ -run Translator
 
@@ -43,6 +44,21 @@ func TestATranslatorTheReaderTurnedOffReachesTheBridgeTurnedOff(t *testing.T) {
 	}})
 	if settings.Translator.Endpoint != "" || settings.Translator.ReaderLanguage != "" {
 		t.Errorf("a translator the reader turned off is still callable: %+v", settings.Translator)
+	}
+}
+
+// Row 1.3 of the-translator-captures-questions-and-keeps-its-own-file: the tool names the reader wrote in the
+// translator's own settings have to reach the bridge, because the bridge is the side that decides which tool's
+// output it translates.
+func TestTheToolNamesReachTheBridge(t *testing.T) {
+	settings, _ := settingsForConfig(&config.Config{Translator: config.TranslatorConfig{
+		Enabled:        true,
+		Endpoint:       "http://127.0.0.1:18083/v1/chat/completions",
+		ReaderLanguage: "Russian",
+		Tools:          []string{"service_journal", "vcc_recall"},
+	}})
+	if len(settings.Translator.Tools) != 2 || settings.Translator.Tools[0] != "service_journal" || settings.Translator.Tools[1] != "vcc_recall" {
+		t.Fatalf("the tool names stopped on the way to the bridge: %+v", settings.Translator)
 	}
 }
 

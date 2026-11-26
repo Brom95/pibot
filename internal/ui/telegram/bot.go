@@ -633,8 +633,11 @@ type Settings struct {
 	Translator TranslatorSettings
 }
 
-// TranslatorSettings is the bridge's reading of the translator section of pibot.json. It is a standalone
-// service the bridge only calls (tools/translator installs it); the bridge holds no model and starts no process.
+// TranslatorSettings is the bridge's reading of the translator's own settings file (pibot-translator.json, the
+// row the-translator-captures-questions-and-keeps-its-own-file moved it out of the bridge's runtime document).
+// The translator is a standalone service the bridge only calls (tools/translator installs it); the bridge holds
+// no model and starts no process. Tools names the agent tools whose reported output the reader asked to have
+// translated, and an empty list - what the reader gets by writing nothing - means no tool output is translated.
 // MaxBytesPerCall is the largest piece of an answer one call may carry; AnswerBudgetMs is the longest the
 // bridge spends on the pieces of one answer, and zero - the state the reader gets by writing nothing - means
 // no time restriction at all (the reader's word of 2026-11-25: «for long responses, and for any response, we
@@ -646,6 +649,7 @@ type TranslatorSettings struct {
 	TimeoutMs       int
 	MaxBytesPerCall int
 	AnswerBudgetMs  int
+	Tools           []string
 }
 
 // SettingsStore hands back the one setting this side learns from the traffic: the id of the user

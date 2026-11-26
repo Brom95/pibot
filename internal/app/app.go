@@ -296,6 +296,7 @@ func translatorSettingsForConfig(cfg *config.Config) bridge.TranslatorSettings {
 		TimeoutMs:       section.TimeoutMs,
 		MaxBytesPerCall: section.MaxBytesPerCall,
 		AnswerBudgetMs:  section.AnswerBudgetMs,
+		Tools:           section.Tools,
 	}
 }
 

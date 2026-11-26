@@ -6,52 +6,82 @@ import (
 	"testing"
 )
 
-// Row 3.1 of a-long-answer-is-translated-in-chunks-or-says-so. The service cannot be asked what it can
-// hold - measured on this machine, GET /props on the running llama-server answers without any
-// n_ctx or total_tokens key - so the two budgets the answer path needs are settings the reader
-// names, with the defaults the design names, and they stay unreachable when no translator section
-// was written at all.
+// Row 3.1 of a-long-answer-is-translated-in-chunks-or-says-so, read through row 1.1 of
+// the-translator-captures-questions-and-keeps-its-own-file: the two budgets the answer path needs are settings
+// the reader names in the translator's own file, with the default the design names, and they stay unreachable
+// when no translator file was written at all.
 //
 // Run: go test ./internal/config/ -run Budget
 
-func loadSettings(t *testing.T, body string) *Config {
+// loadSettings stands a deployment up: the bridge's runtime file, and - when the caller writes one - the
+// translator's own file beside it, which is where the loader looks when no variable names another place.
+func loadSettings(t *testing.T, bridgeBody string, translatorBodies ...string) *Config {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "pibot.json")
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+	dir := t.TempDir()
+	bridgePath := filepath.Join(dir, ConfigFileName)
+	if err := os.WriteFile(bridgePath, []byte(bridgeBody), 0o600); err != nil {
 		t.Fatalf("seed the settings file: %v", err)
 	}
-	t.Setenv("PI_CONFIG_FILE", path)
+	t.Setenv("PI_CONFIG_FILE", bridgePath)
+	if len(translatorBodies) > 0 {
+		translatorPath := filepath.Join(dir, TranslatorConfigFileName)
+		if err := os.WriteFile(translatorPath, []byte(translatorBodies[0]), 0o600); err != nil {
+			t.Fatalf("seed the translator settings file: %v", err)
+		}
+	}
 	return Load()
 }
 
 func TestTheAnswerBudgetsCarryTheDefaultsTheDesignNames(t *testing.T) {
-	cfg := loadSettings(t, `{"translator":{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian"}}`)
+	cfg := loadSettings(t, `{}`, `{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian"}`)
 	if cfg.Translator.MaxBytesPerCall != 3000 {
 		t.Errorf("maxBytesPerCall: %d, want the design default 3000", cfg.Translator.MaxBytesPerCall)
 	}
-	// The reader's word of 2026-11-25: «for long responses, and for any response, we remove the
-	// time-response limit ... if there is a timeout and you didn't stay within it, submit the report as it
-	// is». A time limit is therefore something only he writes: nothing is defaulted into it.
+	// The reader's word of 2026-11-25: a time limit is something only he writes, so nothing is defaulted into it.
 	if cfg.Translator.AnswerBudgetMs != 0 {
 		t.Errorf("answerBudgetMs: %d - a time restriction was defaulted where the reader named none", cfg.Translator.AnswerBudgetMs)
 	}
 	if cfg.Translator.TimeoutMs != 0 {
 		t.Errorf("timeoutMs: %d - the deadline of one call was defaulted too", cfg.Translator.TimeoutMs)
 	}
+	// The default the bridge filled in lands in the translator's own file, the only file those settings may be
+	// written to, and not in the bridge's runtime document.
+	written, err := os.ReadFile(translatorConfigFileFor(os.Getenv("PI_CONFIG_FILE")))
+	if err != nil {
+		t.Fatalf("reading the translator settings file back: %v", err)
+	}
+	const want = "\"maxBytesPerCall\": 3000"
+	if !contains(string(written), want) {
+		t.Errorf("the default was not written to the translator settings file: %s", written)
+	}
+}
+
+// contains is strings.Contains kept local to this file so the fixture above stays the only thing it compares.
+func contains(haystack string, needle string) bool {
+	return len(needle) == 0 || (len(haystack) >= len(needle) && indexOf(haystack, needle) >= 0)
+}
+
+func indexOf(haystack string, needle string) int {
+	for i := 0; i+len(needle) <= len(haystack); i++ {
+		if haystack[i:i+len(needle)] == needle {
+			return i
+		}
+	}
+	return -1
 }
 
 func TestTheReaderMayNameTheBudgetsHimself(t *testing.T) {
-	cfg := loadSettings(t, `{"translator":{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian","maxBytesPerCall":1200,"answerBudgetMs":9000}}`)
+	cfg := loadSettings(t, `{}`, `{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian","maxBytesPerCall":1200,"answerBudgetMs":9000}`)
 	if cfg.Translator.MaxBytesPerCall != 1200 || cfg.Translator.AnswerBudgetMs != 9000 {
 		t.Errorf("the budgets the reader wrote were not read: %+v", cfg.Translator)
 	}
 }
 
-// No section written is no translator reachable, and the budgets stay at zero rather than being
+// No translator file written is no translator reachable, and the budgets stay at zero rather than being
 // defaulted into a bridge that never asked for one.
-func TestABridgeWithNoTranslatorSectionCarriesNoBudgets(t *testing.T) {
+func TestABridgeWithNoTranslatorFileCarriesNoBudgets(t *testing.T) {
 	cfg := loadSettings(t, `{"workingDir":"/tmp"}`)
 	if cfg.Translator.MaxBytesPerCall != 0 || cfg.Translator.AnswerBudgetMs != 0 {
-		t.Errorf("budgets were invented for a bridge with no translator: %+v", cfg.Translator)
+		t.Errorf("budgets were invented for a bridge with no translator file: %+v", cfg.Translator)
 	}
 }
