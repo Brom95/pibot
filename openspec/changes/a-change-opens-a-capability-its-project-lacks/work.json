@@ -1,0 +1,33 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T09:48:21Z",
+    "set_by": "agent",
+    "holder": "01a21725-3fbf-705a-9780-c9a57ddafa07",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "openspec/changes/a-change-opens-a-capability-its-project-lacks/specs/openspec-workflow-access/spec.md"
+      ],
+      "notes": [
+        "The MODIFIED requirement is copied whole from openspec/specs/openspec-workflow-access/spec.md, with its two scenarios kept and the refusal scenario narrowed to MODIFIED and REMOVED deltas.",
+        "No Go code of this repository changes: the doors are installed from pi-workbench."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "openspec/changes/a-change-opens-a-capability-its-project-lacks/specs/openspec-workflow-access/spec.md"
+      ],
+      "notes": [
+        "The MODIFIED block keeps the requirement heading and both scenario headings the current spec holds; the new behaviour travels as an ADDED requirement in the same delta file."
+      ]
+    }
+  }
+}
