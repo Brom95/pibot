@@ -95,7 +95,15 @@ const QUESTIONNAIRE_DESCRIPTION_BOUND = 1900;
 // bound moves to the figure reached for the same reason it sat at 33000 - growth back into a door is a failing
 // test rather than a note. The trim debt is unchanged: 4447 characters were taken out of deferred text on
 // 2026-11-19, and the hand-off door is the newest reason to trim the three OpenSpec doors that weigh most.
-const DEFERRED_TOTAL_BOUND = 34600;
+// Row 3.5 of a-python-door-shaped-like-bash moved this bound 34 600 -> 36 900, measured 2026-11-27 by this test:
+// 36 823 characters over 13 deferred doors (descriptions 16 445, parameter descriptions 13 603, prompt guidelines
+// 5 179, snippets 1 596). Two things grew it: python_run joined the deferred set, and install.sh brought the
+// installed copy of the workbench unit up to date with its source, which had outgrown the 34 584 this bound was set
+// against on 2026-11-20. The per-description bounds did not move with it - ask_user_question was brought back under
+// its own 1900 by cutting the sentence that repeated what its preview parameters already say - and the trim debt on
+// the three OpenSpec doors, which weigh most (openspec_query alone: description 2 381, parameters 2 599,
+// guidelines 1 363), stands.
+const DEFERRED_TOTAL_BOUND = 36900;
 
 // Row 1.1 of deferred-door-text-is-bounded-and-guidelines-become-refusals: the deferred doors are what a session
 // actually pays, so they get a bound of their own. Measured by this same test on 2026-11-19, before any trim: 11

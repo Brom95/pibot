@@ -34,9 +34,12 @@ adds a silent line saying the request was never executed (measured 2026-11-10: t
 3. **Never offer "neither" or "none of the above" as an option.** The daemon already gives a refusal
    control of its own. A made-up "nothing" option competes with that control and hides the refusal path:
    a reader who taps it answers a question the daemon never asked.
-4. **Keep labels short and put the weight in the description.** Labels are capped by the asking tool
-   (60 characters). The daemon repeats every option as a numbered line in the message body in full and
-   unchanged, so a clipped label never costs an answer - the tap is resolved by position.
+4. **Keep labels short and put the weight in the description.** An option is an object with both fields, written
+   as typed: `options: [{ label: "Archive it", description: "the change is filed and stops being worked" }]` - never a
+   bare string, and never `text` in place of `label`, which is what two refused calls cost a run before this line
+   existed. Labels are capped by the asking tool (60 characters). The daemon repeats every option as a numbered line
+   in the message body in full and unchanged, so a clipped label never costs an answer - the tap is resolved by
+   position.
 5. **Do not number your own options.** The daemon numbers the body lines itself and a tap means a
    position. Double numbering is cosmetic, but a reader who counts lines can count the wrong one.
 6. **A suggested option must be written into the option text.** The asking-side transport carries no
