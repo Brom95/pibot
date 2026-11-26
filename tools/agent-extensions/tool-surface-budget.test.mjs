@@ -30,7 +30,26 @@
 
 import test from "node:test";
 import assert from "node:assert";
-import { makeDeps, makeWorkState, buildTools, standingMachineRules, machineRulesSection, MACHINE_RULES_SECTION } from "./workbench.ts";
+import { existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+const HERE = dirname(fileURLToPath(import.meta.url));
+// The workbench unit's doors are measured from the copy the machine installed (a `pi install` of the pi-workbench
+// repository), because what this test measures is the surface every request of every session on this machine pays
+// - a fact about the installed machine, not about one checkout. Row 2.1 of each-extension-stands-in-its-own-repository
+// moved that unit out of this checkout, so its source is no longer here to import.
+// `pi install <checkout>` records the checkout, so the copy the machine loads is the sibling checkout itself.
+const WORKBENCH_ENTRY = process.env.PI_WORKBENCH_CHECKOUT || join(HERE, "..", "..", "..", "pi-workbench", "units", "workbench", "index.ts");
+if (!existsSync(WORKBENCH_ENTRY)) {
+	console.log("the workbench unit is not reachable at " + WORKBENCH_ENTRY + "; run: pi install <the pi-workbench checkout>");
+}
+const workbenchUnit = await import(WORKBENCH_ENTRY);
+const makeDeps = workbenchUnit.makeDeps;
+const makeWorkState = workbenchUnit.makeWorkState;
+const buildTools = workbenchUnit.buildTools;
+const standingMachineRules = workbenchUnit.standingMachineRules;
+const machineRulesSection = workbenchUnit.machineRulesSection;
+const MACHINE_RULES_SECTION = workbenchUnit.MACHINE_RULES_SECTION;
 // Row 2.1 of bridge-doors-and-session-handoff: what one session pays is built by two units now - the workbench and
 // the bridge unit - so the budget is measured over both. The bridge unit is asked the way pi asks it, by activating
 // it on a host that records what it is handed, because its question door is registered by activate and not by a

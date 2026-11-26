@@ -18,7 +18,9 @@ import { fileURLToPath } from "node:url";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SKILL_INSTALL = join(HERE, "install.sh");
-const SKILL = "openspec-artifact-writing";
+// The one skill this repository writes is the question door of the bridge: the bridge's own door for asking the
+// reader. The OpenSpec and review skills travel with the workbench unit (pi-workbench) and hold their own suite there.
+const SKILL = "ask-the-master";
 
 function run(args, opts) {
 	return spawnSync("bash", [SKILL_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
@@ -104,19 +106,17 @@ test("the installer knows the skill it carries, and lists it", () => {
 	assert.ok(listed.stdout.split("\n").includes(SKILL), "the new skill must be known: " + listed.stdout);
 });
 
-test("a skill installs as a directory whose head is SKILL.md, with its examples beside it", () => {
+test("a skill installs as a directory whose head is SKILL.md, with the files that hang off it", () => {
 	const dest = join(scratch(), "skills");
 	const ran = run(["--dest", dest]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.deepEqual(tree(dest), INSTALLED, "the installed tree is the skill's files, no more and no less");
 	const head = readFileSync(join(dest, SKILL, "SKILL.md"), "utf8");
-	assert.match(head, /^---\nname: openspec-artifact-writing\n/, "the head of a skill is what pi reads to decide when to load it");
+	assert.match(head, /^---\nname: ask-the-master\n/, "the head of a skill is what pi reads to decide when to load it");
 	assert.match(head, /description: /, "and the head says when: " + head.slice(0, 200));
-	// The rules the pointer points at, by the headings it sends a reader to - a pointer without these
-	// behind it points at nothing, so this is the one place where quoting the skill's own headings is right.
-	for (const heading of [/## Name what changes, not the mechanism/, /## The Verify line has to be able to fail/, /## MODIFIED means copied/]) {
-		assert.ok(heading.test(head), "the skill must carry the section " + heading + ": " + head);
-	}
+	// The headings a skill's pointer points at are guarded by the suite of the repository that writes the skill.
+	// The three headings this case used to quote belong to the OpenSpec artifact-writing skill, which travels with
+	// the workbench unit; pi-workbench/measure/skill-structure.test.mjs holds them there.
 	assert.ok(ran.stdout.includes(join(dest, SKILL, "SKILL.md")), "the report names what it wrote: " + ran.stdout);
 });
 
@@ -176,7 +176,7 @@ test("a skill without its head is not a skill, and is not installed", () => {
 test("a file the reader edited in his own skills directory stops the installer and keeps his bytes", () => {
 	const dest = join(scratch(), "skills");
 	assert.equal(run(["--dest", dest]).status, 0);
-	const victim = join(dest, SKILL, "examples.md");
+	const victim = join(dest, SKILL, "SKILL.md");
 	const his = "the reader's own example, written by hand\n";
 	writeFileSync(victim, his);
 	const ran = run(["--dest", dest]);
@@ -187,7 +187,7 @@ test("a file the reader edited in his own skills directory stops the installer a
 	const forced = run(["--dest", dest, "--force"]);
 	assert.equal(forced.status, 0, forced.stderr);
 	assert.match(forced.stdout, /replaced/);
-	assert.equal(readFileSync(victim, "utf8"), readFileSync(join(HERE, SKILL, "examples.md"), "utf8"), "his word replaces it");
+	assert.equal(readFileSync(victim, "utf8"), readFileSync(join(HERE, SKILL, "SKILL.md"), "utf8"), "his word replaces it");
 });
 
 test("the skip switch writes nothing and does not even create the directory", () => {

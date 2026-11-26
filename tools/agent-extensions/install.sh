@@ -12,8 +12,8 @@
 # the entry points instead of leaving the package to conventional discovery:
 #
 #   <dest>/package.json                        the manifest pi reads  (--dest IS this package directory)
-#   <dest>/units/workbench/index.ts            the extension pi loads
-#   <dest>/units/workbench/openspec-core.js    the verb table it imports by a relative name
+#   <dest>/units/pibot-integration/index.ts        the extension pi loads
+#   <dest>/units/pibot-integration/journal-core.js the verb core it imports by a relative name
 #
 # The directory is named units/, not extensions/, on purpose: a manifest and a conventional resource directory
 # in one package are two ways for pi to find the same file, and a path only the manifest knows ends that.
@@ -74,21 +74,16 @@ knew nothing of this repository's files: a missing tool named by a rules table r
 EOF
 }
 
-known_names() { printf "workbench\npibot-integration\n"; }
+known_names() { printf "pibot-integration\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
 files_for() {
   case "$1" in
-    # One extension, one directory. The workbench registers what a run asks about its own planning - the OpenSpec
-    # doors, the guards, the prompt composition - and it is where a measured habit of the runs is allowed to turn
-    # into a tool, or into a rewrite of a tool description that already exists. Its core keeps the name of the CLI
-    # it wraps, because that is the fact the file holds.
-    workbench|workbench.ts|openspec|openspec.ts)
-      printf "workbench.ts=units/workbench/index.ts\n"
-      printf "openspec-core.js=units/workbench/openspec-core.js\n"
-      printf "unit-support-core.js=units/workbench/unit-support-core.js\n"
-      ;;
+    # One extension, one directory. The workbench unit - the OpenSpec doors, the guards, the prompt
+    # composition - is no longer shipped from this checkout: it stands in its own repository (pi-workbench) with its
+    # own installer, because pi discovers packages one level under extensions/ and a directory that names a
+    # package and holds nothing installable makes pi list no extension at all (the reader's word of 2026-11-26).
     # The bridge unit: the doors whose act is the bridge's, or whose subject is the process and the service that
     # carry this conversation - the question door for the reader, the one host restart a run may reach, the
     # journal reader (row 2.1 of bridge-doors-and-session-handoff moved them out of the workbench; row 1.1
@@ -346,6 +341,13 @@ legacy_record_sha() {
   awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${LEGACY_RECORD}" || true
 }
 
+# The package's own record: a file this installer wrote inside the package. A unit directory the package held and
+# this run no longer declares is retired by this knowledge, not by the legacy layout's.
+installed_record_sha() {
+  [[ -f "${RECORD}" ]] || return 0
+  awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${RECORD}" || true
+}
+
 # rel inside the old layout -> the source file this installer ships for it.
 legacy_map=""
 for entry in ${entries}; do
@@ -380,6 +382,7 @@ retire_legacy_dir() {
       continue
     fi
     recorded="$(legacy_record_sha "${file}" || true)"
+    [[ -n "${recorded}" ]] || recorded="$(installed_record_sha "${file}")"
     if [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${file}")" ]]; then
       continue
     fi
@@ -404,6 +407,26 @@ retire_legacy_dir() {
 for dir in ${legacy_dirs}; do
   retire_legacy_dir "${dir}"
 done
+
+# Row 2.1 of each-extension-stands-in-its-own-repository: a unit this package used to hold and this run no longer
+# declares is retired from the package itself, by the same rule as a loose directory - only files this installer wrote
+# (bytes equal to a source it ships, or bytes its own record names) are taken away. Left standing, the package would
+# load one unit twice beside the package that now ships it, and pi refuses a tool name claimed twice.
+declared_units=" "
+for entry in ${entries}; do
+  rel="${entry#*=}"
+  case "${rel}" in units/*) ;; *) continue ;; esac
+  unit="${rel#units/}"; unit="${unit%/index.ts}"
+  case " ${declared_units} " in *" ${unit} "*) ;; *) declared_units="${declared_units}${unit} ";; esac
+done
+if [[ -d "${DEST_DIR}/units" ]]; then
+  for dir in "${DEST_DIR}"/units/*/; do
+    [[ -d "${dir}" ]] || continue
+    name="$(basename "${dir}")"
+    case " ${declared_units} " in *" ${name} "*) continue ;; esac
+    retire_legacy_dir "${dir%/}"
+  done
+fi
 
 # The record of that layout describes files that no longer exist. Once nothing it names stands, it goes with
 # them - a stale record would otherwise answer the provenance question with directories this machine no longer
