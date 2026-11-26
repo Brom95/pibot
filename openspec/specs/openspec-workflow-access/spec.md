@@ -741,12 +741,14 @@ checklist SHALL find nothing to say about a row number and a group that disagree
 ### Requirement: An artifact is written whole through the door
 
 The writing door SHALL write a change's `proposal.md`, `design.md` and `tasks.md`, and a delta under
-`specs/<capability>/spec.md`, from content the call carries, and it SHALL refuse a delta whose capability has no
-directory under `openspec/specs/`, naming the capabilities that do.
+`specs/<capability>/spec.md`, from content the call carries. It SHALL refuse a delta that claims to change a
+capability the project holds no directory for, naming the capabilities that do; a delta of ADDED requirements may
+open such a capability, and its answer SHALL name the capability as new and say that creating its directory under
+`openspec/specs/` belongs to the archive.
 
 #### Scenario: A named capability that does not exist is refused
 
-- **WHEN** a call writes a delta under a capability directory that is not in the project's specs
+- **WHEN** a call writes a delta that carries MODIFIED or REMOVED requirements under a capability directory that is not in the project's specs
 - **THEN** the call is refused, no file is created, and the answer lists the capabilities the project holds
 
 #### Scenario: The guidance of the kind reaches the caller
@@ -781,3 +783,36 @@ answer it.
 
 - **WHEN** the argument lists of the three doors are read together
 - **THEN** no question appears in two lists, and each list names the door where the missing question lives
+
+### Requirement: A backlog item is opened as a change
+
+An item of work the project has accepted but does not intend to work today SHALL enter the project as an active
+change whose proposal names the problem and the capability it will touch, and SHALL carry no task rows until it is
+picked up. The project SHALL NOT keep a list of such items in a file its tools do not read.
+
+#### Scenario: An idea is queued rather than written into a file
+
+- **WHEN** a run is asked to record work the project wants but will not start now
+- **THEN** it opens a change carrying a proposal, and the project's change list names that change
+- **AND** no checklist row is written for work nobody has taken
+
+#### Scenario: The change answer tells a queued item from worked business
+
+- **WHEN** the active-change answer is taken over a project holding one change with rows and one change with a proposal and no rows
+- **THEN** each line says which of the two it is, and the counts of open rows are not mixed between them
+
+#### Scenario: A queued item is picked up
+
+- **WHEN** a run takes a queued change and writes its first row
+- **THEN** the row arrives through the row door with the files it touches and the notes it needs, and the change reads as work in progress from that write
+
+### Requirement: A change may open a capability its project does not hold
+
+A delta whose requirements are all ADDED SHALL be written for a capability the project holds no directory for, and
+the answer SHALL name the capability as new and name the archive as what creates its directory under
+`openspec/specs/`.
+
+#### Scenario: A delta of added requirements opens a capability
+
+- **WHEN** a call writes a delta whose requirements are all ADDED under a capability name the project holds no directory for
+- **THEN** the delta is written inside the change and the answer names the capability as new
