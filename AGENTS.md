@@ -71,3 +71,7 @@ The tools a run is told about are the tools of the units the harness declares: t
 message read the declared packages and the entry points their own manifests name, so a unit in its own repository is
 counted with the unit that composes the message, and a package installed from npm belongs to its own extension even
 when its manifest names an entry point.
+
+## Where a reader message goes
+
+A message the reader sends during work becomes one of three things before the run goes on: a row or a note in an open change, a rule written into a rules file the run names, or a new change proposal; the run's final message says which one it became and where it stands. This repository's rules file and the agent-home rules file are written with the same sentence, not a paraphrase of it.
