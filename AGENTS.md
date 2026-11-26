@@ -16,7 +16,7 @@ before the first line is written: can this be installed into any pi installation
   No extension test is written in the bridge for a unit that is not part of `pibot-integration`.
   (The reader's word, 2026-11-26.)
 
-Measured 2026-11-26, `openspec_query { action: "surface" }`: `source extension units (7)` - `ask-user`,
+Measured 2026-11-26, `agent_surface { action: "source-units" }`: `source extension units (7)` - `ask-user`,
 `effective-config`, `journald-reader`, `openspec-tool`, `session-tools`, `telegram-user-ask`, `vcc-recall` -
 while the installed copies are two packages, `workbench` (471 KB) and `pibot-integration` (27 KB). The seven
 units are not each installable on their own, so the standing shape is: keep the umbrella, split the doors that
