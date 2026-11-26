@@ -43,7 +43,7 @@ var finalArrows = map[string]finalRow{
 	// The translator client of the-readers-side-of-the-bridge-speaks-his-language (2.1, 2.2): a leaf like
 	// internal/config. It speaks the HTTP shape of one OpenAI-compatible completion endpoint and names no
 	// layer - neither Telegram nor pi nor a model process - so either side could ask it and replacing the
-	// service behind it touches no layer. The service itself is installed outside the tree (tools/translator).
+	// service behind it touches no layer. The service itself is installed outside this tree, in its own repository.
 	"internal/translate": {imports: nil, because: "2.1: a client of a standalone translation service on the machine; a leaf that names no layer and reaches nothing inside the tree"},
 	"internal/manager":   {[]string{"internal/agent", "internal/contract", "internal/ui"}, "5.1 and 16.13: the centre drives the agent port, answers the presentation port and speaks the shared vocabulary - and names no implementation (14.5)"},
 	// The one concrete interface side, since row 16.14 (Decision 18) took the bridge into it. Each edge

@@ -635,7 +635,7 @@ type Settings struct {
 
 // TranslatorSettings is the bridge's reading of the translator's own settings file (pibot-translator.json, the
 // row the-translator-captures-questions-and-keeps-its-own-file moved it out of the bridge's runtime document).
-// The translator is a standalone service the bridge only calls (tools/translator installs it); the bridge holds
+// The translator is a standalone service the bridge only calls (installed from its own repository); the bridge holds
 // no model and starts no process. Tools names the agent tools whose reported output the reader asked to have
 // translated, and an empty list - what the reader gets by writing nothing - means no tool output is translated.
 // MaxBytesPerCall is the largest piece of an answer one call may carry; AnswerBudgetMs is the longest the

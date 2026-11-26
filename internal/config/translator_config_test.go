@@ -11,7 +11,7 @@ import (
 )
 
 // Rows 1.1 and 1.2 of the-translator-captures-questions-and-keeps-its-own-file: the translator is a service of
-// its own (tools/translator installs it, ARCHITECTURE.md names a service like it as a standalone unit), so its
+// its own (its own repository installs it, ARCHITECTURE.md names a service like it as a standalone unit), so its
 // settings live in a file of their own instead of a section inside the bridge's runtime document. A bridge with
 // no such file makes no translation call at all - the state a reader who never asked for a translator is in.
 //

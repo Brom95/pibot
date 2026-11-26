@@ -174,7 +174,7 @@ package's and the layout it replaced — so a machine in the middle of the upgra
 **Only the bridge unit is tied to the Go package.** The reader's word of 2026-11-25: the unit that integrates with
 pibot (`pibot-integration`) is the one extension allowed to depend on the Go bridge, because what it does is
 answer the bridge's own doors. Everything else this repository puts on the machine - the workbench doors, the
-skills, a service like the translator under `tools/translator` - stands on its own: its own installer, its own
+skills, a service like the translator (a repository of its own: pi-translator) - stands on its own: its own installer, its own
 record, its own `--check`, and a decision a reader can make about whether it is installed at all. A thing that
 can only be had together with the Go package has no place in this tree. Splitting the current single package
 into units that can each be taken or left is a change of its own, recorded in BACKLOG; nothing here pretends it

@@ -87,7 +87,7 @@ func ConfigFile() string {
 }
 
 // TranslatorConfigFileName is the translator's own settings file. The translator is a service this repository
-// installs on its own (tools/translator, its own unit and its own record), so its settings stand beside the
+// installs on its own (its own repository, its own unit and its own record), so its settings stand beside the
 // bridge's runtime file instead of inside it - the shape ARCHITECTURE.md names for a standalone unit.
 const TranslatorConfigFileName = "pibot-translator.json"
 
