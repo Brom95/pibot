@@ -75,7 +75,7 @@ SHALL refuse a leftover it cannot prove it wrote.
 | the install record | .installed-record beside the manifest: one line per file with the installed path, its sha256, the source file it came from, and a generated marker for the manifest the installer wrote; the older name .pibot-installed is migrated by moving the file, never by rewriting it |
 | the declaration the harness holds | asked for with the harness's own package-install command, never written into its settings by hand; PIBOT_PI_BIN names which harness a caller means, and a package under the system temporary directory is a rehearsal that is never offered to the machine |
 | the layout this replaced | the loose unit directories beside the package, retired only when their bytes are the ones this installer ships or the ones its record says were left there; a directory whose bytes are neither stops the run and says which file it is |
-| which unit is tied to the Go bridge | the bridge integration unit is the only one allowed to depend on the Go bridge, because what it does is answer the bridge's own doors; every other thing this repository puts on the machine stands on its own installer, record and check |
+| which unit is tied to the Go bridge | the bridge integration unit is the only one allowed to depend on the Go bridge, because what it does is answer the bridge's own tools; every other thing this repository puts on the machine stands on its own installer, record and check |
 ```
 
 #### Scenario: A unit stands loose beside the package
