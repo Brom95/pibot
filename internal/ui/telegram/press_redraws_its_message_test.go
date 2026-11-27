@@ -128,7 +128,7 @@ func TestEachSettingsFamilyRedrawsItsOwnScreenOnTheMessageItCameFrom(t *testing.
 			// answering any of them, and installing the door through that call would put a nil interface where
 			// the bridge reads a value.
 			if c.first == CadenceActionCallback() {
-				b.cadence = h
+				b.cadence = seamCadence{ports: h}
 			}
 
 			if err := b.HandleCallbackQuery(ctx, pressedOn(601, c.first)); err != nil {

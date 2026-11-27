@@ -32,11 +32,7 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 	// told it was restarted, once, through the centre that carries the fact; the chat is told nothing.
 	if b.runs != nil && b.notices != nil {
 		for _, open := range b.runs.OpenRuns() {
-			chatID, known := open.Chat.Int64()
-			if !known {
-				continue
-			}
-			b.notices.NoteCutRun(chatID, "the daemon restarted while this conversation's run was in progress")
+			b.notices.NoteCutRun(ctx, open.Chat, "the daemon restarted while this conversation's run was in progress")
 		}
 	}
 	// The other half of the row, and the one a graceful restart leaves behind: a run the drain ended is
@@ -49,11 +45,7 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 			if !strings.Contains(strings.ToLower(note.Reason), "restarted") {
 				continue
 			}
-			chatID, known := conv.Int64()
-			if !known {
-				continue
-			}
-			b.notices.NoteCutRun(chatID, note.Reason)
+			b.notices.NoteCutRun(ctx, conv, note.Reason)
 			b.runs.Ledger().ClearStopNote(conv)
 			consumed++
 		}

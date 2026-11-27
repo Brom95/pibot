@@ -44,6 +44,16 @@ type Doors struct {
 	// second way of starting a run.
 	Prompts promptPath
 
+	// Cadence, Usage, Notices and ProjectSource are the doors row 1.6 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration moved onto the centre: how a conversation's run
+	// is delivered, what its session has spent, the notice that a restart cut its run, and which projects the
+	// agent side knows. Each is the orchestration's own answer, reached through the centre rather than handed
+	// to the interface as a port of its own.
+	Cadence       cadenceSettings
+	Usage         usageReader
+	Notices       restartNoticeCarrier
+	ProjectSource projectSource
+
 	// Work is the door onto the planning state of a project directory: which changes are open in it, how
 	// far their rows have come, and what their goals say. The orchestration implements WorkSource and the
 	// value behind it is internal/openspec's reading of the checklist and the work record, handed at the
@@ -94,6 +104,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m}
 	return c
 }

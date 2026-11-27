@@ -20,11 +20,12 @@ type stubPorts struct {
 	prompts    promptDoor
 	sessions   manager.ChatSessionBinder
 	catalog    manager.SessionCatalogReader
-	projects   agent.ProjectSource
 	verbosity  detailDoor
 	statusline statusDoor
-	cadence    manager.StreamCadenceSettings
-	usage      manager.UsageReader
+	cadence    cadenceDoor
+	usage      usageDoor
+	notices    noticeDoor
+	projects   projectDoor
 	commands   commandDoor
 }
 
@@ -102,6 +103,62 @@ func (s seamDetails) SetDetail(_ context.Context, c contract.ConversationID, str
 	}
 	s.ports.SetDetailLevel(chatID, stream, parsed)
 	return nil
+}
+
+// seamCadence, seamUsage, seamNotices and seamProjects answer the seam's settings and registry doors over a
+// stand-in that keeps the orchestration's older shapes (row 1.6 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+type seamCadence struct{ ports manager.StreamCadenceSettings }
+
+func (s seamCadence) DeliveryCadence(c contract.ConversationID) (manager.Cadence, error) {
+	chatID, _ := c.Int64()
+	return s.ports.CadenceMode(chatID), nil
+}
+
+func (s seamCadence) SetDeliveryCadence(_ context.Context, c contract.ConversationID, mode string) error {
+	chatID, _ := c.Int64()
+	return s.ports.SetCadenceMode(chatID, mode)
+}
+
+// usagePort is the orchestration's own shape of the session's figures, kept here because the manager no longer
+// declares it as a port of the bridge (row 1.6 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration): the stand-ins keep answering it, and seamUsage is
+// what turns their answer into the seam's ask.
+type usagePort interface {
+	SessionTokenStats(chatID int64) (input int, output int, total int)
+	SessionContextUsage(chatID int64) (tokens int, window int, percent float64)
+}
+
+type seamUsage struct{ ports usagePort }
+
+func (s seamUsage) SessionUsage(c contract.ConversationID) (int, int, float64, error) {
+	chatID, _ := c.Int64()
+	tokens, window, percent := s.ports.SessionContextUsage(chatID)
+	return tokens, window, percent, nil
+}
+
+func (s seamUsage) SessionTokenUse(c contract.ConversationID) (int, int, int, error) {
+	chatID, _ := c.Int64()
+	input, output, total := s.ports.SessionTokenStats(chatID)
+	return input, output, total, nil
+}
+
+type seamNotices struct{ ports manager.RestartNoticeCarrier }
+
+func (s seamNotices) NoteCutRun(_ context.Context, c contract.ConversationID, reason string) {
+	if chatID, ok := c.Int64(); ok {
+		s.ports.NoteCutRun(chatID, reason)
+	}
+}
+
+type seamProjects struct{ source agent.ProjectSource }
+
+func (s seamProjects) ProjectList(ctx context.Context) ([]agent.ProjectMeta, error) {
+	return s.source.Projects(ctx)
+}
+
+func (s seamProjects) MergedProjectList(ctx context.Context) ([]agent.ProjectMeta, error) {
+	return s.source.MergedProjects(ctx)
 }
 
 // promptPorts is the orchestration's own shape of the prompt path - the same methods the deleted PromptRunner
@@ -261,6 +318,22 @@ func (seamStandIn) LastPromptArrival(context.Context, contract.ConversationID) m
 
 func (seamStandIn) CloseRuns(context.Context) {}
 
+func (seamStandIn) DeliveryCadence(contract.ConversationID) (manager.Cadence, error) {
+	return manager.CadenceDefault, nil
+}
+
+func (seamStandIn) SetDeliveryCadence(context.Context, contract.ConversationID, string) error { return nil }
+
+func (seamStandIn) SessionUsage(contract.ConversationID) (int, int, float64, error) { return 0, 0, 0, nil }
+func (seamStandIn) SessionTokenUse(contract.ConversationID) (int, int, int, error)   { return 0, 0, 0, nil }
+
+func (seamStandIn) NoteCutRun(context.Context, contract.ConversationID, string) {}
+
+func (seamStandIn) ProjectList(context.Context) ([]agent.ProjectMeta, error) { return nil, nil }
+func (seamStandIn) MergedProjectList(context.Context) ([]agent.ProjectMeta, error) {
+	return nil, nil
+}
+
 type stubRuns struct{ *stubAgent }
 type stubSessions struct{ *stubAgent }
 type stubCatalog struct{ *stubAgent }
@@ -270,6 +343,8 @@ type stubStatusline struct{ *stubAgent }
 type stubCadence struct{ *stubAgent }
 type stubUsage struct{ *stubAgent }
 type stubCommands struct{ *stubAgent }
+
+type stubNotices struct{ *stubAgent }
 
 // allPorts is any stand-in that answers every capability the bridge declares - the harnesses some
 // tests already had, which implemented the whole old seam and now implement its seven ports instead.
@@ -295,7 +370,7 @@ type allPorts interface {
 	// same centre value with different names: one is the centre's own reader port, the other is the core's.
 	agent.SessionCatalog
 	manager.SessionNamer
-	manager.UsageReader
+	usagePort
 	manager.RestartNoticeCarrier
 }
 
@@ -333,6 +408,21 @@ func wireAllPorts(b *Bot, h allPorts) {
 	} else {
 		b.prompts = seamStandIn{}
 	}
+	if settings, ok := h.(manager.StreamCadenceSettings); ok {
+		b.cadence = seamCadence{ports: settings}
+	} else {
+		b.cadence = seamStandIn{}
+	}
+	if reader, ok := h.(usagePort); ok {
+		b.usage = seamUsage{ports: reader}
+	} else {
+		b.usage = seamStandIn{}
+	}
+	if carrier, ok := h.(manager.RestartNoticeCarrier); ok {
+		b.notices = seamNotices{ports: carrier}
+	} else {
+		b.notices = seamStandIn{}
+	}
 	// The delivery-cadence door is not installed here. A stand-in that embeds the allPorts interface is
 	// read by Go as answering every capability that interface names, and several dialog stand-ins in this
 	// package do exactly that while answering none of them - so installing the cadence door through this
@@ -340,8 +430,6 @@ func wireAllPorts(b *Bot, h allPorts) {
 	// install the door themselves (inWindowsCadence, stubCadence), and a bridge given no door answers the
 	// cadence the centre states for a chat that chose nothing, which is the answer the delivery path
 	// gives in production as well.
-	b.usage = h
-	b.notices = h
 	if door, ok := h.(manager.DialogDoor); ok {
 		b.dialogs = door
 	}
@@ -352,7 +440,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	// a stand-in that answers it is read through it, and one that does not leaves the
 	// capability absent, which is a test's way of modelling an adapter without it.
 	if source, ok := h.(agent.ProjectSource); ok {
-		b.projects = source
+		b.projects = seamProjects{source: source}
 	}
 	// The core's session port is installed the same way: a stand-in that answers it is read through it,
 	// and one that does not leaves the listing capability absent rather than answered by a copy the centre
@@ -370,11 +458,12 @@ func portsOfStub(a *stubAgent) stubPorts {
 		prompts:    seamPrompts{ports: &stubRuns{a}},
 		sessions:   &stubSessions{a},
 		catalog:    &stubCatalog{a},
-		projects:   &stubProjects{a},
 		verbosity:  seamDetails{ports: &stubVerbosity{a}},
 		statusline: seamSettings{ports: &stubStatusline{a}},
-		cadence:    &stubCadence{a},
-		usage:      &stubUsage{a},
+		cadence:    seamCadence{ports: &stubCadence{a}},
+		usage:      seamUsage{ports: &stubUsage{a}},
+		notices:    seamNotices{ports: &stubNotices{a}},
+		projects:   seamProjects{source: &stubProjects{a}},
 		commands:   seamCommands{ports: &stubCommands{a}},
 	}
 }
@@ -409,5 +498,7 @@ type windowsCadence struct{}
 func (windowsCadence) CadenceMode(int64) manager.Cadence  { return manager.CadenceWindows }
 func (windowsCadence) SetCadenceMode(int64, string) error { return nil }
 
-func inWindowsCadence(b *Bot) { b.cadence = windowsCadence{} }
+// inWindowsCadence gives a bridge the cadence door of a chat that chose the 30-second window, in the seam's
+// shape (row 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+func inWindowsCadence(b *Bot) { b.cadence = seamCadence{ports: windowsCadence{}} }
 

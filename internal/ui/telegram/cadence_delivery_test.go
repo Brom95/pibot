@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"context"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	"log"
@@ -434,6 +435,21 @@ func TestPerBlockCadenceAccumulatesNothing(t *testing.T) {
 type mutableCadence struct {
 	mode manager.Cadence
 	taps []string
+}
+
+// DeliveryCadence and SetDeliveryCadence are the seam's shape of the same two answers (row 1.6 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration): the bridge asks the centre which cadence this
+// conversation holds and writes the one its reader tapped.
+func (c *mutableCadence) DeliveryCadence(contract.ConversationID) (manager.Cadence, error) {
+	if c.mode == "" {
+		return manager.CadenceDefault, nil
+	}
+	return c.mode, nil
+}
+
+func (c *mutableCadence) SetDeliveryCadence(_ context.Context, conv contract.ConversationID, mode string) error {
+	chatID, _ := conv.Int64()
+	return c.SetCadenceMode(chatID, mode)
 }
 
 func (c *mutableCadence) CadenceMode(int64) manager.Cadence {

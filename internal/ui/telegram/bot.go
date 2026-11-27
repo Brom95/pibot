@@ -103,7 +103,8 @@ type Bot struct {
 	// projects is the abstraction's own project port (agent.ProjectSource), the route row
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
-	projects   agent.ProjectSource
+	// projects is the same read the agent side's own door answers, asked through the seam (row 1.6).
+	projects   projectDoor
 	// statusline and verbosity are halves of the centre's side of the seam (row 1.2 of
 	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a conversation's status line is made of and
 	// how much of each stream it shows are asked from the centre that keeps them, not from the orchestration this
@@ -113,8 +114,11 @@ type Bot struct {
 	// cadence is how this chat wants its run delivered: every block as a message of its own, or the
 	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
 	// so the reader's tap takes effect with the next block and never queues behind the run's end.
-	cadence manager.StreamCadenceSettings
-	usage   manager.UsageReader
+	// cadence and usage are halves of the centre's side of the seam (row 1.6 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): how this chat wants its run delivered, and what
+	// its session has spent, are asked from the centre that keeps the chat document and reads the session.
+	cadence cadenceDoor
+	usage   usageDoor
 	// work is the door onto the change the chat's project stands on and how far its task rows have come. The
 	// two elements that show it are drawn from this ask, made while the message is composed: a figure carried
 	// over from the previous message is a figure the reader was told twice.
@@ -127,7 +131,9 @@ type Bot struct {
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
 	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
 	// once, in the agent adapter's words, never as a chat message.
-	notices manager.RestartNoticeCarrier
+	// notices is the centre's own carrier for telling an agent that its session was restarted mid-run
+	// (row 12.7), asked through the seam (row 1.6).
+	notices noticeDoor
 	// The two capabilities this bridge used to discover by asserting on the whole centre. Row 5.1
 	// already stated the rule that a declared capability is not discovered by a dynamic probe; these are
 	// fields now, and nil states that the capability is absent, which the asks answer with a reason
@@ -709,7 +715,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: pm, usage: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: pm, resumer: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -2826,7 +2832,7 @@ func (b *Bot) projectDirs(ctx context.Context) []string {
 		logProjectPortAbsent("Projects")
 		return nil
 	}
-	metas, err := b.projects.Projects(ctx)
+	metas, err := b.projects.ProjectList(ctx)
 	if err != nil {
 		log.Printf("bot: project port Projects: %v", err)
 		return nil
@@ -2841,7 +2847,7 @@ func (b *Bot) mergedProjectDirs(ctx context.Context) []string {
 		logProjectPortAbsent("MergedProjects")
 		return nil
 	}
-	metas, err := b.projects.MergedProjects(ctx)
+	metas, err := b.projects.MergedProjectList(ctx)
 	if err != nil {
 		log.Printf("bot: project port MergedProjects: %v", err)
 		return nil
@@ -3113,7 +3119,11 @@ func (b *Bot) SendCadenceMenu(ctx context.Context, chatID int64, cb *telegram.Te
 func (b *Bot) cadenceCode(chatID int64) Code {
 	want := manager.CadenceDefault
 	if b.cadence != nil {
-		want = b.cadence.CadenceMode(chatID)
+		if got, err := b.cadence.DeliveryCadence(chatRef(chatID)); err == nil {
+			want = got
+		} else {
+			log.Printf("bot: cadence menu chat %d could not ask the centre which cadence this chat holds: %v", chatID, err)
+		}
 	}
 	if want == manager.CadenceWindows {
 		return CadenceWindows
@@ -3156,7 +3166,7 @@ func (b *Bot) handleCadenceSet(ctx context.Context, cb *telegram.TelegramCallbac
 		log.Printf("bot: delivery cadence press chat %d named no cadence: %q", chatID, mode)
 		return b.SendCadenceMenu(ctx, chatID, cb)
 	}
-	if err := b.cadence.SetCadenceMode(chatID, mode); err != nil {
+	if err := b.cadence.SetDeliveryCadence(ctx, chatRef(chatID), mode); err != nil {
 		log.Printf("bot: delivery cadence press chat %d: %v", chatID, err)
 		return b.SendCadenceMenu(ctx, chatID, cb)
 	}
@@ -3831,7 +3841,10 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 				part = name
 			}
 		case "context":
-			ctxTokens, ctxWindow, ctxPercent := b.usage.SessionContextUsage(chatID)
+			ctxTokens, ctxWindow, ctxPercent, usageErr := b.usage.SessionUsage(chatRef(chatID))
+			if usageErr != nil {
+				log.Printf("pibot: the centre could not answer chat %d's context window, so the status line carries no context part: %v", chatID, usageErr)
+			}
 			if visible && ctxWindow > 0 {
 				if ctxPercent > 0 {
 					part = fmt.Sprintf("%.0f%% ctx", ctxPercent)
@@ -3840,7 +3853,10 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 				}
 			}
 		case "tokens":
-			inTok, outTok, total := b.usage.SessionTokenStats(chatID)
+			inTok, outTok, total, tokenErr := b.usage.SessionTokenUse(chatRef(chatID))
+			if tokenErr != nil {
+				log.Printf("pibot: the centre could not answer chat %d's token figures, so the status line carries no token part: %v", chatID, tokenErr)
+			}
 			if visible && total > 0 {
 				if inTok > 0 && outTok > 0 {
 					part = strconv.Itoa(inTok) + ":" + strconv.Itoa(outTok) + "tok"
@@ -5182,7 +5198,11 @@ func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *Draft, canStop bo
 func (b *Bot) chatWantsEachBlock(chatID int64) bool {
 	want := manager.CadenceDefault
 	if b.cadence != nil {
-		want = b.cadence.CadenceMode(chatID)
+		if got, err := b.cadence.DeliveryCadence(chatRef(chatID)); err == nil {
+			want = got
+		} else {
+			log.Printf("bot: delivery chat %d could not ask the centre which cadence this chat holds, so each block goes as its own message: %v", chatID, err)
+		}
 	}
 	return want == manager.CadenceEachBlock
 }

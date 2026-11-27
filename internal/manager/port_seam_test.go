@@ -71,8 +71,11 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// this very file is what proved the move had to take the reader's two project members
 	// with it: a port may not keep a member no call site asks through.
 	moved := map[string]string{
-		"ProjectDirs":       "Projects",
-		"MergedProjectDirs": "MergedProjects",
+		// Row 3.4 put the project read onto the abstraction's own port (agent.ProjectSource), and row 1.6 of
+		// the-bridge-asks-the-centre-where-it-asks-the-orchestration moved the bridge's ask for it onto the seam,
+		// where it is ProjectList and MergedProjectList and the centre reaches the port through its own door.
+		"ProjectDirs":       "ProjectList",
+		"MergedProjectDirs": "MergedProjectList",
 		// Row 3.4 closed the same way, one step later: the three session reads the bridge asked through a
 		// centre-declared reader port are declared in the core's own session port (agent.SessionCatalog in
 		// internal/agent), and the bridge asks them under those names now. The check below is what makes the
@@ -101,6 +104,11 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		"Compact":            "row 1.4: the compression the reader asked for, handed on by manager.Centre.CompactRun",
 		"State":              "row 1.4: what the run is doing, asked of manager.Centre.RunState",
 		"CloseAll":           "row 1.4: the letting-go of every run at shutdown, asked of manager.Centre.CloseRuns",
+		// Row 1.6 took the session's figures the same way: the bridge asks the centre what the conversation's
+		// session has spent, and the centre answers from the session reader it already holds. The port that
+		// carried these two members is gone, because no call site asks through it any more.
+		"SessionTokenStats":   "row 1.6: the tokens a session spent, asked of manager.Centre.SessionTokenUse",
+		"SessionContextUsage": "row 1.6: how full the model's window is, asked of manager.Centre.SessionUsage",
 	}
 	// addedThenMovedToSeam names the two members this package added to the ports that row 1.4 then moved
 	// onto the centre's side of the seam: they were never members of the old 40, so they belong to the added

@@ -38,20 +38,22 @@ var familyCeilings = map[string]int{
 	// Row 1.6 asks for the delivery cadence (3 asks), and row 1.5 for the catalogue reads (3 asks), but
 	// neither has been asked through the seam yet: the ceilings below stand at what was measured, and
 	// the guard fails naming a family whose ceiling was lowered before the move was made.
-	"cadence":     3,
+	// Row 1.6 asks for the delivery cadence (3 asks), the restart notice (2), the project list (2) and the
+	// usage figures (2).
+	"cadence":     0,
 	"catalog":     7,
 	"catalogRead": 3,
 	// Row 1.3 asks for these two families, so their ceiling is written down before the move: the guard
 	// fails naming them until the offered commands and the change the chat stands on are asked through the seam.
 	"commands":    0,
 	"naming":      2,
-	"notices":     2,
-	"projects":    2,
+	"notices":     0,
+	"projects":    0,
 	// Row 1.4 asks for the run-control family: what a reader said, a stop, a compression, the run's state,
 	// what became of the reader's last message, and the letting-go of every run at shutdown.
 	"prompts":     0,
 	"sessions":    24,
-	"usage":       2,
+	"usage":       0,
 	"work":        0,
 }
 

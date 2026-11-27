@@ -40,7 +40,7 @@ func TestBridgeProjectReadsGoThroughTheDeclaredProjectPort(t *testing.T) {
 	b := &Bot{
 		cfg:      &Settings{},
 		tg:       &fakeTransport{},
-		projects: &portProjectStub{dirs: []string{"/tmp/port-only"}, merged: []string{"/tmp/merged-port"}},
+		projects: seamProjects{source: &portProjectStub{dirs: []string{"/tmp/port-only"}, merged: []string{"/tmp/merged-port"}}},
 	}
 
 	if got := b.projectDirs(context.Background()); len(got) != 1 || got[0] != "/tmp/port-only" {

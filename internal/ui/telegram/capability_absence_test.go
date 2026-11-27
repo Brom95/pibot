@@ -112,11 +112,12 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	// The delivery cadence travels on its own door (send-each-block-as-its-own-message row 4.1), and the
 	// value the reader chose through a tap is the value the delivery path reads back through the same
 	// record - which is the property that makes the menu's promise and the stream's behaviour one fact.
-	if err := b.cadence.SetCadenceMode(4242, string(manager.CadenceWindows)); err != nil {
-		t.Fatalf("SetCadenceMode through the cadence door: %v", err)
+	if err := b.cadence.SetDeliveryCadence(context.Background(), contract.ConversationIDFromInt64(4242), string(manager.CadenceWindows)); err != nil {
+		t.Fatalf("SetDeliveryCadence through the cadence door: %v", err)
 	}
-	if got := b.cadence.CadenceMode(4242); got != manager.CadenceWindows {
-		t.Fatalf("CadenceMode through the cadence door = %q, want the value the tap stored", got)
+	got, err := b.cadence.DeliveryCadence(contract.ConversationIDFromInt64(4242))
+	if err != nil || got != manager.CadenceWindows {
+		t.Fatalf("DeliveryCadence through the cadence door = %q (%v), want the value the tap stored", got, err)
 	}
 	// The project read now travels on the abstraction's port, so this is the port the
 	// test installs and the route it asserts: the bridge asks agent.ProjectSource, not

@@ -72,6 +72,32 @@ type promptDoor interface {
 	AbortTurn(ctx context.Context, c contract.ConversationID) error
 }
 
+// cadenceDoor, usageDoor, noticeDoor and projectDoor are the settings and registry halves of the same seam
+// (row 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): how this conversation's run is
+// delivered, what its session has spent, the notice that a daemon restart cut its run, and which projects the
+// agent side knows.
+//
+// DeliveryCadence takes no context on purpose: it is a read of state the centre keeps, asked at the moment a
+// block or a menu is composed, and neither of those moments is inside a request being served.
+type cadenceDoor interface {
+	DeliveryCadence(c contract.ConversationID) (manager.Cadence, error)
+	SetDeliveryCadence(ctx context.Context, c contract.ConversationID, mode string) error
+}
+
+type usageDoor interface {
+	SessionUsage(c contract.ConversationID) (tokens int, window int, percent float64, err error)
+	SessionTokenUse(c contract.ConversationID) (input int, output int, total int, err error)
+}
+
+type noticeDoor interface {
+	NoteCutRun(ctx context.Context, c contract.ConversationID, reason string)
+}
+
+type projectDoor interface {
+	ProjectList(ctx context.Context) ([]agent.ProjectMeta, error)
+	MergedProjectList(ctx context.Context) ([]agent.ProjectMeta, error)
+}
+
 // centreSide is the whole of the centre's side of the seam this bridge asks through: the seam's own host asks plus
 // every half declared above. The composition root hands one value that answers all of it - the centre it raised -
 // and a bridge handed a value that answers less does not start, rather than discovering the gap when a reader asks.
@@ -82,6 +108,10 @@ type centreSide interface {
 	commandDoor
 	workDoor
 	promptDoor
+	cadenceDoor
+	usageDoor
+	noticeDoor
+	projectDoor
 }
 
 // A centre that stops answering one of these halves stops this package compiling, instead of drifting back into

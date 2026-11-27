@@ -91,11 +91,9 @@ type RestartNoticeCarrier interface {
 	NoteCutRun(chatID int64, reason string)
 }
 
-// UsageReader is what the bridge asks for the size of what a session has already spent and how close that leaves the model's window.
-type UsageReader interface {
-	SessionTokenStats(chatID int64) (input int, output int, total int)
-	SessionContextUsage(chatID int64) (tokens int, window int, percent float64)
-}
+// UsageReader is gone (row 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a session has
+// spent is asked of the centre through SessionUsage and SessionTokenUse, and the centre answers it from the session
+// reader it already holds. TestTheBridgeAsksOnlyWhatItsPortsDeclare is what noticed that no call site asked it.
 
 // The compile-time half: a Manager that stops answering one of the ports the bridge asks
 // through stops compiling, rather than losing a capability in front of a reader.
@@ -108,5 +106,4 @@ var (
 	_ SessionCatalogReader  = (*Manager)(nil)
 	_ SessionNamer          = (*Manager)(nil)
 	_ agent.ProjectSource   = (*Manager)(nil)
-	_ UsageReader           = (*Manager)(nil)
 )
