@@ -23,10 +23,9 @@ There are two different uses of that word here, and only one of them is a tool. 
 - `harness-boundary` - a compaction names the recall tool.
 - `machine-web-access` - the machine sweeps search engines through its web-search tool.
 - `agent-host-restart` - an owed wake-up names the tool the reader can reach.
-- `agent-tool-evaluation` - its Purpose says tool; its requirements are unchanged.
 
 ## Impact
 
 - `tools/agent-extensions/pibot-integration.ts` and its wiring tests, `installer.test.mjs`, `mode-visibility.test.mjs`, `tool-surface-budget.test.mjs`, `journal.wiring.test.mjs`, the ask tool's tests.
 - Go text that names a tool: `internal/manager`, `internal/translate`, `internal/config`, `internal/app`, `internal/ui/telegram`.
-- `AGENTS.md`, `tools/agent-measure` (a new dated fixture), and the capability specs listed above.
+- `AGENTS.md`, `tools/agent-measure` (its measure program, whose import of a moved file is repaired), and the capability specs listed above. `openspec/specs/agent-tool-evaluation/spec.md` has its Purpose line reworded where it stands: a delta carries requirements, and that capability's requirements are unchanged.

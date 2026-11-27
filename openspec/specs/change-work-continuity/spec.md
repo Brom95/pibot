@@ -105,7 +105,7 @@ of adding nothing. A project with no OpenSpec root gets no briefing, and a sessi
 - **WHEN** a session begins its first run in a project whose OpenSpec root holds no active change and whose archive
   holds at least one change
 - **THEN** that run carries a briefing that says no change is open, names the most recent archived change with its
-  closed, open and total counts, and names the doors that answer the questions about specs, changes and rows
+  closed, open and total counts, and names the tools that answer the questions about specs, changes and rows
 
 #### Scenario: An active change with every row closed still briefs
 
@@ -115,7 +115,7 @@ of adding nothing. A project with no OpenSpec root gets no briefing, and a sessi
 #### Scenario: The quiet briefing is small and names where to ask
 
 - **WHEN** the quiet briefing is read
-- **THEN** it stays inside the bound the open briefing keeps, and it names the doors by the calls the session would
+- **THEN** it stays inside the bound the open briefing keeps, and it names the tools by the calls the session would
   make at them
 
 #### Scenario: A project with no planning at all briefs nothing
@@ -229,7 +229,7 @@ never estimated.
 #### Scenario: The way out is in the same line
 
 - **WHEN** the status line or the reminder speaks of an active goal
-- **THEN** it quotes the call that pauses the work and the call that resumes it, so an active goal is never read as a door with no handle
+- **THEN** it quotes the call that pauses the work and the call that resumes it, so an active goal is never read as a tool with no handle
 
 ### Requirement: An answer to the reader is an interruption the agent declares
 

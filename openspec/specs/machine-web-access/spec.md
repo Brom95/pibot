@@ -7,7 +7,7 @@ What this machine can reach on the public web through its search tools, which se
 
 ### Requirement: The machine sweeps search engines that answer from its own network
 
-The machine's web-search door SHALL sweep a set of search engines declared in the machine's own settings, and that set SHALL include at least one engine measured to answer from this machine's network. The search extension's code is not forked: the set is the configuration its own settings code reads.
+The machine's web-search tool SHALL sweep a set of search engines declared in the machine's own settings, and that set SHALL include at least one engine measured to answer from this machine's network. The search extension's code is not forked: the set is the configuration its own settings code reads.
 
 #### Scenario: a search that should return something does
 

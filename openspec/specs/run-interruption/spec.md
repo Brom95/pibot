@@ -31,7 +31,7 @@ process is being replaced.
 #### Scenario: Reboot asked of a process that cannot be replaced
 
 - **WHEN** a reboot request arrives in a process the composition root did not declare restartable
-- **THEN** the request is refused with the reason the restart door itself gives, and no run is ended on the way to
+- **THEN** the request is refused with the reason the restart tool itself gives, and no run is ended on the way to
   a restart that will not happen
 
 #### Scenario: A held restart and an emergency reboot are different requests
@@ -147,13 +147,13 @@ while no ending was reported for the run it was asked during.
 
 - **WHEN** a reader's stop cut a run, that run reported its end as a failure, and a restart was held
   behind that run
-- **THEN** the restart door is asked once, at that ending, and the chat is not left waiting on a request
+- **THEN** the restart tool is asked once, at that ending, and the chat is not left waiting on a request
   whose run is already over
 
 #### Scenario: A cut nobody acknowledged hands nothing over
 
 - **WHEN** the bridge cut a run and the agent never acknowledged the cut
-- **THEN** the held request stays held, no door is asked, and the drain of the shutdown window is what
+- **THEN** the held request stays held, no tool is asked, and the drain of the shutdown window is what
   decides what becomes of the run
 
 ### Requirement: An ask the bridge gave up on is ended by the bridge
@@ -258,7 +258,7 @@ request and the emergency ask together, and the chat is told which of the two pa
 
 - **WHEN** the record the held request was waiting behind is closed as cut by that escalation, and the run later
   reports an ending anyway
-- **THEN** the restart door is asked once in total for the two requests, and the journal says in words that the
+- **THEN** the restart tool is asked once in total for the two requests, and the journal says in words that the
   held request was escalated rather than left to fire again
 
 #### Scenario: Another chat's held restart is not this emergency's business
