@@ -40,4 +40,5 @@
 
 ## Workflow follow-up
 
-- Archive the change on the reader's named word.
+- Archive the change on the reader's named word. - done 2026-11-27 on the reader's named word, archived as
+  `2026-11-27-a-question-names-the-shape-of-its-options` (1 ADDED synced into openspec/specs/agent-questions/spec.md).

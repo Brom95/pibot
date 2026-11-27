@@ -19,7 +19,11 @@ None.
 
 ### Modified Capabilities
 
-- `agent-instruction-voice` is untouched: this is the shape of a call, not the voice of instruction text. If the wording of the refusal is written as agent-visible text, the change takes `question-dialog-transport` instead - that choice is made when the row is written.
+- `agent-questions` - the shape of an option is stated where a run reads it; the delta under `specs/agent-questions/` carries it.
+
+The voice of instruction text is untouched: this is the shape of a call. Had the refusal's wording itself become
+agent-visible text, this change would have taken the instruction-voice capability instead - no row wrote such text, so it
+did not.
 
 ## Impact
 

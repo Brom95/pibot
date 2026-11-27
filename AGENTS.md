@@ -75,3 +75,5 @@ when its manifest names an entry point.
 ## Where a reader message goes
 
 A message the reader sends during work becomes one of three things before the run goes on: a row or a note in an open change, a rule written into a rules file the run names, or a new change proposal; the run's final message says which one it became and where it stands. This repository's rules file and the agent-home rules file are written with the same sentence, not a paraphrase of it.
+
+- A task row that asks for a live or end-to-end run of the whole system is added to a checklist only on the reader's named word.
