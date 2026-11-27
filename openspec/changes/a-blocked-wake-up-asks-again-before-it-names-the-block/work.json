@@ -1,0 +1,58 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T18:17:20Z",
+    "set_by": "agent",
+    "holder": "01a21de7-5eb9-72f1-b007-ba9d43130088",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1": {
+      "files": [
+        "pibot/internal/agent/pi/raise_diagnosis_shapes_test.go"
+      ],
+      "notes": [
+        "No blocked wake-up carrying the diagnosis has happened on this machine since the build that installed it. Measured 2026-11-27 from the journal of pibot.service: the only line in the window since 2026-11-25 naming a raise that gave up is 2026-11-25 17:35:18, and the artifact now installed was written 2026-11-25T19:04:16Z - later than that failure. The shapes are read by driving real harness processes into them in a scratch working directory, and the row's evidence says that plainly instead of calling it a natural failure."
+      ]
+    },
+    "2": {
+      "files": [
+        "pibot/internal/agent/pi/live.go",
+        "pibot/internal/agent/pi/raise_attempt_policy_test.go"
+      ],
+      "notes": [
+        "raiseReady is the seam: it starts, probes with l.probeWait (quickReadWait today), stops the process, starts a second one and probes again. The guard test drives it with the startFn seam already on the Launcher so the policy is measured without a harness."
+      ]
+    },
+    "3": {
+      "files": [
+        "pibot/internal/manager/selfwake.go",
+        "pibot/internal/ui/telegram/wake_up_raise_diagnosis_wording_test.go"
+      ],
+      "notes": [
+        "The blocked sentence is built at selfwake.go line ~520 and worded for the chat in internal/ui/telegram; both already have guards (selfwake_blocked_visible_test.go, selfwake_blocked_names_the_raise_test.go, wake_up_raise_diagnosis_wording_test.go) that this row widens rather than duplicates."
+      ]
+    },
+    "4": {
+      "files": [
+        "pibot/openspec/changes/a-blocked-wake-up-asks-again-before-it-names-the-block/specs/agent-host-restart/spec.md"
+      ],
+      "notes": [
+        "The requirement to modify is number 12 of agent-host-restart as it stands today: \"A raise that gives up names the read it asked and what it answered\". A MODIFIED requirement is copied whole from openspec/specs/agent-host-restart/spec.md and widened, not rewritten from memory."
+      ]
+    },
+    "5": {
+      "files": [
+        "pibot"
+      ],
+      "notes": [
+        "The bridge binary at /home/brom/.local/bin/pibot is rebuilt by the reader's restart command; this run can build and test but cannot put the new binary in front of the running service."
+      ]
+    }
+  }
+}

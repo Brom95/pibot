@@ -51,6 +51,16 @@ const defaultTurnWait = 30 * time.Minute
 // Launcher.probeWait rather than sitting through this one.
 const quickReadWait = 15 * time.Second
 
+// freshRaiseReadWait bounds the readiness read asked of a process this raise has just started. Measured
+// on this machine with
+// PIBOT_RAISE_PROBE=1 go test ./internal/agent/pi -run TestRaiseDiagnosisShapes -v -count=1
+// (2026-11-27): three freshly raised harnesses answered their first state read in 586 ms, 588 ms and
+// 591 ms, and the reading of 2026-11-25 put the first usable read at +450 ms with no session of its
+// own, at +1.009 s over this repository and at +1.214 s over the largest session record here. Eight
+// seconds is the widest of those with room. The 15 s of quickReadWait belongs to the first read, which
+// waits out a process that may be wedged; a second full bound buys nothing a fresh process can answer.
+const freshRaiseReadWait = 8 * time.Second
+
 // Launcher raises pi processes and answers, by conversation, what a centre may ask of one.
 type Launcher struct {
 	cliPath string
@@ -59,6 +69,11 @@ type Launcher struct {
 	// probeWait bounds one state read of the readiness probe. Production leaves it at quickReadWait;
 	// a test that watches a raise shortens this field rather than sitting through two production bounds.
 	probeWait time.Duration
+
+	// freshProbeWait bounds the readiness read asked of a process this raise has just started. The two
+	// reads ask different questions: the first waits out a process that may be wedged, the second asks
+	// one that began seconds ago. A test stands its own bound in here as well.
+	freshProbeWait time.Duration
 
 	// startFn is the spawn, and the seam a test stands something in for. The default is this package's
 	// own raising of a pi rpc process; a test that wants to watch a raise, a probe or a replacement
@@ -77,7 +92,7 @@ func NewLauncher(cliPath string, args []string) *Launcher {
 	// process belong to: the configured value is a command name the environment resolves, and the
 	// resolution is the only way to tell two installs of the same machine apart afterwards.
 	LogResolvedCLI(cliPath)
-	return &Launcher{cliPath: cliPath, args: args, probeWait: quickReadWait, live: map[contract.ConversationID]*live{}}
+	return &Launcher{cliPath: cliPath, args: args, probeWait: quickReadWait, freshProbeWait: freshRaiseReadWait, live: map[contract.ConversationID]*live{}}
 }
 
 // The ports this side answers, proven by a compile rather than by a test that happens to call one
@@ -184,7 +199,9 @@ func (l *Launcher) raiseReady(ctx context.Context, start func(context.Context, s
 		if err != nil {
 			return nil, err
 		}
-		attempt, ready = answersAStateRead(ctx, cli, time.Since(raised), l.probeWait)
+		// The process behind this read was started a moment ago: quickReadWait is the bound for
+		// waiting out a wedged one, and this read is not that.
+		attempt, ready = answersAStateRead(ctx, cli, time.Since(raised), l.freshProbeWait)
 		attempts = append(attempts, attempt)
 		if !ready {
 			_ = cli.Stop(context.WithoutCancel(ctx))
@@ -225,16 +242,23 @@ func answersAStateRead(ctx context.Context, cli *Client, asked time.Duration, wa
 	if wait <= 0 {
 		wait = quickReadWait
 	}
+	// A process this client already knows is gone cannot answer, and asking it costs the whole bound for
+	// a verdict this side holds before the write leaves. Measured 2026-11-27 on this machine: a state read
+	// asked of a process that had been ended for under a second waited 15.000452142 s.
+	beforeFrames, exitedBefore, _ := cli.ChannelState()
+	if exitedBefore {
+		return stateReadAttempt{asked: asked, took: 0, bound: wait, outcome: "the read was not asked: the process had already exited", observed: whatTheProcessDid(cli, beforeFrames)}, false
+	}
 	probeStart := time.Now()
 	path, id, err := cli.SessionInfo(probeContext(ctx, wait))
 	took := time.Since(probeStart)
 	if err != nil {
-		return stateReadAttempt{asked: asked, took: took, outcome: fmt.Sprintf("the read get_state failed: %v", err), observed: whatTheProcessDid(cli)}, false
+		return stateReadAttempt{asked: asked, took: took, bound: wait, outcome: fmt.Sprintf("the read get_state failed: %v", err), observed: whatTheProcessDid(cli, beforeFrames)}, false
 	}
 	if path == "" {
-		return stateReadAttempt{asked: asked, took: took, outcome: fmt.Sprintf("the read get_state answered with no session file (session id %q)", id), observed: whatTheProcessDid(cli)}, false
+		return stateReadAttempt{asked: asked, took: took, bound: wait, outcome: fmt.Sprintf("the read get_state answered with no session file (session id %q)", id), observed: whatTheProcessDid(cli, beforeFrames)}, false
 	}
-	return stateReadAttempt{asked: asked, took: took, outcome: fmt.Sprintf("the read get_state answered with session file %s", path)}, true
+	return stateReadAttempt{asked: asked, took: took, bound: wait, outcome: fmt.Sprintf("the read get_state answered with session file %s", path)}, true
 }
 
 // stateReadAttempt is one readiness probe of one freshly raised process: when it was asked since the
@@ -243,39 +267,60 @@ func answersAStateRead(ctx context.Context, cli *Client, asked time.Duration, wa
 type stateReadAttempt struct {
 	asked   time.Duration
 	took    time.Duration
+	// bound is the wait this read was given before it was called a failure. It travels with the
+	// attempt because the two reads of a raise are not given the same wait, and a reader who
+	// is told only that a read failed cannot tell a running-out from an unbounded wait.
+	bound   time.Duration
 	outcome string
 	// observed names what the process was doing while the read waited: gone, alive and silent, or
 	// alive and printing something that was not the reply asked for.
 	observed string
 }
 
-// whatTheProcessDid reads the channel state of the client the probe just asked, and turns it into the
-// sentence a reader needs to tell the three shapes of a failed raise apart.
-func whatTheProcessDid(cli *Client) string {
+// whatTheProcessDid reads the channel state of the client the probe just asked and turns it into the
+// sentence a reader needs to tell the three shapes of a failed raise apart. beforeFrames is what the
+// channel had already carried when the read began: the sentence is about the wait the probe stood in,
+// not about every line since the process started. Measured 2026-11-27 on a real harness that answered
+// one read and was then stopped: it was named as producing 2 lines, and those 2 lines were its answer
+// to the earlier read.
+func whatTheProcessDid(cli *Client, beforeFrames int) string {
 	if cli == nil {
 		return "no process was attached to the channel"
 	}
 	frames, exited, tail := cli.ChannelState()
+	during := frames - beforeFrames
+	if during < 0 {
+		during = 0
+	}
 	switch {
-	case exited:
-		return "the process had exited"
-	case frames == 0:
-		if tail != "" {
-			return "the process was alive and the channel answered with nothing; its error stream tail: " + tail
-		}
-		return "the process was alive and the channel answered with nothing"
-	default:
-		return fmt.Sprintf("the process was alive and the channel produced %d lines, none of them the reply asked for", frames)
+		case exited:
+			return "the process had exited"
+		case during == 0:
+			if tail != "" {
+				return "the process was alive and the channel answered with nothing; its error stream tail: " + tail
+			}
+			return "the process was alive and the channel answered with nothing"
+		default:
+			return fmt.Sprintf("the process was alive and the channel produced %s while the read waited, none of them the reply asked for", lineCount(during))
 	}
 }
 
-func (a stateReadAttempt) String() string {
-	if a.observed == "" {
-		return fmt.Sprintf("probe asked at +%s and answered in %s: %s",
-			a.asked.Round(time.Millisecond), a.took.Round(time.Millisecond), a.outcome)
+// lineCount says how many lines the channel carried during the wait, in the shape the sentence needs:
+// one line is named as one line, and any other number keeps its digit.
+func lineCount(n int) string {
+	if n == 1 {
+		return "1 line"
 	}
-	return fmt.Sprintf("probe asked at +%s and answered in %s: %s; %s",
-		a.asked.Round(time.Millisecond), a.took.Round(time.Millisecond), a.outcome, a.observed)
+	return fmt.Sprintf("%d lines", n)
+}
+
+func (a stateReadAttempt) String() string {
+	head := fmt.Sprintf("probe asked at +%s and given %s to answer, answered in %s",
+		a.asked.Round(time.Millisecond), a.bound.Round(time.Millisecond), a.took.Round(time.Millisecond))
+	if a.observed == "" {
+		return head + ": " + a.outcome
+	}
+	return head + ": " + a.outcome + "; " + a.observed
 }
 
 // errNoUsableRead names the ending of a raise whose second fresh process answered no usable read.
@@ -443,8 +488,9 @@ func (l *Launcher) PromptRun(ctx context.Context, conv contract.ConversationID, 
 }
 
 // frame builds the command a purpose becomes, composing the text pi is to read. The second answer says
-// whether a cut-run notice was asked to travel in front of the text.
-func (l *Launcher) frame(conv contract.ConversationID, prompt agent.Prompt) (map[string]any, bool, error) {
+// whether a cut-run notice was asked to travel in front of the text. Which conversation the text belongs
+// to is settled by the caller, which holds the client; the command itself carries no conversation.
+func (l *Launcher) frame(_ contract.ConversationID, prompt agent.Prompt) (map[string]any, bool, error) {
 	images := imagesOf(prompt.Images)
 	switch prompt.Purpose {
 	case agent.PurposeJoinsRun:

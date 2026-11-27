@@ -45,6 +45,7 @@ func TestRaiseFailureNamesWhatTheProcessDid(t *testing.T) {
 		harness := writeDummyHarness(t, dir, tc.body)
 		l := NewLauncher(harness, nil)
 		l.probeWait = 150 * time.Millisecond
+		l.freshProbeWait = 150 * time.Millisecond
 		start := time.Now()
 		err := l.Raise(context.Background(), contract.ConversationID("conv-"+tc.name), dir, nil, nil)
 		if err == nil {
@@ -63,6 +64,7 @@ func TestRaiseFailureNamesTheProcessItStarted(t *testing.T) {
 	harness := writeDummyHarness(t, dir, "exit 1")
 	l := NewLauncher(harness, []string{"--thinking", "high"})
 	l.probeWait = 150 * time.Millisecond
+	l.freshProbeWait = 150 * time.Millisecond
 	err := l.Raise(context.Background(), contract.ConversationID("conv-named"), dir, nil, nil)
 	if err == nil {
 		t.Fatal("a raise over a harness that answers nothing was reported as ready")

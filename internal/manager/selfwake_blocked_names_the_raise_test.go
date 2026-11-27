@@ -24,9 +24,9 @@ func TestABlockedWakeUpCarriesTheRaiseDiagnosisToTheConversation(t *testing.T) {
 	ask := "читатель выбрал «перезапусти host сейчас»"
 	raiseErr := errors.New("the harness raised for " + dir + " answered no usable read of itself, twice " +
 		"(started as pi --mode rpc in " + dir + "); " +
-		"attempt 1 - probe asked at +0s and answered in 15.001s: the read get_state failed: pi rpc timeout: " +
+		"attempt 1 - probe asked at +0s and given 15s to answer, answered in 15.001s: the read get_state failed: pi rpc timeout: " +
 		"the harness did not answer the read: context deadline exceeded; the process was alive and the channel answered with nothing; " +
-		"attempt 2 - probe asked at +15.102s and answered in 15s: the read get_state failed: pi process exited " +
+		"attempt 2 - probe asked at +15.102s and given 8s to answer, answered in 8.002s: the read get_state failed: pi process exited " +
 		"while the request was waiting; the process had exited")
 
 	m := NewManager("", nil, "", 2)
@@ -51,7 +51,7 @@ func TestABlockedWakeUpCarriesTheRaiseDiagnosisToTheConversation(t *testing.T) {
 			if report.Kind != contract.ReportSelfRestartWakeBlocked {
 				continue
 			}
-			for _, want := range []string{"started as pi --mode rpc", "the process was alive and the channel answered with nothing", "the process had exited"} {
+			for _, want := range []string{"started as pi --mode rpc", "the process was alive and the channel answered with nothing", "the process had exited", "given 15s to answer", "given 8s to answer"} {
 				if !strings.Contains(report.Detail, want) {
 					t.Errorf("the blocked wake-up report drops %q: %q", want, report.Detail)
 				}

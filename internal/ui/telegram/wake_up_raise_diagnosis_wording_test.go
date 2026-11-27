@@ -17,9 +17,9 @@ import (
 func TestABlockedWakeUpCarriesTheDiagnosisOfTheRaise(t *testing.T) {
 	detail := "the harness raised for /media/brom/storage/Projects/personal/pibot answered no usable read of itself, twice " +
 		"(started as pi --mode rpc --thinking high in /media/brom/storage/Projects/personal/pibot); " +
-		"attempt 1 - probe asked at +0s and answered in 15.001s: the read get_state failed: pi rpc timeout: the harness did not answer the read: context deadline exceeded; " +
+		"attempt 1 - probe asked at +0s and given 15s to answer, answered in 15.001s: the read get_state failed: pi rpc timeout: the harness did not answer the read: context deadline exceeded; " +
 		"the process was alive and the channel answered with nothing; " +
-		"attempt 2 - probe asked at +15.102s and answered in 15s: the read get_state failed: pi process exited while the request was waiting; the process had exited"
+		"attempt 2 - probe asked at +15.102s and given 8s to answer, answered in 8.002s: the read get_state failed: pi process exited while the request was waiting; the process had exited"
 	line := ReportLine(contract.ReportInfo{
 		Kind:    contract.ReportSelfRestartWakeBlocked,
 		Detail:  detail,
@@ -29,7 +29,7 @@ func TestABlockedWakeUpCarriesTheDiagnosisOfTheRaise(t *testing.T) {
 	if line == "" {
 		t.Fatal("a wake-up that could not open its session has no sentence")
 	}
-	for _, want := range []string{"started as pi --mode rpc", "the process was alive and the channel answered with nothing", "the process had exited", "attempt 1", "attempt 2"} {
+	for _, want := range []string{"started as pi --mode rpc", "the process was alive and the channel answered with nothing", "the process had exited", "attempt 1", "attempt 2", "given 15s to answer", "given 8s to answer"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the sentence for the blocked wake-up drops %q: %q", want, line)
 		}
