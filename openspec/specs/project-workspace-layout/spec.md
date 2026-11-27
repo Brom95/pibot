@@ -1,7 +1,10 @@
 # project-workspace-layout Specification
 
 ## Purpose
-TBD - created by archiving change pibot-project-holds-every-unit. Update Purpose after archive.
+Keeps the machine's units - the bridge, the extensions and the services - under one project root as repositories of
+their own, and states how a unit reaches the agent home: as one package the harness declares, with the installer's
+own record beside it. A run standing at the project root is told which roots stand beneath it, and a question about
+a unit is answered from that unit's own root.
 
 ## Requirements
 

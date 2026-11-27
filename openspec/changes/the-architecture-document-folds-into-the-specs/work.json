@@ -15,11 +15,65 @@
     "2.6": {
       "files": [
         "ARCHITECTURE.md",
-        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/project-workspace-layout/spec.md",
-        "openspec/specs/project-workspace-layout/spec.md"
+        "tools/agent-extensions/install.sh",
+        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/project-workspace-layout/spec.md"
       ],
       "notes": [
-        "Row 1.1 found that no spec names packages/pibot-agent or tools/agent-extensions/install.sh (grep pibot-agent over openspec/specs returns nothing), while project-workspace-layout already carries the installer and layout requirements (its scenario at line 37 names an installer run from a unit's checkout)."
+        "Row 1.1 found that no spec names packages/pibot-agent or tools/agent-extensions/install.sh (grep pibot-agent over openspec/specs returns nothing), while project-workspace-layout already carries the installer and layout requirements (its scenario at line 37 names an installer run from a unit's checkout).",
+        "project-workspace-layout has no delta in this change yet - this row writes it.",
+        "install.sh today ships ONE unit (pibot-integration): known_names answers four mappings into units/pibot-integration/ and the workbench unit lives in its own repository (pi-workbench). ARCHITECTURE.md heading 6 still says two units, the workbench and the bridge.",
+        "The install record is .installed-record (install.sh:135,139); .pibot-installed is the name it migrates from (install.sh:140). ARCHITECTURE.md names the legacy name as the record.",
+        "The surface door agent_surface is registered by the workbench unit (pi-workbench/units/workbench/index.ts:2442), not by pibot; this row states what the installer writes, not what that door answers."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "ARCHITECTURE.md",
+        "architecture_test.go",
+        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/layer-boundaries/spec.md"
+      ],
+      "notes": [
+        "The edges are copied from ARCHITECTURE.md heading 1 (the package table, line 25 onward) and heading 2 (the guards), and from the guard's own rows in architecture_test.go: finalArrows line 38, transitionalArrows line 64.",
+        "ARCHITECTURE.md names two guard tests that do not exist in the tree: TestTransitionalRowsAreAuditable and TestExceptionTableHasNoStaleEntry; the tests that exist are TestTransitionalEdgesAreStillTheOnesSignedFor and TestOnlyTheCompositionRootNamesAConcreteAdapter (architecture_test.go).",
+        "ARCHITECTURE.md's package table names no row for internal/translate and carries two rows for internal/ui/telegram (the 16.14 row and a stale one); the spec takes the guard's row.",
+        "The arrow table is stated in the delta as a fenced table so the CLI's 500-character requirement bound is not crossed and the guard test of row 2.5 can read it.",
+        "Line counts (11 227 production lines, 173 methods on *Bot, 272 sites across 68 names) stay out of the spec: no test computes them; they stay in the archived evidence of layered-module-architecture."
+      ]
+    },
+    "2.5": {
+      "files": [
+        "architecture_test.go",
+        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/layer-boundaries/spec.md"
+      ],
+      "notes": [
+        "Worked together with 2.1: the test TestTheSpecTableNamesEveryEdgeTheGuardCarries is the failure row 2.1's Verify line points a reader who deletes an edge at.",
+        "arrowTableHome() reads openspec/specs/layer-boundaries/spec.md first and falls back to any open change's delta for that capability, naming no change, so the guard keeps answering after the archive moves the delta.",
+        "The table is fenced in the spec so the CLI's 500-character requirement bound is not crossed; the reader skips fenced lines the way the CLI's requirement reader does."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "ARCHITECTURE.md",
+        "internal/app/app.go",
+        "internal/app/restart.go",
+        "internal/manager/drain.go",
+        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/layer-boundaries/spec.md"
+      ],
+      "notes": [
+        "heading 3 of ARCHITECTURE.md (line 91) is the source; today's line numbers: agentpi.DefaultStoreDir(cfg.StateFile) at internal/app/app.go:176 (row 1.1 quoted 118 - the file grew since), drainWindowFromEnvironment at app.go:120, declaresRestartability at app.go:67, PIBOT_RESTART_PROJECT_DIR at internal/app/restart.go:31, the run record raised at app.go:345 with its path held by internal/app/run_record_path_test.go, the seam side raised at app.go:349.",
+        "Do not restate what other specs already own: the rebuild directory is telegram-bridge line 1314 and the startup reconcile is telegram-bridge line 1189. This row states who decides and hands down, in the capability that owns the composition root."
+      ]
+    },
+    "2.4": {
+      "files": [
+        "ARCHITECTURE.md",
+        "internal/manager/drain.go",
+        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/run-interruption/spec.md"
+      ],
+      "notes": [
+        "run-interruption has no delta in this change yet - this row writes specs/run-interruption/spec.md.",
+        "The order is measured in Finish (internal/manager/drain.go:487) and its fitting in withDefaults (drain.go:83): grace, cutTurns, waitFor up to grace+cut+delivery, giveUpOn(open records), waitFor to the deadline, giveUpOn(what is left).",
+        "run-interruption already carries 14 requirements including 'Standing still is not how a stop or a reboot spends its time'; this row adds the order itself, not a restatement of that bound."
       ]
     }
   }

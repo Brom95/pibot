@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
@@ -274,6 +275,183 @@ func TestOnlyTheCompositionRootNamesAConcreteAdapter(t *testing.T) {
 		sort.Strings(offenders)
 		t.Fatalf("%d package(s) name a concrete adapter outside the composition root:\n%s\nThe composition root wires adapters; every other package asks an abstraction.",
 			len(offenders), strings.Join(offenders, "\n"))
+	}
+}
+
+
+// specArrowRequirement is the requirement of the layer-boundaries capability that states the arrows this
+// guard checks. The spec's table and the two tables below are one object: this test is what says so, and
+// it is the row a reader who deletes an edge from the spec lands on.
+const specArrowRequirement = "Every arrow a package may cross is stated in this spec"
+
+// arrowTableHome names the file that carries the arrow table: the capability spec itself once the change
+// that moved the facts is archived, or that change's delta while the move still stands in the change. No
+// change is named here, so the reading answers on both sides of the archive.
+func arrowTableHome() (string, error) {
+	places := []string{filepath.Join("openspec", "specs", "layer-boundaries", "spec.md")}
+	changesDir := filepath.Join("openspec", "changes")
+	entries, err := os.ReadDir(changesDir)
+	if err == nil {
+		for _, entry := range entries {
+			if !entry.IsDir() || entry.Name() == "archive" {
+				continue
+			}
+			places = append(places, filepath.Join(changesDir, entry.Name(), "specs", "layer-boundaries", "spec.md"))
+		}
+	}
+	var missing []string
+	for _, place := range places {
+		body, err := os.ReadFile(place)
+		if err != nil {
+			continue
+		}
+		if strings.Contains(string(body), "### Requirement: "+specArrowRequirement) {
+			return place, nil
+		}
+		missing = append(missing, place)
+	}
+	return "", fmt.Errorf("no OpenSpec file states the requirement %q - the arrow table has no home in %s",
+		specArrowRequirement, strings.Join(missing, ", "))
+}
+
+// specArrowRow is one row of the spec's arrow table, as the spec spells it.
+type specArrowRow struct {
+	pkg     string
+	imports []string
+	reason  string
+}
+
+// readArrowTable reads the fenced table out of the requirement named by specArrowRequirement. The package
+// column names the module root the way the tables do - an empty string - and the import column names the
+// leaf as "nothing in this module", which is how the guard spells a nil row.
+func readArrowTable(path string) ([]specArrowRow, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(body), "\n");
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "### Requirement: "+specArrowRequirement {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return nil, fmt.Errorf("%s carries no requirement %q", path, specArrowRequirement)
+	}
+	end := len(lines)
+	for i := start + 1; i < end; i++ {
+		if strings.HasPrefix(lines[i], "### ") || strings.HasPrefix(lines[i], "## ") {
+			end = i
+			break
+		}
+	}
+	var out []specArrowRow
+	inFence := false
+	for i := start + 1; i < end; i++ {
+		line := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(line, "```") {
+			inFence = !inFence
+			continue
+		}
+		if !inFence || !strings.HasPrefix(line, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "|"), "|")
+		if len(cells) < 3 {
+			return nil, fmt.Errorf("%s line %d is not a row of three columns: %s", path, i+1, line)
+		}
+		pkg := strings.Trim(strings.TrimSpace(cells[0]), "`")
+		if pkg == "package" || strings.Trim(pkg, "- ") == "" {
+			continue
+		}
+		importsCell := strings.Trim(strings.TrimSpace(cells[1]), "`")
+		reason := strings.TrimSpace(cells[2])
+		var imports []string
+		if importsCell != "" && importsCell != "nothing in this module" {
+			for _, edge := range strings.Split(importsCell, ",") {
+				edge = strings.Trim(strings.TrimSpace(edge), "`")
+				if edge == "" {
+					continue
+				}
+				imports = append(imports, edge)
+			}
+		}
+		sort.Strings(imports)
+		out = append(out, specArrowRow{pkg: specPackageRel(pkg), imports: imports, reason: reason})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s states requirement %q with no table under it", path, specArrowRequirement)
+	}
+	return out, nil
+}
+
+// specPackageRel spells the spec's name for a package the way the guard's tables spell it. The spec names
+// the module root in words, because a table row cannot hold an empty cell and keep its meaning.
+func specPackageRel(pkg string) string {
+	clean := strings.TrimSpace(pkg)
+	if strings.HasPrefix(clean, "(") {
+		return ""
+	}
+	return clean
+}
+
+// TestTheSpecTableNamesEveryEdgeTheGuardCarries is the fold holding: the arrow rules live in the
+// capability spec, and this file is the guard that checks them, so the two have to be the same table.
+// An edge the spec states and the guard does not carry is a rule with no teeth; an edge the guard carries
+// and the spec does not state is a rule with no home. Both fail here, in both directions.
+func TestTheSpecTableNamesEveryEdgeTheGuardCarries(t *testing.T) {
+	home, err := arrowTableHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readArrowTable(home)
+	if err != nil {
+		t.Fatalf("the arrow table stated in %s cannot be read: %v", home, err)
+	}
+	guarded := map[string][]string{}
+	for pkg, row := range finalArrows {
+		guarded[pkg] = row.imports
+	}
+	for pkg, row := range transitionalArrows {
+		if _, both := guarded[pkg]; both {
+			t.Errorf("package %q is governed by the final table and the transitional table at once - rulesFor answers the first one it finds", pkg)
+		}
+		guarded[pkg] = row.imports
+	}
+	seen := map[string]bool{}
+	var problems []string
+	for _, row := range rows {
+		seen[row.pkg] = true
+		allowed, ok := guarded[row.pkg]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("%s states a row for %q, which neither guard table governs", home, row.pkg))
+			continue
+		}
+		if row.reason == "" {
+			problems = append(problems, fmt.Sprintf("%s states the row for %q with no reason beside it", home, row.pkg))
+		}
+		for _, edge := range allowed {
+			if !contains(row.imports, edge) {
+				problems = append(problems, fmt.Sprintf("the guard lets %q import %q; the spec's row for %q does not name that edge", row.pkg, edge, row.pkg))
+			}
+		}
+		for _, edge := range row.imports {
+			if !contains(allowed, edge) {
+				problems = append(problems, fmt.Sprintf("the spec states %q may import %q; no guard table carries it - the edge the spec promises has nothing enforcing it", row.pkg, edge))
+			}
+		}
+	}
+	for pkg := range guarded {
+		if !seen[pkg] {
+			problems = append(problems, fmt.Sprintf("the guard governs %q and the spec's table carries no row for it", pkg))
+		}
+	}
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		t.Fatalf("the arrows this spec states and the arrows the guard checks are not one table (%s):\n%s",
+			home, strings.Join(problems, "\n"))
 	}
 }
 
