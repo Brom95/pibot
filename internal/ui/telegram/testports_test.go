@@ -608,8 +608,6 @@ func (s seamResume) ResumeRun(ctx context.Context, req agent.ResumeRequest) erro
 	return s.ports.ResumeRun(ctx, req)
 }
 
-
-
 func wireAllPorts(b *Bot, h allPorts) {
 	// The session half is installed through the seam adapters: a stand-in keeps answering the orchestration's
 	// own shapes, and the bridge asks it the conversation question (row 1.5).

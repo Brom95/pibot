@@ -59,7 +59,7 @@ func TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun(t *testing.T) {
 		OnMessage:   "1234",
 	}}
 	b := &Bot{
-		tg:           ft,
+		tg: ft,
 		// The seam's dialog door carries the memory half the re-ask reads, and this stand-in answers that half
 		// under the names the orchestration declares; the answering half is left unheld because this test never
 		// answers a question (row 1.7 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
