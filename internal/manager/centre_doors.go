@@ -54,6 +54,15 @@ type Doors struct {
 	Notices       restartNoticeCarrier
 	ProjectSource projectSource
 
+	// Bindings, SessionStore and Namer are the doors row 1.5 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration moved onto the centre: the registry that binds a
+	// conversation to a session, the session store's own reads, and the name a reader gives the live session.
+	// Each is the orchestration's own answer, reached through the centre rather than handed to the interface as a
+	// port of its own.
+	Bindings     chatSessionBinding
+	SessionStore sessionStoreReader
+	Namer        sessionNamerDoor
+
 	// Work is the door onto the planning state of a project directory: which changes are open in it, how
 	// far their rows have come, and what their goals say. The orchestration implements WorkSource and the
 	// value behind it is internal/openspec's reading of the checklist and the work record, handed at the
@@ -104,6 +113,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m}
 	return c
 }

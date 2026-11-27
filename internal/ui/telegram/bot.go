@@ -58,21 +58,29 @@ type Bot struct {
 	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): the reader's words, his stop, his compression,
 	// the state of the run, what became of his last message, and the closing of every run at shutdown are asked
 	// from the centre that runs them, not from the orchestration this bridge is also handed.
-	prompts  promptDoor
-	sessions manager.ChatSessionBinder
-	catalog  manager.SessionCatalogReader
+	prompts promptDoor
+	// sessions, catalog and catalogRead are the session half of the centre's side of the seam (row 1.5 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): which session a conversation works in and how it
+	// came to be on one, and what the agent's store holds. Each is asked of the centre that keeps the
+	// chat-to-session registry, not of the orchestration this bridge is also handed.
+	sessions chatSessionDoor
+	catalog  sessionStoreDoor
 	// catalogRead is the same centre value asked a different way: which sessions a project holds,
 	// what one session is, and what a finished session holds are capabilities the core already
 	// declares (agent.SessionCatalog), so the bridge asks them through the core's port instead of a
 	// copy declared in the centre's own vocabulary - which is what row 14.3 measured as the coupling,
 	// and why the reader port's ListSessions, SessionEntryByPath and LastQAEntries members are gone.
-	catalogRead agent.SessionCatalog
+	catalogRead sessionRecordDoor
 	// naming is the reader door for session names (row 13.4): the centre puts a name on the session this
 	// chat works in through the agent that is live in it, and sessionLabel shows that name in the button.
 	// Row 14.3 slice 1 tried to ask this door through the core instead and measured the blockers, recorded in
 	// rows 14.3 and 14.5: the door is keyed by a chat, the chat-to-session registry lives with the
 	// orchestration this centre holds, and the abstraction refuses transport words in its method names.
-	naming manager.SessionNamer
+	// naming is the reader's own word for the session a conversation works in, asked of the centre through the
+	// seam (row 1.5); row 14.3 measured why it cannot be asked through the core instead, recorded in rows 14.3
+	// and 14.5: the door is keyed by a conversation, the registry lives with the orchestration, and the
+	// abstraction refuses transport words in its method names.
+	naming sessionNameDoor
 	// sessionKeyMap is this bridge's own mapping between a session file and the short key a session
 	// button carries. It lives here rather than behind the agent seam because the reason it exists is
 	// a Telegram fact - callback_data carries at most 64 bytes, a session record path is far longer -
@@ -104,7 +112,7 @@ type Bot struct {
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
 	// projects is the same read the agent side's own door answers, asked through the seam (row 1.6).
-	projects   projectDoor
+	projects projectDoor
 	// statusline and verbosity are halves of the centre's side of the seam (row 1.2 of
 	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a conversation's status line is made of and
 	// how much of each stream it shows are asked from the centre that keeps them, not from the orchestration this
@@ -287,7 +295,7 @@ func (b *Bot) commandSet(chatID int64) string {
 	if !b.agentWired() {
 		return commandSetHome
 	}
-	if b.sessions.LastDir(chatID) != "" {
+	if b.sessions.ChatWorkingDir(chatRef(chatID)) != "" {
 		return commandSetSession
 	}
 	return commandSetHome
@@ -322,15 +330,15 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		// this chat works in: refreshing every time would throw away the answer a startup
 		// warm just carried in, and re-asking the agent on every menu application is what
 		// the warm exists to avoid.
-			held, heldErr := b.commands.HasCommands(ctx, chatRef(chatID))
-			if heldErr != nil {
-				log.Printf("pibot: menu warm chat=%d could not ask the centre whether a command answer is held: %v", chatID, heldErr)
+		held, heldErr := b.commands.HasCommands(ctx, chatRef(chatID))
+		if heldErr != nil {
+			log.Printf("pibot: menu warm chat=%d could not ask the centre whether a command answer is held: %v", chatID, heldErr)
+		}
+		if !held {
+			if err := b.commands.RefreshCommands(ctx, chatRef(chatID)); err != nil {
+				return err
 			}
-			if !held {
-				if err := b.commands.RefreshCommands(ctx, chatRef(chatID)); err != nil {
-					return err
-				}
-			}
+		}
 	}
 
 	botNames := make(map[string]bool, len(commands))
@@ -472,13 +480,13 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 		// command, and the live capture of 2026-11-06 11:44:02 measured what that cost: 17 commands reported,
 		// 6 offered, 11 held out. What is kept out now is kept out for its name, and it is named in the journal
 		// one line per command, with the reason ComposeMenuReport gives.
-		root := b.sessions.LastDir(chatID)
+		root := b.sessions.ChatWorkingDir(chatRef(chatID))
 		offered, heldBack, withoutRoot := offerableAgentCommands(b.agentCommands(ctx, chatID), root)
 		if withoutRoot {
 			log.Printf("pibot: menu curated chat=%d: no project root resolved for this chat, so %d agent command(s) are not offered; the menu carries this bridge own commands only", chatID, heldBack)
 		}
 		presented = presentAgentCommands(offered)
-	} else if b.agentWired() && b.sessions.LastDir(chatID) == "" {
+	} else if b.agentWired() && b.sessions.ChatWorkingDir(chatRef(chatID)) == "" {
 		// The other half of the same rule: a chat this bridge has an agent answer for, but no resolved
 		// project root to decide ownership against, offers nothing of the agent's. Said out loud, because
 		// the journal line the operator reads next says agent=0, and that number has to be distinguishable
@@ -715,7 +723,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: pm, resumer: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: pm, resumer: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -2378,7 +2386,7 @@ func (b *Bot) HandleProjectCommand(ctx context.Context, msg *telegram.TelegramMe
 		}
 		return b.SendProjectList(ctx, msg.Chat.ID, root, 1, nil)
 	case len(args) > 0 && args[0] == "default":
-		_ = b.sessions.SetRegistered(msg.Chat.ID, "")
+		_ = b.sessions.RememberChatSession(chatRef(msg.Chat.ID), "")
 		return b.Send(ctx, msg.Chat.ID, "Project disconnected. Using default working directory.")
 	}
 	return b.Send(ctx, msg.Chat.ID, "Commands: /project new - create project")
@@ -2405,7 +2413,7 @@ func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.Telegram
 	if err := b.RegisterProject(ctx, cb.Message.Chat.ID, newDir); err != nil {
 		return err
 	}
-	if _, err := b.sessions.Reattach(ctx, cb.Message.Chat.ID, newDir); err != nil {
+	if err := b.sessions.ReattachChatSession(ctx, chatRef(cb.Message.Chat.ID), newDir); err != nil {
 		return err
 	}
 	if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -2473,7 +2481,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	}
 	switch action {
 	case "dir":
-		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, arg); err != nil {
+		if err := b.sessions.RememberChatSession(chatRef(cb.Message.Chat.ID), arg); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, arg, 1, cb)
@@ -2483,7 +2491,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		}
 		return b.editToProjectList(ctx, cb, b.projectRoot())
 	case "new":
-		if _, err := b.sessions.Create(ctx, cb.Message.Chat.ID, arg); err != nil {
+		if err := b.sessions.NewChatSession(ctx, chatRef(cb.Message.Chat.ID), arg); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -2493,17 +2501,17 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	case "projects":
 		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1, cb)
 	case "last":
-		dir := b.sessions.LastDir(cb.Message.Chat.ID)
+		dir := b.sessions.ChatWorkingDir(chatRef(cb.Message.Chat.ID))
 		if dir == "" {
 			dir = b.cfg.WorkingDir
 		}
-		if _, err := b.sessions.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
+		if err := b.sessions.StartChatSession(ctx, chatRef(cb.Message.Chat.ID), dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStartSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
 		}
-		if label := b.sessionLabelForPath(b.catalog.LastSession(cb.Message.Chat.ID)); label != "" {
+		if label := b.sessionLabelForPath(b.catalog.ChatSessionPath(chatRef(cb.Message.Chat.ID))); label != "" {
 			if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
 				return sendErr
 			}
@@ -2610,7 +2618,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		if _, err := b.sessions.Create(ctx, cb.Message.Chat.ID, dir); err != nil {
+		if err := b.sessions.NewChatSession(ctx, chatRef(cb.Message.Chat.ID), dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -2618,17 +2626,17 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "New session created.", "", nil)
 	case "last":
-		dir := b.sessions.LastDir(cb.Message.Chat.ID)
+		dir := b.sessions.ChatWorkingDir(chatRef(cb.Message.Chat.ID))
 		if dir == "" {
 			dir = b.cfg.WorkingDir
 		}
-		if _, err := b.sessions.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
+		if err := b.sessions.StartChatSession(ctx, chatRef(cb.Message.Chat.ID), dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStartSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
 		}
-		if label := b.sessionLabelForPath(b.catalog.LastSession(cb.Message.Chat.ID)); label != "" {
+		if label := b.sessionLabelForPath(b.catalog.ChatSessionPath(chatRef(cb.Message.Chat.ID))); label != "" {
 			if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
 				return sendErr
 			}
@@ -2662,7 +2670,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, root); err != nil {
+		if err := b.sessions.RememberChatSession(chatRef(cb.Message.Chat.ID), root); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, root, 1, cb)
@@ -3274,7 +3282,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 		return nil
 	}
 	projectDir := b.resolveProjectID(projectDirOrIndex)
-	entries, err := b.catalogRead.Sessions(ctx, projectDir)
+	entries, err := b.catalogRead.SessionRecords(ctx, projectDir)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedLoadSessions, err.Error()), "", true, 0); err != nil {
@@ -3429,7 +3437,7 @@ func (b *Bot) sessionLabelForPath(path string) string {
 	// One session, asked by the identity the store gave it. A record this centre does not hold answers
 	// with a refusal rather than a blank, and a button label that cannot be composed is no reason to
 	// tell the reader about it.
-	meta, err := b.catalogRead.SessionByRef(context.TODO(), agent.SessionRef(path))
+	meta, err := b.catalogRead.SessionRecord(context.TODO(), agent.SessionRef(path))
 	if err != nil {
 		return ""
 	}
@@ -3468,13 +3476,13 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 	if b.sessionCapabilityAbsent(ctx, cb.Message.Chat.ID) {
 		return nil
 	}
-	if _, err := b.sessions.Reattach(ctx, cb.Message.Chat.ID, dir); err != nil {
+	if err := b.sessions.ReattachChatSession(ctx, chatRef(cb.Message.Chat.ID), dir); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedAttachToProject, err.Error()), "", nil)
 	}
-	if err := b.sessions.SwitchSession(ctx, cb.Message.Chat.ID, sessionPath); err != nil {
+	if err := b.sessions.MoveChatToSession(ctx, chatRef(cb.Message.Chat.ID), sessionPath); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedOpenSession, err.Error()), "", nil)
 	}
-	exchanges, err := b.catalogRead.History(ctx, agent.SessionRef(sessionPath), 2)
+	exchanges, err := b.catalogRead.SessionExchanges(ctx, agent.SessionRef(sessionPath), 2)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedLoadSessionAnswers, err.Error()), "", nil)
 	}
@@ -3533,7 +3541,7 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 	// Which sessions are finished is the centre's answer rather than something this bridge works out of
 	// a listing and hands back (row 3.4 of layered-module-architecture): the centre holds the
 	// conversations, so it keeps the sessions they are on out of the removal.
-	removed, err := b.catalog.DeleteCompletedSessions(projectDir)
+	removed, err := b.catalog.ClearFinishedSessions(projectDir)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedDeleteSessions, err.Error()), "MarkdownV2", nil)
 	}
@@ -3545,7 +3553,7 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 
 // RegisterProject stores the project directory for a chat.
 func (b *Bot) RegisterProject(ctx context.Context, chatID int64, dir string) error {
-	return b.sessions.SetRegistered(chatID, dir)
+	return b.sessions.RememberChatSession(chatRef(chatID), dir)
 }
 
 // CurrentProject returns the registered project directory for a chat.
@@ -3553,7 +3561,7 @@ func (b *Bot) CurrentProject(chatID int64) string {
 	if !b.agentWired() {
 		return ""
 	}
-	return b.sessions.LastDir(chatID)
+	return b.sessions.ChatWorkingDir(chatRef(chatID))
 }
 
 // splitCallbackData splits a callback payload into action and argument.
@@ -3781,7 +3789,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	if err != nil || state == "" {
 		state = "idle"
 	}
-	project := b.sessions.LastDir(chatID)
+	project := b.sessions.ChatWorkingDir(chatRef(chatID))
 	name := ProjectName(project)
 	if name == "" {
 		name = project
@@ -3865,7 +3873,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 				}
 			}
 		case "session":
-			part = b.catalog.SessionName(chatID)
+			part = b.catalog.ChatSessionTitle(chatRef(chatID))
 		case "change":
 			if change := changeWork(); change != nil {
 				part = change.Name
@@ -3915,7 +3923,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 func (b *Bot) serviceStatusMessage() string {
 	sessions := 0
 	if b.agentWired() {
-		sessions = b.sessions.SessionCount()
+		sessions = b.sessions.LiveChatSessions()
 	}
 	maxSessions := b.cfg.MaxSessions
 	if maxSessions <= 0 {
@@ -3999,7 +4007,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if err := b.RegisterProject(ctx, msg.Chat.ID, newDir); err != nil {
 			return b.Send(ctx, msg.Chat.ID, Failure(FailedRegisterProject, err.Error()))
 		}
-		if _, err := b.sessions.Reattach(ctx, msg.Chat.ID, newDir); err != nil {
+		if err := b.sessions.ReattachChatSession(ctx, chatRef(msg.Chat.ID), newDir); err != nil {
 			return b.Send(ctx, msg.Chat.ID, Failure(FailedReattach, err.Error()))
 		}
 		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
@@ -4030,7 +4038,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if dir == "" {
 			dir = b.cfg.WorkingDir
 		}
-		if _, err := b.sessions.Create(ctx, msg.Chat.ID, dir); err != nil {
+		if err := b.sessions.NewChatSession(ctx, chatRef(msg.Chat.ID), dir); err != nil {
 			return b.Send(ctx, msg.Chat.ID, Failure(FailedCreateNewSession, err.Error()))
 		}
 		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
@@ -4069,7 +4077,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		// is live in it - the centre refuses to write a name into a finished record - and "-" is the word that
 		// clears one, because an empty argument is what the reader needs to ask what the name is.
 		if len(args) == 0 {
-			if current := b.naming.ChatSessionName(msg.Chat.ID); current != "" {
+			if current := b.naming.ChatSessionName(chatRef(msg.Chat.ID)); current != "" {
 				return b.Send(ctx, msg.Chat.ID, "This session is named: "+current+"\n/name <name> renames it, /name - clears the name.")
 			}
 			return b.Send(ctx, msg.Chat.ID, "This session has no name. /name <name> gives it one, /name - clears it.")
@@ -4078,7 +4086,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if asked == "-" {
 			asked = ""
 		}
-		if _, err := b.naming.NameChatSession(ctx, msg.Chat.ID, asked); err != nil {
+		if _, err := b.naming.NameChatSession(ctx, chatRef(msg.Chat.ID), asked); err != nil {
 			return b.Send(ctx, msg.Chat.ID, "Cannot name this session: "+err.Error())
 		}
 		if asked == "" {
@@ -4089,7 +4097,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if len(args) == 0 {
 			return b.Send(ctx, msg.Chat.ID, "Usage: /dir <path>")
 		}
-		if err := b.sessions.SetDir(ctx, msg.Chat.ID, args[0]); err != nil {
+		if err := b.sessions.SetChatSessionDir(ctx, chatRef(msg.Chat.ID), args[0]); err != nil {
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Working directory changed.")
@@ -4251,7 +4259,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	// The run is on the record before the prompt leaves the bridge: from this moment
 	// there is a durable fact that this chat has a run which has not reported its end,
 	// which is what lets a restarted bridge act on it instead of guessing.
-	b.runs.OpenRun(chatRef(msg.Chat.ID), b.catalog.LastSession(msg.Chat.ID))
+	b.runs.OpenRun(chatRef(msg.Chat.ID), b.catalog.ChatSessionPath(chatRef(msg.Chat.ID)))
 
 	manager.Trace(ctx, msg.Chat.ID, "dispatch", text)
 	// The id of the message is recorded before the prompt leaves, and stands until a newer message of his
@@ -4267,7 +4275,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	}
 	// Name the session the harness runs this chat in. The bridge carries it as an
 	// opaque reference and never opens the file it points at.
-	b.runs.SetSession(chatRef(msg.Chat.ID), b.catalog.LastSession(msg.Chat.ID))
+	b.runs.SetSession(chatRef(msg.Chat.ID), b.catalog.ChatSessionPath(chatRef(msg.Chat.ID)))
 	return nil
 }
 
@@ -4454,7 +4462,7 @@ func (b *Bot) openRunRecordForStream(chatID int64) {
 	}
 	sessionRef := ""
 	if b.catalog != nil {
-		sessionRef = b.catalog.LastSession(chatID)
+		sessionRef = b.catalog.ChatSessionPath(chatRef(chatID))
 	}
 	b.runs.OpenRun(chatRef(chatID), sessionRef)
 	log.Printf("bot: the run journal opens a record for chat %d at its run start: no door wrote one (session=%q)", chatID, sessionRef)
@@ -5605,7 +5613,7 @@ func (b *Bot) closeDraftForNextBlock(ctx context.Context, chatID int64, ds *Draf
 // Detach clears the chat's session routing while keeping the agent instance
 // alive until the agent settles and the idle timeout elapses.
 func (b *Bot) Detach(ctx context.Context, chatID int64) error {
-	if err := b.sessions.Detach(ctx, chatID); err != nil {
+	if err := b.sessions.ReleaseChatSession(ctx, chatRef(chatID)); err != nil {
 		return err
 	}
 	return b.applyMenuCommands(ctx, chatID)

@@ -61,7 +61,7 @@ func TestASessionListAskOnABridgeWithoutTheSessionCapabilityIsRefusedWithItsReas
 	if got := b.mergedProjectDirs(context.Background()); len(got) != 1 || got[0] != dir {
 		t.Fatalf("merged projects = %v, want the project this bridge was wired for", got)
 	}
-	if name := b.catalog.SessionName(42); strings.Contains(name, "not wired") {
+	if name := b.catalog.ChatSessionTitle(chatRef(42)); strings.Contains(name, "not wired") {
 		t.Fatalf("the refusal leaked into a capability this bridge does have: %q", name)
 	}
 }

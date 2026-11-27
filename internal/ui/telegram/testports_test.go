@@ -17,16 +17,18 @@ import (
 // which is what row 3.5 exists to make possible, and what the old single god-seam forced every test to
 // fake whether it wanted to or not.
 type stubPorts struct {
-	prompts    promptDoor
-	sessions   manager.ChatSessionBinder
-	catalog    manager.SessionCatalogReader
-	verbosity  detailDoor
-	statusline statusDoor
-	cadence    cadenceDoor
-	usage      usageDoor
-	notices    noticeDoor
-	projects   projectDoor
-	commands   commandDoor
+	prompts     promptDoor
+	sessions    chatSessionDoor
+	catalog     sessionStoreDoor
+	catalogRead sessionRecordDoor
+	naming      sessionNameDoor
+	verbosity   detailDoor
+	statusline  statusDoor
+	cadence     cadenceDoor
+	usage       usageDoor
+	notices     noticeDoor
+	projects    projectDoor
+	commands    commandDoor
 }
 
 // statuslinePorts and verbosityPorts are the centre's own names for the settings the bridge now asks through
@@ -143,7 +145,7 @@ func (s seamUsage) SessionTokenUse(c contract.ConversationID) (int, int, int, er
 	return input, output, total, nil
 }
 
-type seamNotices struct{ ports manager.RestartNoticeCarrier }
+type seamNotices struct{ ports noticePort }
 
 func (s seamNotices) NoteCutRun(_ context.Context, c contract.ConversationID, reason string) {
 	if chatID, ok := c.Int64(); ok {
@@ -283,16 +285,20 @@ func (seamStandIn) Details(_ context.Context, _ contract.ConversationID) ([]ui.D
 	}, nil
 }
 
-func (seamStandIn) SetDetail(context.Context, contract.ConversationID, string, string) error { return nil }
+func (seamStandIn) SetDetail(context.Context, contract.ConversationID, string, string) error {
+	return nil
+}
 
 func (seamStandIn) AgentCommands(context.Context, contract.ConversationID) ([]agent.CommandSpec, error) {
 	return nil, nil
 }
 
-func (seamStandIn) WarmCommands(context.Context, contract.ConversationID) error   { return nil }
+func (seamStandIn) WarmCommands(context.Context, contract.ConversationID) error    { return nil }
 func (seamStandIn) RefreshCommands(context.Context, contract.ConversationID) error { return nil }
 
-func (seamStandIn) HasCommands(context.Context, contract.ConversationID) (bool, error) { return false, nil }
+func (seamStandIn) HasCommands(context.Context, contract.ConversationID) (bool, error) {
+	return false, nil
+}
 
 func (seamStandIn) ChatWork(context.Context, contract.ConversationID) (manager.WorkAnswer, error) {
 	return manager.WorkAnswer{None: true}, nil
@@ -322,10 +328,16 @@ func (seamStandIn) DeliveryCadence(contract.ConversationID) (manager.Cadence, er
 	return manager.CadenceDefault, nil
 }
 
-func (seamStandIn) SetDeliveryCadence(context.Context, contract.ConversationID, string) error { return nil }
+func (seamStandIn) SetDeliveryCadence(context.Context, contract.ConversationID, string) error {
+	return nil
+}
 
-func (seamStandIn) SessionUsage(contract.ConversationID) (int, int, float64, error) { return 0, 0, 0, nil }
-func (seamStandIn) SessionTokenUse(contract.ConversationID) (int, int, int, error)   { return 0, 0, 0, nil }
+func (seamStandIn) SessionUsage(contract.ConversationID) (int, int, float64, error) {
+	return 0, 0, 0, nil
+}
+func (seamStandIn) SessionTokenUse(contract.ConversationID) (int, int, int, error) {
+	return 0, 0, 0, nil
+}
 
 func (seamStandIn) NoteCutRun(context.Context, contract.ConversationID, string) {}
 
@@ -357,21 +369,148 @@ func (f *stubAgent) NoteCutRun(chatID int64, reason string) {
 	f.cutRuns[chatID] = reason
 }
 
+// chatBindingPort, sessionStorePort, sessionNamerPort and noticePort are the orchestration's own shapes of the
+// session and notice answers, kept here as test shapes because the manager retired those ports (row 1.5 and row
+// 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): the harnesses still keep their state under
+// those names, and the seam adapters below are what turn a harness answer into the ask the bridge now makes of
+// the centre.
+type chatBindingPort interface {
+	GetOrCreate(ctx context.Context, chatID int64, dir string) (*manager.Session, error)
+	Create(ctx context.Context, chatID int64, dir string) (*manager.Session, error)
+	SetDir(ctx context.Context, chatID int64, dir string) error
+	LastDir(chatID int64) string
+	Detach(ctx context.Context, chatID int64) error
+	Reattach(ctx context.Context, chatID int64, dir string) (*manager.Session, error)
+	SetRegistered(chatID int64, dir string) error
+	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
+	PersistedChats() []manager.PersistedChat
+	SessionCount() int
+}
+
+type sessionStorePort interface {
+	LastSession(chatID int64) string
+	SessionName(chatID int64) string
+	DeleteCompletedSessions(projectDir string) (int, error)
+}
+
+type sessionNamerPort interface {
+	NameChatSession(ctx context.Context, chatID int64, name string) (string, error)
+	ChatSessionName(chatID int64) string
+}
+
+type noticePort interface {
+	NoteCutRun(chatID int64, reason string)
+}
+
+// seamChatSessions, seamSessionStore, seamSessionRecords and seamSessionNames are the seam's shape of the session
+// half (row 1.5). A stand-in is asked the conversation question and answers the chat question it already knows.
+type seamChatSessions struct{ ports chatBindingPort }
+
+func (s seamChatSessions) StartChatSession(ctx context.Context, c contract.ConversationID, dir string) error {
+	chatID, _ := c.Int64()
+	_, err := s.ports.GetOrCreate(ctx, chatID, dir)
+	return err
+}
+
+func (s seamChatSessions) NewChatSession(ctx context.Context, c contract.ConversationID, dir string) error {
+	chatID, _ := c.Int64()
+	_, err := s.ports.Create(ctx, chatID, dir)
+	return err
+}
+
+func (s seamChatSessions) ReattachChatSession(ctx context.Context, c contract.ConversationID, dir string) error {
+	chatID, _ := c.Int64()
+	_, err := s.ports.Reattach(ctx, chatID, dir)
+	return err
+}
+
+func (s seamChatSessions) ReleaseChatSession(ctx context.Context, c contract.ConversationID) error {
+	chatID, _ := c.Int64()
+	return s.ports.Detach(ctx, chatID)
+}
+
+func (s seamChatSessions) MoveChatToSession(ctx context.Context, c contract.ConversationID, sessionPath string) error {
+	chatID, _ := c.Int64()
+	return s.ports.SwitchSession(ctx, chatID, sessionPath)
+}
+
+func (s seamChatSessions) SetChatSessionDir(ctx context.Context, c contract.ConversationID, dir string) error {
+	chatID, _ := c.Int64()
+	return s.ports.SetDir(ctx, chatID, dir)
+}
+
+func (s seamChatSessions) RememberChatSession(c contract.ConversationID, dir string) error {
+	chatID, _ := c.Int64()
+	return s.ports.SetRegistered(chatID, dir)
+}
+
+func (s seamChatSessions) ChatWorkingDir(c contract.ConversationID) string {
+	chatID, _ := c.Int64()
+	return s.ports.LastDir(chatID)
+}
+
+func (s seamChatSessions) ChatSessionBindings() []manager.PersistedChat {
+	return s.ports.PersistedChats()
+}
+func (s seamChatSessions) LiveChatSessions() int { return s.ports.SessionCount() }
+
+type seamSessionStore struct{ ports sessionStorePort }
+
+func (s seamSessionStore) ChatSessionPath(c contract.ConversationID) string {
+	chatID, _ := c.Int64()
+	return s.ports.LastSession(chatID)
+}
+
+func (s seamSessionStore) ChatSessionTitle(c contract.ConversationID) string {
+	chatID, _ := c.Int64()
+	return s.ports.SessionName(chatID)
+}
+
+func (s seamSessionStore) ClearFinishedSessions(dir string) (int, error) {
+	return s.ports.DeleteCompletedSessions(dir)
+}
+
+type seamSessionRecords struct{ catalog agent.SessionCatalog }
+
+func (s seamSessionRecords) SessionRecords(ctx context.Context, dir string) ([]agent.SessionMeta, error) {
+	return s.catalog.Sessions(ctx, dir)
+}
+
+func (s seamSessionRecords) SessionRecord(ctx context.Context, ref agent.SessionRef) (agent.SessionMeta, error) {
+	return s.catalog.SessionByRef(ctx, ref)
+}
+
+func (s seamSessionRecords) SessionExchanges(ctx context.Context, ref agent.SessionRef, limit int) ([]agent.QAExchange, error) {
+	return s.catalog.History(ctx, ref, limit)
+}
+
+type seamSessionNames struct{ ports sessionNamerPort }
+
+func (s seamSessionNames) NameChatSession(ctx context.Context, c contract.ConversationID, name string) (string, error) {
+	chatID, _ := c.Int64()
+	return s.ports.NameChatSession(ctx, chatID, name)
+}
+
+func (s seamSessionNames) ChatSessionName(c contract.ConversationID) string {
+	chatID, _ := c.Int64()
+	return s.ports.ChatSessionName(chatID)
+}
+
 type allPorts interface {
 	// promptPorts stands where manager.PromptRunner used to: the harnesses that record a prompt, a
 	// cut or a state answer it under the orchestration's own shape, and seamPrompts is the ask the bridge makes
 	// of them now (row 1.4 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
 	promptPorts
-	manager.ChatSessionBinder
-	manager.SessionCatalogReader
+	chatBindingPort
+	sessionStorePort
 	// agent.SessionCatalog is the core's own session port, which is what the bridge asks a session
 	// listing, a single session, and a finished session's exchanges through since row 3.4 closed. It is
 	// installed as its own field rather than folded into pi.SessionCatalogReader because the two ask the
 	// same centre value with different names: one is the centre's own reader port, the other is the core's.
 	agent.SessionCatalog
-	manager.SessionNamer
+	sessionNamerPort
 	usagePort
-	manager.RestartNoticeCarrier
+	noticePort
 }
 
 // wireAllPorts installs one value across every port. Wiring a bridge through this says the stand-in
@@ -380,10 +519,12 @@ type allPorts interface {
 // the stand-in answers them, which is a test's way of modelling an adapter that does not implement an
 // optional port - the bridge itself never discovers a capability, it reads the field it was given.
 func wireAllPorts(b *Bot, h allPorts) {
-	b.sessions = h
-	b.catalog = h
-	b.catalogRead = h
-	b.naming = h
+	// The session half is installed through the seam adapters: a stand-in keeps answering the orchestration's
+	// own shapes, and the bridge asks it the conversation question (row 1.5).
+	b.sessions = seamChatSessions{ports: h}
+	b.catalog = seamSessionStore{ports: h}
+	b.catalogRead = seamSessionRecords{catalog: h}
+	b.naming = seamSessionNames{ports: h}
 	// The status and verbosity halves of the seam are installed the way the optional ports are. A stand-in that
 	// keeps this state is read through the seam ask in the shape the bridge makes it; one that stands only for
 	// the dialog half of the centre is given the answer a chat that chose nothing has, rather than a nil door the
@@ -418,7 +559,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	} else {
 		b.usage = seamStandIn{}
 	}
-	if carrier, ok := h.(manager.RestartNoticeCarrier); ok {
+	if carrier, ok := h.(noticePort); ok {
 		b.notices = seamNotices{ports: carrier}
 	} else {
 		b.notices = seamStandIn{}
@@ -445,9 +586,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	// The core's session port is installed the same way: a stand-in that answers it is read through it,
 	// and one that does not leaves the listing capability absent rather than answered by a copy the centre
 	// declared for itself (row 3.4).
-	if read, ok := h.(agent.SessionCatalog); ok {
-		b.catalogRead = read
-	}
+
 }
 
 // portsOfStub splits one stub into the port values the bridge holds. The wrappers share the record, so
@@ -455,16 +594,18 @@ func wireAllPorts(b *Bot, h allPorts) {
 // reconciled; the two settings ports are handed over wrapped in the seam's own shape.
 func portsOfStub(a *stubAgent) stubPorts {
 	return stubPorts{
-		prompts:    seamPrompts{ports: &stubRuns{a}},
-		sessions:   &stubSessions{a},
-		catalog:    &stubCatalog{a},
-		verbosity:  seamDetails{ports: &stubVerbosity{a}},
-		statusline: seamSettings{ports: &stubStatusline{a}},
-		cadence:    seamCadence{ports: &stubCadence{a}},
-		usage:      seamUsage{ports: &stubUsage{a}},
-		notices:    seamNotices{ports: &stubNotices{a}},
-		projects:   seamProjects{source: &stubProjects{a}},
-		commands:   seamCommands{ports: &stubCommands{a}},
+		prompts:     seamPrompts{ports: &stubRuns{a}},
+		sessions:    seamChatSessions{ports: &stubSessions{a}},
+		catalog:     seamSessionStore{ports: &stubCatalog{a}},
+		catalogRead: seamSessionRecords{catalog: a},
+		naming:      seamSessionNames{ports: a},
+		verbosity:   seamDetails{ports: &stubVerbosity{a}},
+		statusline:  seamSettings{ports: &stubStatusline{a}},
+		cadence:     seamCadence{ports: &stubCadence{a}},
+		usage:       seamUsage{ports: &stubUsage{a}},
+		notices:     seamNotices{ports: &stubNotices{a}},
+		projects:    seamProjects{source: &stubProjects{a}},
+		commands:    seamCommands{ports: &stubCommands{a}},
 	}
 }
 
@@ -501,4 +642,3 @@ func (windowsCadence) SetCadenceMode(int64, string) error { return nil }
 // inWindowsCadence gives a bridge the cadence door of a chat that chose the 30-second window, in the seam's
 // shape (row 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
 func inWindowsCadence(b *Bot) { b.cadence = seamCadence{ports: windowsCadence{}} }
-

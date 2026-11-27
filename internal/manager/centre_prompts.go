@@ -12,7 +12,7 @@ import (
 // the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a reader said, the stop he asked for, the
 // compression he asked for, what the run is doing, what became of his last message, and the letting-go of every
 // run when the process is asked to stop. Each of these reaches the one prompt path the orchestration runs
-//(Doors.Prompts): the centre states the conversation's own project directory for the ask and hands the words on,
+// (Doors.Prompts): the centre states the conversation's own project directory for the ask and hands the words on,
 // so moving the asks here moved the door the bridge carried, not the machinery behind it.
 //
 // The directory a prompt runs in is decided once, here: the directory the conversation is bound to, or the

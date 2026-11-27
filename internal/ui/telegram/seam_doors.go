@@ -98,6 +98,43 @@ type projectDoor interface {
 	MergedProjectList(ctx context.Context) ([]agent.ProjectMeta, error)
 }
 
+// chatSessionDoor, sessionStoreDoor, sessionRecordDoor and sessionNameDoor are the session half of the same
+// seam (row 1.5 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): which session a conversation
+// works in and how it came to be on one, what the agent's store holds, and what the reader called the live
+// session.
+//
+// The binding asks answer the fact the interface needs - the session started, or the reason it did not - rather
+// than handing back a session handle, because only the centre knows which agent is live on one.
+type chatSessionDoor interface {
+	StartChatSession(ctx context.Context, c contract.ConversationID, dir string) error
+	NewChatSession(ctx context.Context, c contract.ConversationID, dir string) error
+	ReattachChatSession(ctx context.Context, c contract.ConversationID, dir string) error
+	ReleaseChatSession(ctx context.Context, c contract.ConversationID) error
+	MoveChatToSession(ctx context.Context, c contract.ConversationID, sessionPath string) error
+	SetChatSessionDir(ctx context.Context, c contract.ConversationID, dir string) error
+	RememberChatSession(c contract.ConversationID, dir string) error
+	ChatWorkingDir(c contract.ConversationID) string
+	ChatSessionBindings() []manager.PersistedChat
+	LiveChatSessions() int
+}
+
+type sessionStoreDoor interface {
+	ChatSessionPath(c contract.ConversationID) string
+	ChatSessionTitle(c contract.ConversationID) string
+	ClearFinishedSessions(dir string) (int, error)
+}
+
+type sessionRecordDoor interface {
+	SessionRecords(ctx context.Context, dir string) ([]agent.SessionMeta, error)
+	SessionRecord(ctx context.Context, ref agent.SessionRef) (agent.SessionMeta, error)
+	SessionExchanges(ctx context.Context, ref agent.SessionRef, limit int) ([]agent.QAExchange, error)
+}
+
+type sessionNameDoor interface {
+	NameChatSession(ctx context.Context, c contract.ConversationID, name string) (string, error)
+	ChatSessionName(c contract.ConversationID) string
+}
+
 // centreSide is the whole of the centre's side of the seam this bridge asks through: the seam's own host asks plus
 // every half declared above. The composition root hands one value that answers all of it - the centre it raised -
 // and a bridge handed a value that answers less does not start, rather than discovering the gap when a reader asks.
@@ -112,6 +149,10 @@ type centreSide interface {
 	usageDoor
 	noticeDoor
 	projectDoor
+	chatSessionDoor
+	sessionStoreDoor
+	sessionRecordDoor
+	sessionNameDoor
 }
 
 // A centre that stops answering one of these halves stops this package compiling, instead of drifting back into

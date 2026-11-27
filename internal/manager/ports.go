@@ -1,8 +1,6 @@
 package manager
 
 import (
-	"context"
-
 	"github.com/brom/pibot/internal/agent"
 )
 
@@ -18,18 +16,11 @@ import (
 // because an interface that shows a command sends the agent's own words back (row 16.8).
 
 // ChatSessionBinder is what the bridge asks when a conversation has to be put onto an agent session, taken off one, moved to another, or remembered across a restart - including what the centre still remembers about which conversations are bound, and how many sessions are live under it.
-type ChatSessionBinder interface {
-	GetOrCreate(ctx context.Context, chatID int64, dir string) (*Session, error)
-	Create(ctx context.Context, chatID int64, dir string) (*Session, error)
-	SetDir(ctx context.Context, chatID int64, dir string) error
-	LastDir(chatID int64) string
-	Detach(ctx context.Context, chatID int64) error
-	Reattach(ctx context.Context, chatID int64, dir string) (*Session, error)
-	SetRegistered(chatID int64, dir string) error
-	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
-	PersistedChats() []PersistedChat
-	SessionCount() int
-}
+// ChatSessionBinder is gone (row 1.5 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): putting a
+// conversation onto a session, moving it to another one, remembering it across a restart and counting the live
+// sessions are asked of the centre through its own asks, and the centre reaches the registry through
+// chatSessionBinding (centre_chat_sessions.go). A port the interface side no longer asks through is a capability of
+// nobody, and TestTheBridgeAsksOnlyWhatItsPortsDeclare is what says so.
 
 // SessionNamer is what the bridge asks when the reader names the session this chat works in (row 13.4 of
 // layered-module-architecture). It is its own port rather than another method on the catalog reader because
@@ -46,13 +37,11 @@ type ChatSessionBinder interface {
 // NameChatSession names the session a chat works in, or clears the name when name is empty, and reports the
 // name the reader asked for. A chat with no session bound to it and a session no live conversation holds are
 // both refused, because a name nothing can be shown for is worse than a refusal that says why.
-type SessionNamer interface {
-	NameChatSession(ctx context.Context, chatID int64, name string) (string, error)
-	// ChatSessionName reports the name the record of the session this chat works in carries, and nothing
-	// else: empty when it carries none or when the name was cleared. It is deliberately kept apart from the
-	// display fallback - a reader asking whether a name exists must not be told a first message is one.
-	ChatSessionName(chatID int64) string
-}
+// SessionNamer is gone (row 1.5 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): the name a reader
+// gives the session a conversation works in is asked of the centre, which reaches the pair through
+// sessionNamerDoor (centre_chat_sessions.go). What stays true is what row 14.3 measured: the pair is keyed by a
+// chat, the chat-to-session registry is this package's, and the abstraction refuses a method carrying the
+// transport word "chat" - which is why the ask crosses the seam rather than moving into the core.
 
 // SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, what a finished one holds, and which completed ones
 // may be deleted. The short key a session press carries is not here: mapping a session file to the key a button can carry is a Telegram fact, and it lives in the Telegram
@@ -75,11 +64,12 @@ type SessionNamer interface {
 // DeleteCompletedSessions is scoped to the project directory the reader chose on the screen, while
 // agent.SessionCatalog.ClearSettled is scoped to a conversation, and a screen that deletes the project
 // you were browsing cannot be served by a door that only knows the project you are working in.
-type SessionCatalogReader interface {
-	LastSession(chatID int64) string
-	SessionName(chatID int64) string
-	DeleteCompletedSessions(projectDir string) (int, error)
-}
+// SessionCatalogReader is gone (row 1.5 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): the record
+// a conversation's session stands on, what the reader called it, and the sweep of settled records of a project
+// directory are asked of the centre, which reaches them through sessionStoreReader (centre_chat_sessions.go). The
+// reasons those three could not move into the core are unchanged from row 3.4: two are keyed by a chat, and
+// agent.SessionCatalog.ClearSettled is scoped to a conversation while the project screen deletes the project you
+// were browsing.
 
 // RestartNoticeCarrier is what the bridge asks when its own records say a daemon restart cut a
 // conversation's run (row 12.7 of layered-module-architecture). The bridge knows which conversations were
@@ -87,23 +77,22 @@ type SessionCatalogReader interface {
 // the agent adapter's own words, because pi does not keep the cut turn in the record a reopened session
 // reads (docs/message-types.md: a pending assistant message is not persisted) - and never as a message to
 // the chat.
-type RestartNoticeCarrier interface {
-	NoteCutRun(chatID int64, reason string)
-}
+// RestartNoticeCarrier is gone (row 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): the bridge
+// says which conversations a restart cut, and the centre carries that fact once to the agent of the session
+// through its own NoteCutRun ask, reaching the carrier through restartNoticeCarrier (centre_settings.go).
 
 // UsageReader is gone (row 1.6 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a session has
 // spent is asked of the centre through SessionUsage and SessionTokenUse, and the centre answers it from the session
 // reader it already holds. TestTheBridgeAsksOnlyWhatItsPortsDeclare is what noticed that no call site asked it.
 
 // The compile-time half: a Manager that stops answering one of the ports the bridge asks
-// through stops compiling, rather than losing a capability in front of a reader.
+// through stops compiling, rather than losing a capability in front of a reader. The asks row 1.5 and row 1.6 moved
+// onto the centre are asserted over Manager in centre_chat_sessions.go and centre_settings.go, where their doors
+// are now declared.
 var (
 	_ VerbositySettings     = (*Manager)(nil)
 	_ StatuslineSettings    = (*Manager)(nil)
 	_ StreamCadenceSettings = (*Manager)(nil)
 	_ DialogDoor            = (*Manager)(nil)
-	_ ChatSessionBinder     = (*Manager)(nil)
-	_ SessionCatalogReader  = (*Manager)(nil)
-	_ SessionNamer          = (*Manager)(nil)
 	_ agent.ProjectSource   = (*Manager)(nil)
 )

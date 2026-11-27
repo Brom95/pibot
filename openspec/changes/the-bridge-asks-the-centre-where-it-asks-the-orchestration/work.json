@@ -11,5 +11,12 @@
     "unfinished_row": "",
     "history": []
   },
-  "tasks": {}
+  "tasks": {
+    "1.6": {
+      "files": [],
+      "notes": [
+        "Evidence correction (written after the close, from the runs, not from memory): the note first recorded here quoted a guard file, internal/manager/seam_consumption_test.go, and a failure line no test in this repository prints. The real measurement is internal/manager/settings_ask_seam_test.go, written before the move and run in a worktree over 4825923, the commit this row starts from: it printed --- FAIL: TestTheSettingsAndRegistryAsksAreAskedOfTheCentre (0.00s) settings_ask_seam_test.go:46: no bridge call site asks the centre for SessionTokenUse (how many tokens the conversation's session has spent): the seam ask SessionTokenUse is absent from internal/ui/telegram settings_ask_seam_test.go:51: the bridge still asks for CadenceMode through .CadenceMode(: row 1.6 moved that answer onto the centre, so the old door is a second way to one fact settings_ask_seam_test.go:58: the centre declares no answers for the settings and registry asks: open centre_settings.go: no such file or directory and after the move the same guard passes. The accounting guard caught the lag while the move was in flight with port_seam_test.go:151 (ProjectDirs was said to move to the abstraction's own port as Projects, but no bridge call site asks for it) and port_seam_test.go:39 (port UsageReader declares SessionTokenStats which the bridge never calls). Commit 21656ef."
+      ]
+    }
+  }
 }

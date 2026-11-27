@@ -22,7 +22,7 @@ import (
 // warm that fails is said out loud and then left alone: the reader still gets the menu the
 // interface declares for itself, which is the half this bridge can always advertise.
 func (b *Bot) warmMenusAtStartup(ctx context.Context) {
-	chats := b.sessions.PersistedChats()
+	chats := b.sessions.ChatSessionBindings()
 	if len(chats) == 0 {
 		// The state file remembered nobody. Fall back to the chat this process already
 		// knows, which is the whole of what the startup did before this existed.

@@ -99,6 +99,8 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	b.prompts = installed.prompts
 	b.sessions = installed.sessions
 	b.catalog = installed.catalog
+	b.catalogRead = installed.catalogRead
+	b.naming = installed.naming
 	b.projects = installed.projects
 	b.verbosity = installed.verbosity
 	b.statusline = installed.statusline
@@ -106,8 +108,8 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	b.usage = installed.usage
 	b.commands = installed.commands
 
-	if got := b.sessions.LastDir(4242); got != "" {
-		t.Fatalf("LastDir through the session binder = %q, want the empty answer from the stand-in", got)
+	if got := b.sessions.ChatWorkingDir(contract.ConversationIDFromInt64(4242)); got != "" {
+		t.Fatalf("ChatWorkingDir through the session door = %q, want the empty answer from the stand-in", got)
 	}
 	// The delivery cadence travels on its own door (send-each-block-as-its-own-message row 4.1), and the
 	// value the reader chose through a tap is the value the delivery path reads back through the same
@@ -119,9 +121,20 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	if err != nil || got != manager.CadenceWindows {
 		t.Fatalf("DeliveryCadence through the cadence door = %q (%v), want the value the tap stored", got, err)
 	}
-	// The project read now travels on the abstraction's port, so this is the port the
-	// test installs and the route it asserts: the bridge asks agent.ProjectSource, not
-	// the session reader it also holds (row 3.4).
+	// The session name of the conversation's own session and the naming door reach the adapter through the
+	// seam (row 1.5), which is what these two asserts stand for.
+	if name := b.naming.ChatSessionName(contract.ConversationIDFromInt64(4242)); strings.Contains(name, "not wired") {
+		t.Fatalf("ChatSessionName through the seam reached a refusal it should not have: %q", name)
+	}
+	if _, err := b.naming.NameChatSession(context.Background(), contract.ConversationIDFromInt64(4242), "a name"); err != nil {
+		t.Fatalf("NameChatSession through the seam: %v", err)
+	}
+	if inner.sessionName != "a name" {
+		t.Fatalf("the naming door reached the adapter as %q, want the name the reader asked for", inner.sessionName)
+	}
+	// The project read travels on the abstraction's port, reached through the seam (row 3.4 then row 1.6):
+	// the bridge asks ProjectList of the centre, and the centre reaches agent.ProjectSource.
+
 	if got := b.projectDirs(context.Background()); len(got) != 1 || got[0] != "/tmp/alpha" {
 		t.Fatalf("Projects through the declared project port = %v", got)
 	}

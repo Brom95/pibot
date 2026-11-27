@@ -40,28 +40,34 @@ var familyCeilings = map[string]int{
 	// the guard fails naming a family whose ceiling was lowered before the move was made.
 	// Row 1.6 asks for the delivery cadence (3 asks), the restart notice (2), the project list (2) and the
 	// usage figures (2).
-	"cadence":     0,
-	"catalog":     7,
-	"catalogRead": 3,
+	"cadence": 0,
+	// Row 1.5 asks for all four of these families - the binding of a conversation to a session, the
+	// records the agent's store holds, and the name the reader gives the live one - so their ceilings are
+	// written down at zero before the move, and the guard fails naming each one until it is made.
+	"catalog":     0,
+	"catalogRead": 0,
 	// Row 1.3 asks for these two families, so their ceiling is written down before the move: the guard
 	// fails naming them until the offered commands and the change the chat stands on are asked through the seam.
-	"commands":    0,
-	"naming":      2,
-	"notices":     0,
-	"projects":    0,
+	"commands": 0,
+	"naming":   0,
+	"notices":  0,
+	"projects": 0,
 	// Row 1.4 asks for the run-control family: what a reader said, a stop, a compression, the run's state,
 	// what became of the reader's last message, and the letting-go of every run at shutdown.
-	"prompts":     0,
-	"sessions":    24,
-	"usage":       0,
-	"work":        0,
+	"prompts":  0,
+	"sessions": 0,
+	"usage":    0,
+	"work":     0,
 }
 
 // The seam's asks this bridge actually makes today. A row that moves a family onto the seam raises it.
-// Measured 2026-11-27 after rows 1.2 and 1.3: 13 asks travel on the seam - the status line (5 sites), the
-// stream verbosity (2), the command answer (4) and the change the chat stands on (2). A row that moves a family
+// Measured 2026-11-27 after rows 1.2 to 1.6: 65 asks travel on the seam - the status line and verbosity (7),
+// the command answer and the change the chat stands on (6), the run-control family (16), the cadence, the session
+// figures, the restart notice and the project reads (16), and the session binding, catalogue and naming (20).
+// Every family this change named now travels there: the instrument counts 0 asks reaching the centre through the
+// orchestration. A row that moves a family
 // raises it; an ask taken back off the seam fails here.
-const seamAskFloor = 13
+const seamAskFloor = 65
 
 func TestSeamConsumptionIsMeasured(t *testing.T) {
 	entries, err := os.ReadDir(".")
