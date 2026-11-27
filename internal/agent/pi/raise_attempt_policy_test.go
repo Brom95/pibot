@@ -23,7 +23,7 @@ import (
 func writeSilentHarness(t *testing.T, dir string, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, "silent-harness.sh")
-	if err := os.WriteFile(path, []byte("#!/bin/sh" + "\n" + body + "\n"), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte("#!/bin/sh"+"\n"+body+"\n"), 0o755); err != nil {
 		t.Fatalf("write the harness: %v", err)
 	}
 	return path

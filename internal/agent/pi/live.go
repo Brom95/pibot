@@ -265,8 +265,8 @@ func answersAStateRead(ctx context.Context, cli *Client, asked time.Duration, wa
 // raise began, how long the answer took, and what came back. It is kept because the verdict alone -
 // usable or not - discards the only evidence about the harness the bridge ever holds.
 type stateReadAttempt struct {
-	asked   time.Duration
-	took    time.Duration
+	asked time.Duration
+	took  time.Duration
 	// bound is the wait this read was given before it was called a failure. It travels with the
 	// attempt because the two reads of a raise are not given the same wait, and a reader who
 	// is told only that a read failed cannot tell a running-out from an unbounded wait.
@@ -293,15 +293,15 @@ func whatTheProcessDid(cli *Client, beforeFrames int) string {
 		during = 0
 	}
 	switch {
-		case exited:
-			return "the process had exited"
-		case during == 0:
-			if tail != "" {
-				return "the process was alive and the channel answered with nothing; its error stream tail: " + tail
-			}
-			return "the process was alive and the channel answered with nothing"
-		default:
-			return fmt.Sprintf("the process was alive and the channel produced %s while the read waited, none of them the reply asked for", lineCount(during))
+	case exited:
+		return "the process had exited"
+	case during == 0:
+		if tail != "" {
+			return "the process was alive and the channel answered with nothing; its error stream tail: " + tail
+		}
+		return "the process was alive and the channel answered with nothing"
+	default:
+		return fmt.Sprintf("the process was alive and the channel produced %s while the read waited, none of them the reply asked for", lineCount(during))
 	}
 }
 
