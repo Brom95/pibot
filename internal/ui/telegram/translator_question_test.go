@@ -188,7 +188,7 @@ func TestQuestionAnswerTypedByTheReaderReachesTheCentreTranslated(t *testing.T) 
 	b, transport, _ := translatorBridgeOf(t, service.server.URL+"/v1/chat/completions", "hy-mt3", "Russian")
 	askTheReaderAQuestion(b)
 	harness := &dialogHarness{open: []manager.OpenDialog{{Token: "41", Prompt: "Which name should the file carry?"}}}
-	b.dialogs = harness
+	b.dialogs = seamDialogs{ports: harness}
 	if !b.takeTextQuestionAnswer(context.Background(), replyChat, "Оставить имя читателя", false) {
 		t.Fatalf("the typed message was not taken as the answer to the open question")
 	}
@@ -212,7 +212,7 @@ func TestQuestionTranslationEchoesTheQuestionInTheReadersWords(t *testing.T) {
 	b, transport, _ := translatorBridgeOf(t, service.server.URL+"/v1/chat/completions", "hy-mt3", "Russian")
 	askTheReaderAQuestion(b)
 	harness := &dialogHarness{open: []manager.OpenDialog{{Token: "41", Prompt: "Which name should the file carry?"}}}
-	b.dialogs = harness
+	b.dialogs = seamDialogs{ports: harness}
 	if !b.takeTextQuestionAnswer(context.Background(), replyChat, "Это имя читателя", false) {
 		t.Fatalf("the typed message was not taken as the answer to the open question")
 	}

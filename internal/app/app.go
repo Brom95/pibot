@@ -350,8 +350,20 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	// The centre is also told which directory a conversation's prompt runs in when its bindings name none:
 	// the same working directory this root hands the orchestration and the interface settings, so the decision
 	// is made once (row 1.4 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+	// The orchestration is started by the root that raised it. Loading the persisted overlay and merging the
+	// sessions it carries used to happen inside the bridge's constructor, which is one of the reasons the
+	// bridge was handed the orchestration at all (row 1.7 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+	if err := centre.Init(ctx); err != nil {
+		log.Printf("pibot: the centre could not start: %v", err)
+		return err
+	}
 	host := manager.NewCentreFor(centre, runs).WithDefaultDir(cfg.WorkingDir)
-	bridge, err := bridge.Run(ctx, settings, tg, centre, store, runs, host)
+	// The orchestration is started by the root that raised it. Warming its sessions and its rings used to
+	// happen inside the bridge's constructor, which is one of the reasons the bridge was handed the
+	// orchestration at all (row 1.7 of the-bridge-asks-the-centre-where-it-asks-the-orchestration): the
+	// bridge now builds no part of the centre and is handed the centre's side of the seam instead.
+	bridge, err := bridge.Run(ctx, settings, tg, store, runs, host)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

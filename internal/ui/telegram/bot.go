@@ -146,8 +146,12 @@ type Bot struct {
 	// already stated the rule that a declared capability is not discovered by a dynamic probe; these are
 	// fields now, and nil states that the capability is absent, which the asks answer with a reason
 	// rather than with a fallback that pretends the capability was asked for.
-	dialogs  manager.DialogDoor
-	resumer  agent.Resumer
+	// dialogs and resumer are the dialog and resume halves of the centre's side of the seam (row 1.7 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): the questions this daemon holds open and the
+	// reopening of a session a drained run needs carried back onto it are asked of the centre that keeps the dialog
+	// ledger and drives the adapter, not of the orchestration this bridge used to be handed.
+	dialogs  dialogDoor
+	resumer  resumeDoor
 	drafts   map[int64]*Draft
 	draftMu  sync.Mutex
 	lastChat int64
@@ -698,16 +702,13 @@ var ErrNoSettingsFile = errors.New("this configuration was not loaded from a fil
 // New builds the bridge out of what the wiring raised: the settings in this side's own shape, the
 // transport its words travel on, the orchestration whose doors it stores, and the store that writes
 // back the one setting it learns from the traffic.
-func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host centreSide) (*Bot, error) {
+func New(cfg *Settings, tg telegram.Transport, store SettingsStore, runs *manager.RunLedgerStore, host centreSide) (*Bot, error) {
 	// Row 16.10 of layered-module-architecture: the transport and the orchestration arrive built. The
 	// bridge used to raise both - `telegram.New` and `manager.NewManager` stood in these three lines -
 	// and the composition root raises them now, because a bridge that constructs its own transport and
 	// its own centre decides what its layers are, which is the root's job and not the bridge's.
 	if tg == nil {
 		return nil, fmt.Errorf("no transport was handed to the bridge")
-	}
-	if pm == nil {
-		return nil, fmt.Errorf("no orchestration was handed to the bridge")
 	}
 	// The run record arrives built for the same reason the transport and the orchestration do: the
 	// document says which runs are open, and a layer that reads it must not be the layer that decides
@@ -723,7 +724,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: pm, resumer: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: host, resumer: host, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -733,9 +734,6 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	// only means the cleanup step did not complete and should be retried later.
 	if err := tg.DeleteWebhook(ctx, false); err != nil {
 		log.Printf("pibot: deleteWebhook failed: %v", err)
-	}
-	if err := pm.Init(ctx); err != nil {
-		return nil, err
 	}
 	// The wake-up notice for every conversation this centre remembers travels inside the startup command warm
 	// (internal/pi warm_commands.go), which is the loop that already raises that session: the Master asked for
@@ -1483,8 +1481,8 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 // Run wires the bot from what the root hands it and runs it: the transport, the orchestration and
 // the run record all arrive built (row 16.10 raised the first two in the root, row 5.2's run slice
 // the third), and Run serves the Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host centreSide) (*Bot, error) {
-	b, err := New(cfg, tg, pm, store, runs, host)
+func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, store SettingsStore, runs *manager.RunLedgerStore, host centreSide) (*Bot, error) {
+	b, err := New(cfg, tg, store, runs, host)
 	if err != nil {
 		return nil, err
 	}
@@ -2013,7 +2011,7 @@ func (b *Bot) chatHasOpenTextQuestion(chatID int64) bool {
 	if door == nil {
 		return false
 	}
-	return door.OpenAnswerableQuestionCount(chatID) > 0
+	return door.OpenQuestionCount(chatRef(chatID)) > 0
 }
 
 // acknowledgePress tells Telegram that a press on a control was seen, at the moment it was fetched. It says only
@@ -2128,11 +2126,11 @@ type questionMemory interface {
 // The centre hands each open question once, so a chat holding one stale question is asked it one more
 // time and not once per message it left behind.
 func (b *Bot) reaskOpenQuestion(ctx context.Context, chatID int64) {
-	door, ok := b.dialogs.(questionMemory)
-	if !ok || door == nil {
+	door := b.dialogs
+	if door == nil {
 		return
 	}
-	one, ok := door.TakeQuestionForReask(chatID)
+	one, ok := door.TakeQuestionForReask(chatRef(chatID))
 	if !ok {
 		return
 	}

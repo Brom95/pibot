@@ -518,6 +518,98 @@ type allPorts interface {
 // the one it left out, or clears the field after installing. The optional ports are installed only when
 // the stand-in answers them, which is a test's way of modelling an adapter that does not implement an
 // optional port - the bridge itself never discovers a capability, it reads the field it was given.
+
+// seamDialogs answers the seam's dialog asks over a stand-in that keeps the answer under the names the
+// orchestration declares. The seam carries the answering of a question and the memory of an unanswered one as
+// one door (row 1.7 of the-bridge-asks-the-centre-where-it-asks-the-orchestration); a stand-in that keeps no
+// memory of an unanswered question is wrapped with a nil memory half, which is the same shape the bridge
+// already treats as "nothing to re-ask".
+type dialogPorts interface {
+	AnswerDialogIndex(int64, string, int) bool
+	RefuseDialog(int64, string) bool
+	AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool)
+	OpenAnswerableQuestions(int64) []manager.OpenDialog
+	OpenAnswerableQuestionCount(int64) int
+}
+
+// dialogMemoryPorts is the half of the dialog door that remembers which of the bridge's messages an open
+// question's controls rode on, and hands the unanswered one to the next run once.
+type dialogMemoryPorts interface {
+	MarkQuestionShown(int64, string, string)
+	TakeQuestionForReask(int64) (manager.ReaskedDialog, bool)
+}
+
+type seamDialogs struct {
+	ports  dialogPorts
+	memory dialogMemoryPorts
+}
+
+func (s seamDialogs) AnswerQuestionChoice(c contract.ConversationID, token string, index int) bool {
+	if s.ports == nil {
+		return false
+	}
+	chatID, _ := c.Int64()
+	return s.ports.AnswerDialogIndex(chatID, token, index)
+}
+
+func (s seamDialogs) RefuseQuestionAnswer(c contract.ConversationID, token string) bool {
+	if s.ports == nil {
+		return false
+	}
+	chatID, _ := c.Int64()
+	return s.ports.RefuseDialog(chatID, token)
+}
+
+func (s seamDialogs) AnswerOpenQuestion(c contract.ConversationID, value string) (manager.OpenDialog, bool) {
+	if s.ports == nil {
+		return manager.OpenDialog{}, false
+	}
+	chatID, _ := c.Int64()
+	return s.ports.AnswerSoleQuestion(chatID, value)
+}
+
+func (s seamDialogs) OpenQuestionCount(c contract.ConversationID) int {
+	if s.ports == nil {
+		return 0
+	}
+	chatID, _ := c.Int64()
+	return s.ports.OpenAnswerableQuestionCount(chatID)
+}
+
+func (s seamDialogs) OpenQuestionList(c contract.ConversationID) []manager.OpenDialog {
+	if s.ports == nil {
+		return nil
+	}
+	chatID, _ := c.Int64()
+	return s.ports.OpenAnswerableQuestions(chatID)
+}
+
+func (s seamDialogs) MarkQuestionShown(c contract.ConversationID, token string, onMessage string) {
+	if s.memory == nil {
+		return
+	}
+	chatID, _ := c.Int64()
+	s.memory.MarkQuestionShown(chatID, token, onMessage)
+}
+
+func (s seamDialogs) TakeQuestionForReask(c contract.ConversationID) (manager.ReaskedDialog, bool) {
+	if s.memory == nil {
+		return manager.ReaskedDialog{}, false
+	}
+	chatID, _ := c.Int64()
+	return s.memory.TakeQuestionForReask(chatID)
+}
+
+// seamResume answers the seam's resume ask over the agent side's own resumer, which is the shape the
+// centre's resume director already drives.
+type seamResume struct{ ports agent.Resumer }
+
+func (s seamResume) ResumeRun(ctx context.Context, req agent.ResumeRequest) error {
+	return s.ports.ResumeRun(ctx, req)
+}
+
+
+
 func wireAllPorts(b *Bot, h allPorts) {
 	// The session half is installed through the seam adapters: a stand-in keeps answering the orchestration's
 	// own shapes, and the bridge asks it the conversation question (row 1.5).
@@ -549,6 +641,20 @@ func wireAllPorts(b *Bot, h allPorts) {
 	} else {
 		b.prompts = seamStandIn{}
 	}
+	// The dialog half arrives through the seam door too: a stand-in that answers the orchestration's own
+	// question shape is wrapped rather than rewritten, so the tests that hold a question open keep saying what
+	// they say while the bridge asks the seam (row 1.7).
+	// The dialog half arrives through the seam door too: a stand-in that answers the orchestration's own
+	// question shape is wrapped rather than rewritten, so the tests that hold a question open keep saying what
+	// they say while the bridge asks the seam (row 1.7). A stand-in that keeps no memory of an unanswered
+	// question is wrapped with that half missing, which is the shape the bridge reads as nothing to re-ask.
+	if ports, ok := h.(dialogPorts); ok {
+		memory, _ := h.(dialogMemoryPorts)
+		b.dialogs = seamDialogs{ports: ports, memory: memory}
+	}
+	if resumer, ok := h.(agent.Resumer); ok {
+		b.resumer = seamResume{ports: resumer}
+	}
 	if settings, ok := h.(manager.StreamCadenceSettings); ok {
 		b.cadence = seamCadence{ports: settings}
 	} else {
@@ -571,11 +677,14 @@ func wireAllPorts(b *Bot, h allPorts) {
 	// install the door themselves (inWindowsCadence, stubCadence), and a bridge given no door answers the
 	// cadence the centre states for a chat that chose nothing, which is the answer the delivery path
 	// gives in production as well.
+	// The dialog and resume halves are installed through the seam doors too, so no stand-in is ever handed
+	// to the bridge under the shape of the orchestration itself (row 1.7).
 	if door, ok := h.(manager.DialogDoor); ok {
-		b.dialogs = door
+		memory, _ := h.(dialogMemoryPorts)
+		b.dialogs = seamDialogs{ports: door, memory: memory}
 	}
 	if resumer, ok := h.(agent.Resumer); ok {
-		b.resumer = resumer
+		b.resumer = seamResume{ports: resumer}
 	}
 	// The abstraction's project port is installed the same way the optional ports are:
 	// a stand-in that answers it is read through it, and one that does not leaves the

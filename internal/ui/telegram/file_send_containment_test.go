@@ -218,4 +218,3 @@ func TestTheContainmentRefusalNamesTheLimitTheFileAndTheProject(t *testing.T) {
 		t.Fatalf("the journal records a containment refusal that a later reading cannot place: %q", recorded)
 	}
 }
-

@@ -32,31 +32,31 @@ type seamHome struct {
 }
 
 const (
-	homeSeam       = "seam"
-	homeTransport  = "telegram interface module"
-	homeRetired    = "retired"
+	homeSeam      = "seam"
+	homeTransport = "telegram interface module"
+	homeRetired   = "retired"
 )
 
 // oldSeamMembers is the ledger: each of the forty members of the seam the bridge used to hold, and where its
 // answer stands today. The names on the left are read from the seam itself (git show 8ea2a58:internal/pi/manager.go).
 var oldSeamMembers = map[string]seamHome{
-	"SendPrompt":             {ask: "SendPrompt", where: homeSeam},
-	"Abort":                  {ask: "AbortTurn", where: homeSeam},
-	"Compact":                {ask: "CompactRun", where: homeSeam},
-	"State":                  {ask: "RunState", where: homeSeam},
-	"CloseAll":               {ask: "CloseRuns", where: homeSeam},
-	"SetDir":                 {ask: "SetChatSessionDir", where: homeSeam},
-	"GetOrCreate":            {ask: "StartChatSession", where: homeSeam},
-	"Create":                 {ask: "NewChatSession", where: homeSeam},
-	"LastDir":                {ask: "ChatWorkingDir", where: homeSeam},
-	"Detach":                 {ask: "ReleaseChatSession", where: homeSeam},
-	"Reattach":               {ask: "ReattachChatSession", where: homeSeam},
-	"SetRegistered":          {ask: "RememberChatSession", where: homeSeam},
-	"SwitchSession":          {ask: "MoveChatToSession", where: homeSeam},
-	"PersistedChats":         {ask: "ChatSessionBindings", where: homeSeam},
-	"SessionCount":           {ask: "LiveChatSessions", where: homeSeam},
-	"LastSession":            {ask: "ChatSessionPath", where: homeSeam},
-	"SessionName":            {ask: "ChatSessionTitle", where: homeSeam},
+	"SendPrompt":              {ask: "SendPrompt", where: homeSeam},
+	"Abort":                   {ask: "AbortTurn", where: homeSeam},
+	"Compact":                 {ask: "CompactRun", where: homeSeam},
+	"State":                   {ask: "RunState", where: homeSeam},
+	"CloseAll":                {ask: "CloseRuns", where: homeSeam},
+	"SetDir":                  {ask: "SetChatSessionDir", where: homeSeam},
+	"GetOrCreate":             {ask: "StartChatSession", where: homeSeam},
+	"Create":                  {ask: "NewChatSession", where: homeSeam},
+	"LastDir":                 {ask: "ChatWorkingDir", where: homeSeam},
+	"Detach":                  {ask: "ReleaseChatSession", where: homeSeam},
+	"Reattach":                {ask: "ReattachChatSession", where: homeSeam},
+	"SetRegistered":           {ask: "RememberChatSession", where: homeSeam},
+	"SwitchSession":           {ask: "MoveChatToSession", where: homeSeam},
+	"PersistedChats":          {ask: "ChatSessionBindings", where: homeSeam},
+	"SessionCount":            {ask: "LiveChatSessions", where: homeSeam},
+	"LastSession":             {ask: "ChatSessionPath", where: homeSeam},
+	"SessionName":             {ask: "ChatSessionTitle", where: homeSeam},
 	"DeleteCompletedSessions": {ask: "ClearFinishedSessions", where: homeSeam},
 	"ListSessions":            {ask: "SessionRecords", where: homeSeam},
 	"SessionEntryByPath":      {ask: "SessionRecord", where: homeSeam},
@@ -85,12 +85,12 @@ var oldSeamMembers = map[string]seamHome{
 // addedAfterTheSeam names the capabilities the interface side gained after that seam was cut - each one is a
 // capability the old seam never had, and each one is asked through the seam today.
 var addedAfterTheSeam = map[string]string{
-	"SetStatusEnabled": "every-menu-redrawn-in-its-message row 1.4: the switch of the settings menu wears the state it changes; it entered the seam as SetStatusLineEnabled and is asked as SetStatusEnabled",
-	"CutRun":               "emergency-stop-for-runs rows 3 and 5: a stop that comes back as one of four named things",
-	"LastPromptArrival":    "reader-text-steers-the-run row 3.2: joined the run in flight, or waits for one",
-	"NameChatSession":      "row 13.4: the reader door for putting a name on the session a conversation works in",
-	"ChatSessionName":      "row 13.4: asking whether the session has a name, kept apart from the first-message fallback",
-	"NoteCutRun":           "row 12.7: telling the agent its session was restarted",
+	"SetStatusEnabled":  "every-menu-redrawn-in-its-message row 1.4: the switch of the settings menu wears the state it changes; it entered the seam as SetStatusLineEnabled and is asked as SetStatusEnabled",
+	"CutRun":            "emergency-stop-for-runs rows 3 and 5: a stop that comes back as one of four named things",
+	"LastPromptArrival": "reader-text-steers-the-run row 3.2: joined the run in flight, or waits for one",
+	"NameChatSession":   "row 13.4: the reader door for putting a name on the session a conversation works in",
+	"ChatSessionName":   "row 13.4: asking whether the session has a name, kept apart from the first-message fallback",
+	"NoteCutRun":        "row 12.7: telling the agent its session was restarted",
 }
 
 func TestEveryMemberOfTheSeamTheBridgeHeldHasAnAnswerToday(t *testing.T) {

@@ -163,9 +163,9 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 	// message of its own. The row 3.1 redraw was green in the tests only because a test asks its next step
 	// after this handler has finished, which is the one ordering the asking side never has to wait for.
 	if refused {
-		resolved = door.RefuseDialog(chatID, token)
+		resolved = door.RefuseQuestionAnswer(chatRef(chatID), token)
 	} else {
-		resolved = door.AnswerDialogIndex(chatID, token, index)
+		resolved = door.AnswerQuestionChoice(chatRef(chatID), token, index)
 	}
 	log.Printf("pibot: dialog tap chat=%d token=%q index=%d refused=%v resolved=%v", chatID, token, index, refused, resolved)
 	// Whichever way this tap went, the question it was aimed at is no longer open: an accepted answer leaves its
@@ -262,8 +262,8 @@ func (b *Bot) recordQuestionMessageID(chatID int64, token string, id int64, text
 		log.Printf("pibot: question chat=%d token=%q was drawn without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
 		return
 	}
-	if door, ok := b.dialogs.(questionMemory); ok {
-		door.MarkQuestionShown(chatID, token, strconv.FormatInt(id, 10))
+	if b.dialogs != nil {
+		b.dialogs.MarkQuestionShown(chatRef(chatID), token, strconv.FormatInt(id, 10))
 	}
 	b.questionMsgMu.Lock()
 	defer b.questionMsgMu.Unlock()
@@ -451,7 +451,7 @@ func (b *Bot) questionsTheCentreStillHolds(chatID int64) map[string]bool {
 	if door == nil {
 		return nil
 	}
-	open := door.OpenAnswerableQuestions(chatID)
+	open := door.OpenQuestionList(chatRef(chatID))
 	if len(open) == 0 {
 		return nil
 	}
@@ -536,7 +536,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	flow := b.questionFlow(chatID)
 	flow.Lock()
 	defer flow.Unlock()
-	open := door.OpenAnswerableQuestions(chatID)
+	open := door.OpenQuestionList(chatRef(chatID))
 	if len(open) == 0 {
 		return false
 	}
@@ -565,7 +565,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	// here because this is the one door a typed answer travels on. The chat keeps the words he wrote: what he
 	// reads back is the question his message answered, in his own language (row 3.1).
 	answer := b.translateDirection(ctx, chatID, "question-answer->agent", text, translate.SourceQuestionAnswer)
-	opened, ok := door.AnswerSoleQuestion(chatID, answer)
+	opened, ok := door.AnswerOpenQuestion(chatRef(chatID), answer)
 	if !ok {
 		return false
 	}

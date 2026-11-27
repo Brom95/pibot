@@ -135,6 +135,28 @@ type sessionNameDoor interface {
 	ChatSessionName(c contract.ConversationID) string
 }
 
+// dialogDoor and resumeDoor are the dialog and resume halves of the same seam (row 1.7 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration): what the reader answered a question with, which of
+// his questions are still open, which question a previous process left unanswered, and how a run the drain ended
+// is carried back onto its session.
+//
+// The two halves the bridge used to assert apart - the dialog door and the question memory of an unanswered
+// question - are one door now, because a bridge that can answer but cannot remember re-asks a question it already
+// asked.
+type dialogDoor interface {
+	AnswerQuestionChoice(c contract.ConversationID, token string, index int) bool
+	RefuseQuestionAnswer(c contract.ConversationID, token string) bool
+	AnswerOpenQuestion(c contract.ConversationID, value string) (manager.OpenDialog, bool)
+	OpenQuestionCount(c contract.ConversationID) int
+	OpenQuestionList(c contract.ConversationID) []manager.OpenDialog
+	MarkQuestionShown(c contract.ConversationID, token string, onMessage string)
+	TakeQuestionForReask(c contract.ConversationID) (manager.ReaskedDialog, bool)
+}
+
+type resumeDoor interface {
+	ResumeRun(ctx context.Context, req agent.ResumeRequest) error
+}
+
 // centreSide is the whole of the centre's side of the seam this bridge asks through: the seam's own host asks plus
 // every half declared above. The composition root hands one value that answers all of it - the centre it raised -
 // and a bridge handed a value that answers less does not start, rather than discovering the gap when a reader asks.
@@ -153,6 +175,8 @@ type centreSide interface {
 	sessionStoreDoor
 	sessionRecordDoor
 	sessionNameDoor
+	dialogDoor
+	resumeDoor
 }
 
 // A centre that stops answering one of these halves stops this package compiling, instead of drifting back into

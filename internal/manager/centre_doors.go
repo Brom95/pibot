@@ -63,6 +63,12 @@ type Doors struct {
 	SessionStore sessionStoreReader
 	Namer        sessionNamerDoor
 
+	// Dialogs and Resumer are the doors row 1.7 of the-bridge-asks-the-centre-where-it-asks-the-orchestration
+	// moved onto the centre: the questions this daemon holds open, and the reopening of a session a drained run
+	// needs carried back onto it.
+	Dialogs dialogAnswer
+	Resumer agent.Resumer
+
 	// Work is the door onto the planning state of a project directory: which changes are open in it, how
 	// far their rows have come, and what their goals say. The orchestration implements WorkSource and the
 	// value behind it is internal/openspec's reading of the checklist and the work record, handed at the
@@ -113,6 +119,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m, Dialogs: m, Resumer: m}
 	return c
 }

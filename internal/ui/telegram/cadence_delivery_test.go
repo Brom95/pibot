@@ -829,7 +829,10 @@ func newTypingBot(t *testing.T) (*Bot, *fakeTransport, *heldQuestionDoor, contex
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft, typingRenew: 10 * time.Millisecond}
 	door := &heldQuestionDoor{}
-	b.dialogs = door
+	// The seam's dialog door is filled by the adapter over this stand-in: the stand-in keeps answering
+	// questions under the names the orchestration declares, and the bridge asks it the conversation question
+	// (row 1.7 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+	b.dialogs = seamDialogs{ports: door}
 	ctx := context.Background()
 	b.StreamStartHandler(ctx, 15)
 	b.StreamStartHandler(ctx, 16)

@@ -60,7 +60,10 @@ func TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun(t *testing.T) {
 	}}
 	b := &Bot{
 		tg:           ft,
-		dialogs:      h,
+		// The seam's dialog door carries the memory half the re-ask reads, and this stand-in answers that half
+		// under the names the orchestration declares; the answering half is left unheld because this test never
+		// answers a question (row 1.7 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+		dialogs:      seamDialogs{memory: h},
 		drafts:       map[int64]*Draft{},
 		batches:      map[int64]*BatchRun{},
 		bufferStates: map[int64]*BufferWindow{},
