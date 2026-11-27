@@ -22,14 +22,17 @@ session that finds a defect in them has nowhere to write the fix.
 
 ## What Changes
 
-- The home of the agent-home rules file is decided - the reader's decision, not this change's. Either the rules come
-back as a path the bridge installs from (`pibot/tools/agent-rules/AGENTS.md`, with `agent-env.sh` recording the source
-it really read), or the agent-home copy is retired and its rules move into the workbench extension's composed block,
-which already owns the machine-wide rules.
-- Whichever home wins, the surface reading answers `source gone 0` for the rules file, and the installed rules text is
-reproducible from a checkout of a repository on this machine.
-- This change carries no task rows. It is queued work: the proposal and its measurement, standing until the reader
-names the home.
+The reader answered on 2026-11-27, in his own words, in place of the two options this proposal offered: create a
+file the extension inserts into every run and re-reads each time it inserts it, so the extension can rewrite the
+rules and watch their effect. The half that belongs to the bridge is what that decision leaves here:
+
+- The bridge installs no rules file into the agent directory and keeps no install-record line for one. The line that
+  stands today points at a checkout that no longer exists, and it is removed rather than repointed.
+- The agent surface reading answers `source gone 0` for the rules file, because there is no installed rules file
+  left to have a gone source. The machine-wide rules text has one source, and it is a file a repository owns - the
+  reading that counts it is `agent_files { action: "installed" }`.
+- The rules text itself and the act of inserting it are the extension's business, worked in the pi-workbench store
+  under `the-standing-rules-come-from-a-file-the-extension-re-reads-each-run`.
 
 ## Capabilities
 

@@ -171,6 +171,34 @@ state_of() {
   fi
 }
 
+# Row 1.1 of the-agent-home-rules-file-has-no-source-in-any-repository: a record line whose source checkout is
+# gone names an install this machine cannot rebuild, cannot edit, and cannot attribute a defect to, and the
+# installed-surface reading repeats the fact on every question a run asks. The prune drops those lines and names
+# each one it drops; a line whose source exists is kept. PIBOT_PRUNE_RECORD_ONLY=1 stops after the prune, which
+# is what the test runs so the prune is exercised without installing anything.
+prune_record() {
+  local record="${RECORD}"
+  [[ -f "${record}" ]] || return 0
+  local tmp="${record}.tmp.$$"
+  local dest sha src kept=0
+  : > "${tmp}"
+  while IFS=$'\t' read -r dest sha src; do
+    [[ -z "${dest}" ]] && continue
+    if [[ -n "${src}" && ! -e "${src}" ]]; then
+      echo "pruned install record: ${dest} (source gone: ${src})"
+      continue
+    fi
+    printf '%s\t%s\t%s\n' "${dest}" "${sha}" "${src}" >> "${tmp}"
+    kept=$((kept + 1))
+  done < "${record}"
+  mv "${tmp}" "${record}"
+  echo "install record at ${record}: ${kept} line(s) kept"
+}
+prune_record
+if [[ "${PIBOT_PRUNE_RECORD_ONLY:-0}" == "1" ]]; then
+  exit 0
+fi
+
 broken=0
 
 for part in "${PARTS[@]}"; do

@@ -22,7 +22,7 @@ import { mkdtempSync, mkdirSync, copyFileSync, cpSync, readFileSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { jitiEntryOfPi } from "./pi-jiti.mjs";
+import { agentDir, jitiEntryOfPi } from "./pi-jiti.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
@@ -734,4 +734,25 @@ test("the bridge skill travels inside the declared package, and the skills copy-
 	assert.ok(String(third.stdout).indexOf("retired " + looseFile) < 0, "and it is not named as retired: " + third.stdout);
 	rmSync(agentDir, { recursive: true, force: true });
 });
+
+test("the installed-surface reading reads a record with no gone source and names no agent-home rules file (1.2)", async () => {
+	// Row 1.2 of the-agent-home-rules-file-has-no-source-in-any-repository: the reading that answers where this
+	// machine's installed surface came from reads the install records, and while a record line for a rules file with
+	// a gone source stood in it the same reading repeated the fact on every run's question.
+	// The workbench unit is TypeScript in its own checkout, and this measure of the installed surface reads it
+	// the same way tools/agent-measure/tool-surface.mjs does: import the entry point the harness would load.
+	const entry = process.env.PI_WORKBENCH_CHECKOUT || join(REPO, "..", "pi-workbench", "units", "workbench", "index.ts");
+	const mod = await import(entry);
+	const deps = mod.makeDeps();
+	const tool = mod.buildTools(deps, mod.makeWorkState()).filter((x) => x.name === "agent_files")[0];
+	assert.ok(tool, "the workbench unit answers no agent_files reading at " + entry);
+	const answer = await tool.execute("surface-1", { action: "installed" });
+	const text = String(answer.content[0].text);
+	assert.doesNotMatch(text, /rules file:[^\n]*source gone [1-9]/, "the surface reading still counts a rules file whose source is gone: " + text.slice(0, 400));
+	assert.doesNotMatch(text, /\.pi\/agent\/AGENTS\.md/, "the surface reading names a rules file this machine no longer installs: " + text.slice(0, 400));
+	const record = readFileSync(join(agentDir(), ".installed-record"), "utf8").split("\n").filter((l) => l.trim() !== "");
+	const gone = record.filter((l) => { const src = String(l.split("\t")[2] || ""); return src !== "" && !existsSync(src); });
+	assert.deepEqual(gone, [], "the record the reading reads keeps a line whose source checkout is gone: " + gone.join(" | "));
+});
+
 

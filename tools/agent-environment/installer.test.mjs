@@ -233,6 +233,7 @@ test("installing the declared parts never touches the path the daemon reads its 
 		assert.equal(ran.status, 0, ran.stderr + ran.stdout);
 		assert.equal(readFileSync(configPath, "utf8"), secrets, "the daemon's own configuration is not this step's to write, whatever the step is named");
 		assert.doesNotMatch(ran.stdout, /pibot\.json/, "and the report does not speak of that path at all: " + ran.stdout);
+
 		for (const part of [goplsAt(where), settingsAt(where), join(where.dir, ".installed-record"), join(where.dir, "settings.json")]) {
 			assert.notEqual(part, configPath, `a declared part may not be aimed at the configuration file: ${part}`);
 		}
@@ -240,3 +241,32 @@ test("installing the declared parts never touches the path the daemon reads its 
 		rmSync(where.home, { recursive: true, force: true });
 	}
 });
+
+test("the install record keeps no line for a rules file whose source checkout is gone (1.1)", () => {
+	// Row 1.1 of the-agent-home-rules-file-has-no-source-in-any-repository. A record line whose source is gone
+	// names an install this machine cannot rebuild, cannot edit, and cannot attribute a defect to. Measured
+	// 2026-11-27: the machine's own record held /home/brom/.pi/agent/AGENTS.md installed from
+	// /media/brom/storage/Projects/personal/pibot/tools/agent-rules/AGENTS.md, and ls answers that the checkout is not there.
+	const where = machine();
+	try {
+		const record = join(where.dir, ".installed-record");
+		writeFileSync(record, [
+			join(where.dir, "AGENTS.md") + "\tdeadbeef\t/media/brom/storage/Projects/personal/pibot/tools/agent-rules/AGENTS.md",
+			join(where.dir, "keep-me") + "\tcafe\t" + join(REPO, "tools", "agent-environment", "agent-env.sh"),
+		].join("\n") + "\n");
+		const ran = run(join(REPO, "tools", "agent-environment", "agent-env.sh"), where, ["install"], { PIBOT_PRUNE_RECORD_ONLY: "1" });
+		assert.equal(ran.status, 0, ran.stderr + ran.stdout);
+		assert.match(ran.stdout, /pruned install record/, "the installer left a record line whose source checkout is gone: " + ran.stdout);
+		assert.ok(ran.stdout.includes("/media/brom/storage/Projects/personal/pibot/tools/agent-rules/AGENTS.md"), "the prune names the source it dropped: " + ran.stdout);
+		const left = readFileSync(record, "utf8");
+		assert.ok(!left.includes("AGENTS.md"), "the stale rules-file line still stands in the record: " + left);
+		assert.ok(left.includes("keep-me"), "the prune dropped a line whose source exists: " + left);
+		const real = join(process.env.HOME, ".pi", "agent", ".installed-record");
+		const stale = readFileSync(real, "utf8").split("\n").filter((l) => l.trim() !== "")
+			.filter((l) => { const src = String(l.split("\t")[2] || ""); return src !== "" && !existsSync(src); });
+		assert.deepEqual(stale, [], "the machine's install record keeps a line whose source checkout is gone: " + stale.map((l) => l.split("\t")[0]).join(", "));
+	} finally {
+		rmSync(where.home, { recursive: true, force: true });
+	}
+});
+

@@ -1,28 +1,21 @@
-# Delta: project-workspace-layout
-
 ## ADDED Requirements
 
-### Requirement: The rules a run is given have a source a repository holds
+### Requirement: No rules file is installed into the agent home
 
-The agent surface of this machine SHALL install the standing rules it puts in front of a run from a path a checkout of
-this project holds, and SHALL record that path. An installed rules file whose recorded source no longer exists SHALL be
-named by the surface reading as a part with no source, and the choice of which file becomes its home belongs to the
-reader.
+The installer SHALL write no rules file into the agent home and SHALL keep no install-record line for one. A record
+line left by a machine that did install one SHALL be removed when the installer is re-run from a unit's checkout,
+and the agent surface reading SHALL count no gone source for a rules file. The machine-wide rules text SHALL have
+one source, and that source is a file a repository on this machine holds.
 
-#### Scenario: The surface reading names a real source for every installed part
+#### Scenario: A record line names a rules file whose source checkout is gone
 
-- **WHEN** a session asks what the agent surface of this machine installs
-- **THEN** the answer names, for the rules file it installs, a source path that exists in a checkout of this project,
-and reports no part as `source gone`
+- **WHEN** the installer is re-run on a machine whose install record still carries a rules file installed from a
+  checkout that no longer exists
+- **THEN** the record no longer carries that line, and the agent surface reading counts no gone source for a rules
+  file
 
-#### Scenario: A clean install reproduces the rules a run is given
+#### Scenario: A run asks where the machine-wide rules come from
 
-- **WHEN** the surface install of this project is run on a machine that has nothing installed
-- **THEN** the rules text a session of this project receives afterwards is the text the checkout installed, byte for
-byte, and the install record names that checkout as its source
-
-#### Scenario: A defect in a given rule has somewhere to be fixed
-
-- **WHEN** a run reports a defect in a standing rule it was given
-- **THEN** the fix is written into the file the install record names as that rule's source, and the next surface
-install carries it to the machine
+- **WHEN** a run asks for the source of the rules text it was greeted with
+- **THEN** the answer names a path inside a repository this machine holds, and a clean install of that checkout
+  reproduces the same text
