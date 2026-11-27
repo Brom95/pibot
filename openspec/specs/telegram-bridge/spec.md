@@ -2972,7 +2972,10 @@ The bridge SHALL send the file that a pressed file control names as a document c
 
 ### Requirement: A file above the send budget is refused before any upload
 
-The bridge SHALL hold the named file against the send budget the transport declares before it attempts an upload, and a file above that budget SHALL be answered with its own size and with the budget, with no upload attempted.
+The bridge SHALL hold the named file against the send budget the transport declares before it attempts an upload, and
+a file above that budget SHALL be answered with its own size and with the budget, with no upload attempted. The answer
+SHALL name the file it refused by the name the listing showed, SHALL name the limit that bit, and SHALL say what the
+reader can do with that file instead.
 
 #### Scenario: The file will not fit
 
@@ -2982,7 +2985,14 @@ The bridge SHALL hold the named file against the send budget the transport decla
 #### Scenario: A file filling the budget exactly still goes
 
 - **WHEN** the file named is exactly the declared send budget
-- **THEN** the document is sent, so the budget is read as a limit the transport carries rather than than as a margin kept under it
+- **THEN** the document is sent, so the budget reads as the limit the transport carries rather than as a margin kept
+  under it
+
+#### Scenario: The refusal says what the reader can do instead
+
+- **WHEN** a file is refused for a budget the transport declares
+- **THEN** the answer names the file, the budget it exceeded, and the alternative the bridge can offer for that file -
+  its path handed to a tool, or a smaller file made from it - or states that it has no alternative
 
 ### Requirement: A document the reader sent lands in the project under the sender's name
 
@@ -3171,3 +3181,21 @@ When the bridge is configured with a translator and a reader language, the quest
 
 - **WHEN** a question is asked in a bridge whose translator settings name no endpoint
 - **THEN** the question message carries the asking side's own words and no translation call is made
+
+### Requirement: A refusal on the file path names the limit that bit
+
+The bridge SHALL answer every refusal a file meets on its way out of the chat - the row budget a listing clipped at,
+the containment rule it enforced, and the send budget the transport declares - by naming the limit that bit, the file it
+bit on, and what the reader can do from that answer.
+
+#### Scenario: A reader asks why a file did not come through
+
+- **WHEN** a file the reader pressed is refused by any limit on the path out of the chat
+- **THEN** the answer names the limit by what it is, names the file with its size, and states the alternative or the
+  absence of one
+
+#### Scenario: The refusal reaches the journal in the same words
+
+- **WHEN** a limit refuses a file
+- **THEN** the journal records that limit, the file and the size the answer quoted, so a later reading can tell which
+  limit a chat met

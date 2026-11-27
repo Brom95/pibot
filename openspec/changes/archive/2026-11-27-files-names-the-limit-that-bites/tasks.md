@@ -49,4 +49,5 @@
 
 ## Workflow follow-up
 
-- Archive the change on the reader's named word.
+- Archive the change on the reader's named word. - done 2026-11-27 on the reader's named word, archived as
+  `2026-11-27-files-names-the-limit-that-bites` (1 ADDED and 1 MODIFIED synced into openspec/specs/telegram-bridge/spec.md).
