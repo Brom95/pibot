@@ -471,19 +471,17 @@ test("PIBOT_AGENT_EXTENSIONS=0 skips the step and touches nothing - the mtime sa
 	assert.equal(existsSync(fresh), false, "a skipped step must not create the destination directory");
 });
 
-test("what the installer writes is what pi loads: the installed entry point registers the tools it ships", async (t) => {
+test("what the installer writes is what pi loads: the installed entry point registers the tools it ships", async () => {
 	// pi ships jiti and loads extensions through it; this is the same loader, pointed at the
 	// installed path rather than at the repository source. A module left in the wrong place, or an
 	// entry point pi cannot read, fails here before the daemon ever restarts.
 	const dest = PACKAGE_DIR_OF(scratch());
 	assert.equal(runExt(["--dest", dest]).status, 0);
-	let createJiti;
-	try {
-		({ createJiti } = await import(jitiEntryOfPi()));
-	} catch {
-		t.skip("no installed pi release carries jiti, so the loader cannot be exercised here");
-		return;
-	}
+	// Row 1.3 of the-agent-home-rules-file-has-no-source-in-any-repository: this test skipped on every run
+	// of this machine, because the lookup searched only the pi-managed releases directory and pi here is a
+	// bun-global package. A guard that skips on every run guards nothing, so the loader is asked for and its
+	// absence fails the run naming where the lookup looked.
+	const { createJiti } = await import(jitiEntryOfPi());
 	const jiti = createJiti(import.meta.url, { interopDefault: true });
 	// Both extensions this repository ships are loaded the way pi loads them, from the installed path.
 	const EXPECTED = {
@@ -733,6 +731,19 @@ test("the bridge skill travels inside the declared package, and the skills copy-
 	assert.ok(existsSync(looseFile), "an edited copy is the reader's, not this installer's to take: " + third.stdout);
 	assert.ok(String(third.stdout).indexOf("retired " + looseFile) < 0, "and it is not named as retired: " + third.stdout);
 	rmSync(agentDir, { recursive: true, force: true });
+});
+
+test("the pi loader this repository asks for is a file the pi this machine runs carries (1.3)", async () => {
+	// The claim row 1.3 is about: the lookup answers a loader on THIS machine, not on the machine the
+	// lookup was written against. Measured 2026-11-27 before the row: jitiEntryOfPi() threw "no installed
+	// pi release under /home/brom/.pi/agent/install/releases carries node_modules/jiti/lib/jiti.mjs; the
+	// newest one found was none", while command -v pi answers /home/brom/.bun/bin/pi and
+	// /home/brom/.bun/install/global/node_modules/jiti/lib/jiti.mjs exists.
+	const entry = jitiEntryOfPi();
+	assert.match(entry, /node_modules\/jiti\/lib\/jiti\.mjs$/, "the lookup answered a path that is not a jiti entry: " + entry);
+	assert(existsSync(entry), "the lookup named a jiti entry that is not on this machine: " + entry);
+	const { createJiti } = await import(entry);
+	assert(typeof createJiti === "function", "the entry the lookup named does not export a loader: " + entry);
 });
 
 test("the installed-surface reading reads a record with no gone source and names no agent-home rules file (1.2)", async () => {
