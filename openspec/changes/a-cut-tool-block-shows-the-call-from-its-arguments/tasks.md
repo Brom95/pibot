@@ -1,0 +1,19 @@
+# Tasks
+
+## 1. The guard reads the block in one stated order
+
+- [x] 1.1 The block-reading helper reads a block in one stated order.
+  Verify: `go test ./internal/ui/telegram -run TestNoSilentCut -count=15` answers no failure in five separate runs; today it answers red on some runs and green on others, with `tool_call_block_test.go:278: what was shown is not the beginning of what was handed in` printed.
+  Measured 2026-11-27: Red first, in the words the runs printed. Before the fix, at commit 49e1b83 (the archive commit of 2026-11-27-a-blocked-wake-up-asks-again-before-it-names-the-block), `go test ./internal/ui/telegram -run TestNoSilentCut -count=15` came back red on 4 of 5 separate runs and green on the fifth, printing `tool_call_block_test.go:278: what was shown is not the beginning of what was handed in`; `-run TestNoSilentCut -count=1` run 15 separate times came back red twice; `-count=1` over the whole package came back red on 2 of 10 runs. The order the guard read the block in came from `for k, inner := range t` in `blockTextOf`. Measured 2026-11-27 after the fix: `blockKeyOrder` names the order (summary line, the block's own text, the nested blocks, then the remaining keys by name) and `go test ./internal/ui/telegram -run 'TestNoSilentCut|TestACutToolBlockShows' -count=15` answers ok on five runs in a row; `go test ./internal/ui/telegram -count=5` answers ok on five runs in a row (40.19s, 40.30s, 40.39s, 40.49s, 39.90s). `go build ./...` and `go vet ./...` answer nothing, and `go test ./...` answers ok for every package.
+
+## 2. The guard states what a cut block shows
+
+- [x] 2.1 The guard states what a cut block shows: the body starts at the arguments, the name arrives once in the summary.
+  Verify: `go test ./internal/ui/telegram -run 'TestNoSilentCut|TestACutToolBlockShows'` answers pass; and a probe that replaces the shown arguments in `ToolStreamBlock` with the tail of the same text turns the new case red, with the replaced text quoted from render_blocks.go.
+  Measured 2026-11-27: The promise is guarded by a probe over the renderer, quoted from the file it changed. `internal/ui/telegram/render_blocks.go` line 509 was read as `trimmed := strings.TrimRight(string(runes[:budget]), " \t")` and replaced for one run with the tail of the same text (`runes[len(runes)-budget:]`). `go test ./internal/ui/telegram -run 'TestACutToolBlockShows|TestNoSilentCut' -count=3` answered red three times in a row: `tool_call_block_test.go:362: the shown body of a cut call does not begin at its arguments: want "command = yyyyyyyy…" at its head, have yyyyyyyy…`, beside `TestNoSilentCut/long_arguments` going red for the same reason. With the line put back as it was read (`git diff --stat internal/ui/telegram/render_blocks.go` answers nothing), the same run answers ok. The name promise is held by `strings.Count(blockTextOf(blk), "bash") == 1` in the new case, beside the summary-line check.
+
+## 3. The bridge's spec carries the promise
+
+- [x] 3.1 The promise reaches the telegram-bridge spec.
+  Verify: `openspec validate a-cut-tool-block-shows-the-call-from-its-arguments --type change --strict` answers valid with no issue.
+  Measured 2026-11-27: Measured 2026-11-27: `openspec validate a-cut-tool-block-shows-the-call-from-its-arguments --type change --strict` answers valid - 1 item, 1 passed, 0 failed, no issue. The delta is one ADDED requirement, "A cut tool block shows the call from its arguments", with two scenarios; the nearest requirement already in telegram-bridge ("An over-length tool block says what it left out", openspec/specs/telegram-bridge/spec.md:752) states only that the omission is measured and stated.

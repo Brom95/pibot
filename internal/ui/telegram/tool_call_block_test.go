@@ -7,6 +7,7 @@ package telegram
 // is asserted here is what a run carried rather than what the documentation says a run carries.
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,13 +24,13 @@ func blockTextOf(blk map[string]any) string {
 	walk = func(v any) {
 		switch t := v.(type) {
 		case map[string]any:
-			for k, inner := range t {
+			for _, k := range blockKeyOrder(t) {
 				if k == "text" {
-					sb.WriteString(plainTextOf(inner))
+					sb.WriteString(plainTextOf(t[k]))
 					sb.WriteString("\n")
 					continue
 				}
-				walk(inner)
+				walk(t[k])
 			}
 		case []map[string]any:
 			for _, inner := range t {
@@ -42,6 +43,68 @@ func blockTextOf(blk map[string]any) string {
 		}
 	}
 	walk(blk)
+	return sb.String()
+}
+
+// blockKeyOrder names the order a guard reads a block's keys in: the collapsed summary line first,
+// then the block's own text, then the blocks nested under it in the order the renderer nested them,
+// then whatever key is left over, by name. Sorting every key would put "blocks" before "summary"
+// and reverse the order a reader actually gets.
+func blockKeyOrder(blk map[string]any) []string {
+	named := []string{"summary", "text", "blocks"}
+	order := make([]string, 0, len(blk))
+	rest := make([]string, 0, len(blk))
+	for k := range blk {
+		hisNamed := false
+		for _, want := range named {
+			if k == want {
+				hisNamed = true
+				break
+			}
+		}
+		if hisNamed {
+			order = append(order, k)
+		} else {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(order)
+	sort.Strings(rest)
+	return append(order, rest...)
+}
+
+// shownBlockTexts reads the body a reader expands the call to read: the text the details block nests
+// under itself, in the order it nested it. A promise about which part of a call is shown is checked
+// against this body alone, never against the whole block glued together.
+func shownBlockTexts(t *testing.T, blk map[string]any) string {
+	t.Helper()
+	var sb strings.Builder
+	for _, inner := range nestedBlocks(t, blk) {
+		sb.WriteString(blockTextOf(inner))
+	}
+	return sb.String()
+}
+
+// blockSummaryText reads the collapsed line of a details block, which the renderer carries as a run
+// list rather than a string.
+func blockSummaryText(blk map[string]any) string {
+	var sb strings.Builder
+	var walk func(any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case string:
+			sb.WriteString(t)
+		case []any:
+			for _, inner := range t {
+				walk(inner)
+			}
+		case map[string]any:
+			if s, ok := t["text"].(string); ok {
+				sb.WriteString(s)
+			}
+		}
+	}
+	walk(blk["summary"])
 	return sb.String()
 }
 
@@ -274,10 +337,41 @@ func TestNoSilentCut(t *testing.T) {
 			if !strings.Contains(body, "из "+strconv.Itoa(whole)) {
 				t.Errorf("the note does not state how large the whole text is: want «из %d», have\n%s", whole, body)
 			}
-			if !strings.Contains(body, tc.sources[len(tc.sources)-1][:50]) {
-				t.Errorf("what was shown is not the beginning of what was handed in")
+			// The shown part is the body the block nests, and its head is the head of what was handed in.
+			// The tool's name is not part of that body: the renderer carries it in the summary line.
+			shown := shownBlockTexts(t, blk)
+			first := strings.TrimPrefix(strings.TrimSpace(tc.sources[len(tc.sources)-1]), tc.blk.ToolName+"\n")
+			if !strings.Contains(shown, first[:50]) {
+				t.Errorf("what was shown is not the beginning of what was handed in: want %q, have\n%s", first[:50], shown[:min(200, len(shown))])
 			}
 		})
+	}
+}
+
+// TestACutToolBlockShowsItsArgumentsFromTheirBeginning states what a cut call block shows: the body
+// begins at the arguments the call carried, and the tool's name arrives once, in the collapsed summary
+// line. The reading walks the block in the order blockKeyOrder names, so this case answers the same way
+// in every run - which is what the guard of TestNoSilentCut could not promise while it ranged over a map.
+func TestACutToolBlockShowsItsArgumentsFromTheirBeginning(t *testing.T) {
+	const tool = "bash"
+	arguments := "command = " + strings.Repeat("y", 9000)
+	blk := openCallBlock(t, tool, tool+"\n"+arguments, "call_head")
+
+	shown := shownBlockTexts(t, blk)
+	if !strings.HasPrefix(shown, arguments[:50]) {
+		t.Errorf("the shown body of a cut call does not begin at its arguments: want %q at its head, have\n%s", arguments[:50], shown[:min(200, len(shown))])
+	}
+
+	summary := blockSummaryText(blk)
+	if !strings.Contains(summary, tool) {
+		t.Errorf("the collapsed line of a tool call block does not name the tool: %q", summary)
+	}
+	if strings.HasPrefix(shown, tool) {
+		t.Errorf("the shown body heads with the tool's name, which the summary line already carries:\n%s", shown[:min(200, len(shown))])
+	}
+	whole := blockTextOf(blk)
+	if n := strings.Count(whole, tool); n != 1 {
+		t.Errorf("a tool call block names its tool %d times, where the reader asked for it once, in the summary line", n)
 	}
 }
 
