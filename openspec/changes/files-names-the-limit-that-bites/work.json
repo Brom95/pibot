@@ -1,0 +1,15 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "work the queued changes one after another, starting with the file-send limit",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T03:00:49Z",
+    "set_by": "the reader",
+    "holder": "01a218aa-8344-773b-aa1a-b309df2e0693",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {}
+}

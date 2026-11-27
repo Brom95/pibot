@@ -22,8 +22,10 @@ const (
 	FileGoneSinceListing Code = "file-no-longer-in-the-project"
 	// FileSendOutsideProject answers a press whose file resolves outside the project directory the pressing
 	// chat works in: a key issued while listing one project, replayed in another chat (row 3.3 of
-	// files-travel-between-the-chat-and-the-project). The reason is not appended because the sentence is the whole
-	// answer: the file does not belong to this chat's project.
+	// files-travel-between-the-chat-and-the-project), and a landing name that would leave the project (row 4.3 of
+	// the same change). Row 2.3 of files-names-the-limit-that-bites put the two facts the reader acts on into the
+	// sentence: the %s values are the file's own name and the project it lies outside of, and the sentence states
+	// that the bridge has no other way to offer - the limit is named by what it is, not by a shrug.
 	FileSendOutsideProject Code = "file-outside-the-chats-project"
 	// FileListingOutsideProject answers a press that names a directory above the project the pressing chat
 	// works in: the file listing walks inside the reader's own project and no further (row 1.1 of
@@ -37,6 +39,6 @@ func init() {
 	sentences[FailedUnofferedDirectoryKey] = "That button does not name a directory this menu offered."
 	sentences[FailedUnofferedFileKey] = "That button does not name a file this menu offered."
 	sentences[FileGoneSinceListing] = "That file is no longer in the project. Open the list again for the files it holds now."
-	sentences[FileSendOutsideProject] = "That file is outside the project this chat works in."
+	sentences[FileSendOutsideProject] = "That file %s lies outside the project this chat works in (%s): the bridge cannot bring it into this chat, and it has no other way to offer for it."
 	sentences[FileListingOutsideProject] = "That directory is outside the project this chat works in."
 }

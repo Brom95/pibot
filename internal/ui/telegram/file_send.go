@@ -56,7 +56,8 @@ func (b *Bot) sendFileFromKey(ctx context.Context, cb *telegram.TelegramCallback
 	}
 	if !staysInside(root, resolved) {
 		log.Printf("pibot: file key %q names %q, which lies outside the project %q that chat %d works in: no document sent", key, resolved, root, cb.Message.Chat.ID)
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileSendOutsideProject), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID,
+			fmt.Sprintf(Sentence(FileSendOutsideProject), filepath.Base(path), root), "", nil)
 	}
 
 	// The budget is the transport's, stated where the transport speaks for the Bot API. A file over it is refused
@@ -64,8 +65,9 @@ func (b *Bot) sendFileFromKey(ctx context.Context, cb *telegram.TelegramCallback
 	// the ceiling, rather than learning the size from whatever the Bot API answers to an upload it will reject. A
 	// file exactly at the ceiling goes: the budget is the limit the transport carries, not a margin kept under it.
 	if size := info.Size(); size > int64(telegram.DocumentSendMaxBytes) {
-		log.Printf("pibot: file send refused chat=%d key=%q name=%q size=%d budget=%d: above the send budget the transport declares", cb.Message.Chat.ID, key, filepath.Base(path), size, telegram.DocumentSendMaxBytes)
-		answer := fmt.Sprintf(Sentence(FileOverSendBudget), sizeInBytesWords(size), sizeInBytesWords(int64(telegram.DocumentSendMaxBytes)))
+		log.Printf("pibot: file send refused chat=%d key=%q name=%q path=%q size=%d budget=%d: above the send budget the transport declares", cb.Message.Chat.ID, key, filepath.Base(path), path, size, telegram.DocumentSendMaxBytes)
+		answer := fmt.Sprintf(Sentence(FileOverSendBudget), filepath.Base(path), sizeInBytesWords(size),
+			sizeInBytesWords(int64(telegram.DocumentSendMaxBytes)), path)
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, answer, "", nil)
 	}
 

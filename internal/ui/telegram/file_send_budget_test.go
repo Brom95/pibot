@@ -94,3 +94,44 @@ func TestAFileFillingTheSendBudgetExactlyStillGoes(t *testing.T) {
 		t.Errorf("the file at the budget arrived named %q, want exact.bin", sent[0].filename)
 	}
 }
+
+// TestTheSendBudgetRefusalNamesTheFileAndWhatTheReaderCanDoWithIt covers the half row 3.2 of
+// files-travel-between-the-chat-and-the-project left out: the answer carried two numbers, no file, and no way
+// forward. A chat whose listing holds several files cannot act on "the file you pressed is too big" - it needs
+// the name the listing showed, the limit that bit, and the one thing the bridge can still offer for that file:
+// the path a session working in the same project reads.
+func TestTheSendBudgetRefusalNamesTheFileAndWhatTheReaderCanDoWithIt(t *testing.T) {
+	dir := t.TempDir()
+	over := int64(telegram.DocumentSendMaxBytes) + 1
+	path := truncateFixture(t, dir, "big.bin", over)
+	ft, b, data := sentFileListing(t, dir, "big.bin")
+
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	pressFileControl(t, b, data)
+	log.SetOutput(os.Stderr)
+
+	ft.mu.Lock()
+	sent := append([]documentCapture{}, ft.sentDocuments...)
+	edits := append([]string{}, ft.editedTexts...)
+	ft.mu.Unlock()
+	if len(sent) != 0 {
+		t.Fatalf("the refusal attempted %d upload(s) for a file over the budget: the answer is owed before any byte leaves", len(sent))
+	}
+	answered := strings.Join(edits, "\n")
+	// The words the reader actually gets, printed so the row can quote them.
+	t.Logf("the refusal the reader was given: %s", answered)
+	if !strings.Contains(answered, "big.bin") {
+		t.Fatalf("the refusal does not name the file it refused: it reads %q, and a listing that holds several files cannot tell which one the bridge turned down", answered)
+	}
+	if !strings.Contains(answered, strconv.FormatInt(int64(telegram.DocumentSendMaxBytes), 10)) {
+		t.Fatalf("the refusal does not name the limit that bit (%d bytes), it reads %q", telegram.DocumentSendMaxBytes, answered)
+	}
+	if !strings.Contains(answered, path) {
+		t.Fatalf("the refusal does not carry the path the file stays at (%q), so it offers the reader nothing to do with it: it reads %q", path, answered)
+	}
+	recorded := buf.String()
+	if !strings.Contains(recorded, "big.bin") || !strings.Contains(recorded, path) {
+		t.Fatalf("the journal records a refusal the reader cannot trace to a file: %q", recorded)
+	}
+}

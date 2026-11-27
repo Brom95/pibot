@@ -316,9 +316,10 @@ const (
 	// complaint about a directory: the bridge never had a directory to read.
 	FileNoProject Code = "file-no-project"
 	// FileOverSendBudget answers a press on a file the transport cannot carry (row 3.2 of
-	// files-travel-between-the-chat-and-the-project). The two %s values are the file's size and the budget the
-	// transport declares, each stated in the units a listing quotes and in bytes, because the reader decides
-	// what to do next by the gap between them.
+	// files-travel-between-the-chat-and-the-project). Row 2.2 of files-names-the-limit-that-bites added the other
+	// half of the answer: the four %s values are the name the listing showed, the file's size, the budget the
+	// transport declares - each in the units a listing quotes and in bytes - and the path the file stays at, which
+	// is the alternative the bridge can honestly offer for a file it cannot carry.
 	FileOverSendBudget Code = "file-above-the-send-budget"
 	// FileLandingOffer is the line the bridge puts under a document the reader sent (row 4.2 of
 	// files-travel-between-the-chat-and-the-project). Its %s is the name the sender wrote: the bytes of that
@@ -504,7 +505,7 @@ var sentences = map[Code]string{
 	DirUp:                        "⬀ ../",
 	FileListing:                  "Files in this project:",
 	FileNoProject:                "Этот чат не работает ни в одном проекте, показывать файлы негде.",
-	FileOverSendBudget:           "Файл не отправлен: он весит %s, а транспорт поднимает файлы не больше %s.",
+	FileOverSendBudget:           "Файл %s не отправлен: он весит %s, а транспорт поднимает файлы не больше %s; путь этого файла в проекте: %s - сеанс, работающий в этом проекте, может его прочитать.",
 	FileLandingOffer:             "📥 %s скачан мостом в свой временный каталог; в проекте этого файла пока нет.",
 	FileLandingPut:               "💾 Put in project",
 	FileLanded:                   "Файл %s (%s) записан в каталог проекта %s.",

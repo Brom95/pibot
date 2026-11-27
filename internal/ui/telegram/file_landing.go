@@ -147,7 +147,8 @@ func (b *Bot) landDocumentFromKey(ctx context.Context, cb *telegram.TelegramCall
 	// above it.
 	if !staysInside(root, target) {
 		log.Printf("pibot: document key %q names %q, which would land outside the project %q that chat %d works in: nothing written", key, target, root, chatID)
-		return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, Sentence(FileSendOutsideProject), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID,
+			fmt.Sprintf(Sentence(FileSendOutsideProject), name, root), "", nil)
 	}
 
 	// A name the project already holds is not replaced. The reader sent a document; the file standing in the

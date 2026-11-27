@@ -15,7 +15,8 @@ reader can do with that file instead.
 #### Scenario: A file filling the budget exactly still goes
 
 - **WHEN** the file named is exactly the declared send budget
-- **THEN** the document is sent, so the budget is read as a limit the transport carries rather than than as a margin kept under it
+- **THEN** the document is sent, so the budget reads as the limit the transport carries rather than as a margin kept
+  under it
 
 #### Scenario: The refusal says what the reader can do instead
 
@@ -27,9 +28,9 @@ reader can do with that file instead.
 
 ### Requirement: A refusal on the file path names the limit that bit
 
-The bridge SHALL answer every refusal a file meets on its way out of the chat - the depth a listing stopped at, the
-containment rule it enforced, the bridge's own read ceiling, and the transport's budget - by naming the limit that bit,
-the file it bit on, and what the reader can do from that answer.
+The bridge SHALL answer every refusal a file meets on its way out of the chat - the row budget a listing clipped at,
+the containment rule it enforced, and the send budget the transport declares - by naming the limit that bit, the file it
+bit on, and what the reader can do from that answer.
 
 #### Scenario: A reader asks why a file did not come through
 
