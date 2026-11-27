@@ -26,7 +26,7 @@ workbench and the translator moved to their own repositories with their own suit
 ## Where a work item lives
 
 Accepted work lives in `openspec/changes/`. A queued item is a change with a proposal and no rows,
-`openspec_query { action: "changes" }` lists it, and a change with rows is work in progress. The repository keeps no
+`openspec_read { action: "changes" }` lists it, and a change with rows is work in progress. The repository keeps no
 work list in a file its tools do not read: BACKLOG.md was removed for that reason (decided by the reader on
 2026-11-26: to create a backlog, propose).
 
@@ -57,7 +57,7 @@ npm:@sting8k/pi-vcc, npm:pi-lens, packages/pibot-agent, and the separated reposi
 ## The OpenSpec workflow
 
 Behaviour the reader can feel is written in `openspec/` before it is built: proposal, spec delta, tasks with a Verify
-line, archive. Add rows and close them with `openspec_write` and `openspec_row_close`, not by editing `tasks.md`. A
+line, archive. Add rows and close them with `openspec_write` and `openspec_close`, not by editing `tasks.md`. A
 test fails before the code that turns it green, and the evidence under a closed row quotes the failure it printed
 first.
 

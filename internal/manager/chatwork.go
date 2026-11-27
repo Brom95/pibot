@@ -132,7 +132,7 @@ func (a WorkAnswer) CarryText() string {
 	if c.GoalReason != "" {
 		lines = append(lines, "goal: active - "+c.GoalReason)
 	}
-	lines = append(lines, "To close the row when it is measured: openspec_row_close { change: "+fmt.Sprintf("%q", c.Name)+", row: "+fmt.Sprintf("%q", row.ID)+", evidence: \"<what you measured>\" }.")
+	lines = append(lines, "To close the row when it is measured: openspec_close { change: "+fmt.Sprintf("%q", c.Name)+", row: "+fmt.Sprintf("%q", row.ID)+", evidence: \"<what you measured>\" }.")
 	return strings.Join(lines, "\n")
 }
 

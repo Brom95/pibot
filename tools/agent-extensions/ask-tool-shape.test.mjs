@@ -7,7 +7,7 @@
 // questions.0.options.0: expected object, got string; then { text: ..., description: ... } refused with
 // questions.0.options.0.label: missing; the third call reached the reader, tapped after 1008 seconds.
 //
-//   node --test tools/agent-extensions/ask-door-shape.test.mjs
+//   node --test tools/agent-extensions/ask-tool-shape.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,10 +17,10 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = join(HERE, "skills", "ask-the-master", "SKILL.md");
-const DOOR = join(HERE, "pibot-integration.ts");
+const TOOL = join(HERE, "pibot-integration.ts");
 
 const QUOTE = String.fromCharCode(34);
-// The door's text lives inside a quoted TypeScript string, so its quotes arrive escaped. The shape is the same
+// The tool's text lives inside a quoted TypeScript string, so its quotes arrive escaped. The shape is the same
 // shape; only the source's own escaping differs.
 function normalise(text) {
 	return text.split("\\" + QUOTE).join(QUOTE);
@@ -35,7 +35,7 @@ test("the asking skill states the shape of an option, not only its label cap (1.
 	assert.match(text, /never a\s+bare string/, "and does not name the shape a run paid two refusals for: " + text.slice(0, 200));
 });
 
-test("the door states the same shape in the description the model reads (1.2, 1.3)", () => {
-	const text = normalise(readFileSync(DOOR, "utf8"));
-	assert.match(text, SHAPE, "the question door names the fields but never shows the shape: " + (text.match(/Every question needs 2-4 options[^"]{0,240}/) || ["no such sentence"])[0]);
+test("the tool states the same shape in the description the model reads (1.2, 1.3)", () => {
+	const text = normalise(readFileSync(TOOL, "utf8"));
+	assert.match(text, SHAPE, "the question tool names the fields but never shows the shape: " + (text.match(/Every question needs 2-4 options[^"]{0,240}/) || ["no such sentence"])[0]);
 });

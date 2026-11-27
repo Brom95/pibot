@@ -31,11 +31,11 @@ const PIBOT_INSTALL = join(REPO, "install.sh");
 const SOURCES = ["pibot-integration.ts", "unit-support-core.js", "journal-core.js", "user-ask-core.js"];
 // The sources of the units the installer currently declares: the flat-layout sweep below can only answer for
 // those, because a leftover of a retired unit is a file this run declares nothing about (row 1.2 is its row).
-// Row 2.1 of bridge-doors-and-session-handoff moved the doors whose act is the bridge's into the bridge unit, so
+// Row 2.1 of bridge-tools-and-session-handoff moved the tools whose act is the bridge's into the bridge unit, so
 // the two units ship different bytes now: the workbench keeps the OpenSpec core, the bridge unit keeps the
 // question core and the journal core. unit-support-core.js is the one source both units need, and the installer
 // writes it twice - once per directory - so the record holds two lines for it and the check reads each on its own.
-// What this installer ships now: one unit, the bridge's. The workbench unit - the OpenSpec doors, the guards,
+// What this installer ships now: one unit, the bridge's. The workbench unit - the OpenSpec tools, the guards,
 // the prompt composition - travels from its own repository (pi-workbench) with its own installer, because a
 // directory that carries the package marker and no loadable entry point makes pi name no extension at all
 // (the reader's word of 2026-11-26, and the state row 2.1 of extensions-arrive-as-declared-pi-packages ends).
@@ -250,7 +250,7 @@ test("a source that moved on is installed over the copy the installer wrote, wit
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
 	// The repository moves on: one line added to one shipped file. The file picked is the one source
-	// both units need (unit-support-core.js, decision 2 of bridge-doors-and-session-handoff), so the edit is one
+	// both units need (unit-support-core.js, decision 2 of bridge-tools-and-session-handoff), so the edit is one
 	// source and two installed updates - which is the claim a byte-identical copy has to keep true.
 	const target = join(mirror, "unit-support-core.js");
 	writeFileSync(target, readFileSync(target, "utf8") + "\n// a line the repository added later\n");
@@ -488,20 +488,20 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	// Both extensions this repository ships are loaded the way pi loads them, from the installed path.
 	const EXPECTED = {
 		// The workbench is the extension this repository adds tools to: it carries the OpenSpec verbs and the one
-		// restart a run is allowed to reach (restart_own_host, change the-agent-restarts-its-own-host). A later run
+		// restart a run is allowed to reach (restart_host, change the-agent-restarts-its-own-host). A later run
 		// that measures a habit of the shell may add a tool here or rewrite the description of one the host already
-		// declares. The names below are the contract the loader test holds to. The list carries deferred doors too,
-		// because registration is what the loader test checks: `agent_surface` (row 3.1 of agent-tool-surface-rework)
+		// declares. The names below are the contract the loader test holds to. The list carries deferred tools too,
+		// because registration is what the loader test checks: `agent_files` (row 3.1 of agent-tool-surface-rework)
 		// is registered with exposure "deferred", so an old session's recorded loadout will not name it while a new
 		// session and any codemode script will - measured 2026-11-18, one script call reached the deferred stores
-		// door with no search at all.
-		// Row 2.1 of each-extension-stands-in-its-own-repository: the workbench unit's doors - the OpenSpec verbs and
-		// the surface door - are loaded and held by that unit's own suite in its own repository. This test loads only
+		// tool with no search at all.
+		// Row 2.1 of each-extension-stands-in-its-own-repository: the workbench unit's tools - the OpenSpec verbs and
+		// the surface tool - are loaded and held by that unit's own suite in its own repository. This test loads only
 		// what this checkout installs.
-		// Row 2.1 of bridge-doors-and-session-handoff: the bridge unit holds the doors whose act is the bridge's - the
-		// reader's question door, the one host restart a run may reach, the journal reader. One claimant each, which is
+		// Row 2.1 of bridge-tools-and-session-handoff: the bridge unit holds the tools whose act is the bridge's - the
+		// reader's question tool, the one host restart a run may reach, the journal reader. One claimant each, which is
 		// what the retired `user-ask` unit is held against (row 1.2's guarantee, read here as well as in bash).
-		"pibot-integration": ["ask_user_question", "restart_own_host", "service_journal", "start_next_session"],
+		"pibot-integration": ["ask_user_question", "restart_host", "journal", "next_session"],
 		// The two lists are held against each other below: one tool name claimed by both units is the state this
 		// split exists to end.
 	};
@@ -528,7 +528,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	}
 	rmSync(dest, { recursive: true, force: true });
 });
-// Row 1.1 of bridge-doors-and-session-handoff: the reader's word of 2026-11-20 is that every extension of this
+// Row 1.1 of bridge-tools-and-session-handoff: the reader's word of 2026-11-20 is that every extension of this
 // machine stands on its own. Two units are declared, each with its own directory and its own entry point, and the
 // retired name is refused rather than quietly installed from the old mapping.
 test("the installer knows the one unit this checkout ships (1.1, 2.1)", () => {
@@ -549,7 +549,7 @@ test("the installer knows the one unit this checkout ships (1.1, 2.1)", () => {
 	assert.ok(retired.stderr.includes("pibot-integration"), "the refusal names the units it does know: " + retired.stderr);
 });
 
-// Row 1.2 of bridge-doors-and-session-handoff: a unit this repository stopped shipping does not stay on an
+// Row 1.2 of bridge-tools-and-session-handoff: a unit this repository stopped shipping does not stay on an
 // installed machine as a phantom extension. The record of what the installer wrote is what makes it the
 // installer's to remove, and a directory the record never named is not its to touch.
 function recordLine(dest, rel, sourceRel) {
@@ -640,7 +640,7 @@ test("the extension installer answers in English, help and summary alike (4.1)",
 });
 
 // Row 1.1 of a-generated-file-is-not-a-difference: the record is where the installer's own knowledge has to
-// reach the door that reads it. The manifest is generated by this installer (@generated=package.json stands
+// reach the tool that reads it. The manifest is generated by this installer (@generated=package.json stands
 // in install.sh:225), yet the line the installer leaves names its own shell script as that file's source -
 // which is how the surface map comes to compare a JSON manifest against a shell script and call the gap a
 // difference. Red first the record line carries three fields and no marker.

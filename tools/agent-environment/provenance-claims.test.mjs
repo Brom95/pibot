@@ -1,5 +1,5 @@
 // Row 2.1 of the-machine-rules-come-from-the-extension, held where the installer lives: agent-env.sh installs no copy
-// of the machine's rules, so it claims no provenance for one. The surface map - a door of the workbench unit - reads
+// of the machine's rules, so it claims no provenance for one. The surface map - a tool of the workbench unit - reads
 // the records; this test reads the installer that writes them, so it stands beside the installer it guards.
 //
 //   bun test tools/agent-environment/provenance-claims.test.mjs

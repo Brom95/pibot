@@ -88,7 +88,7 @@ fi
 # The record of what this layer installed and from where, in the shape tools/agent-extensions/install.sh
 # already keeps: `installedPath<TAB>sha256<TAB>sourcePath`, one line per destination,
 # newest write winning. It exists so that the installed surface can answer where it came from: a session in another
-# repository that finds a defect in a file installed by this layer has no door that writes rows back here, and
+# repository that finds a defect in a file installed by this layer has no tool that writes rows back here, and
 # without this line its only choice is to search the filesystem - or to fix the installed copy and lose the fix on
 # the next install (measured 2026-11-17: two defects fixed in the installed copy, the row that found them naming no
 # source). The name is held until the arguments are read, because `--agent-dir` moves the whole installation and a

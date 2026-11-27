@@ -5,7 +5,7 @@
 // to the OpenSpec CLI's argument line, so the override is runProgram: overriding runCli here would let a real
 // journalctl run and answer with the machine's journal instead of the fixture's one line.
 //
-// Row 2.1 of bridge-doors-and-session-handoff: the journal door is registered by the bridge unit
+// Row 2.1 of bridge-tools-and-session-handoff: the journal tool is registered by the bridge unit
 // (pibot-integration.ts), not by the workbench - its subject is the machine's own service and journal, so the
 // reading, its core and its wiring test all stand on that side of the seam.
 
@@ -23,12 +23,12 @@ function build(overrides) {
 		}),
 	}, overrides || {}));
 	const tools = buildTools(deps, makeHostRestartState());
-	return { tools, tool: tools.find((t) => t.name === "service_journal") };
+	return { tools, tool: tools.find((t) => t.name === "journal") };
 }
 
-test("the surface a session builds carries service_journal and answers through the core", async () => {
+test("the surface a session builds carries journal and answers through the core", async () => {
 	const { tools, tool } = build();
-	assert(tool, "the built surface does not carry service_journal; it carries: " + tools.map((t) => t.name).join(", "));
+	assert(tool, "the built surface does not carry journal; it carries: " + tools.map((t) => t.name).join(", "));
 	for (const action of ["state", "units", "find", "count", "tail", "fold"]) {
 		assert(tool.description.includes(action), "the description does not name the action " + action);
 	}
@@ -79,7 +79,7 @@ function buildWithStarted(overrides) {
 		runCli: async (argv) => ({ code: 1, stdout: "", stderr: "error: unknown command '" + argv[0] + "'", killed: false }),
 	}, overrides || {}));
 	const tools = buildTools(deps, makeHostRestartState());
-	return { tool: tools.find((t) => t.name === "service_journal"), started };
+	return { tool: tools.find((t) => t.name === "journal"), started };
 }
 
 test("the journal tool starts journalctl, not another program's argument line", async () => {
@@ -123,7 +123,7 @@ test("the surface's state answer carries both halves of the deploy question in o
 		},
 	});
 	const tools = buildTools(deps, makeHostRestartState());
-	const tool = tools.find((t) => t.name === "service_journal");
+	const tool = tools.find((t) => t.name === "journal");
 	const res = await tool.execute("d1", { action: "state", unit: "pibot.service" }, undefined, undefined, {});
 	const text = res.content.map((c) => c.text).join(" ");
 	assert(text.includes("8c2a833def"), "the stamped revision is not in the surface's answer: " + text);

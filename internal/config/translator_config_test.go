@@ -117,9 +117,9 @@ func translatorFileHolds(t *testing.T, key string) bool {
 // translator's own file, read from it, and nothing is defaulted into them.
 func TestTheTranslatorFileNamesTheToolsItCovers(t *testing.T) {
 	writeConfig(t, `{"telegramBotToken":"fixture-token","telegramAllowedUserId":42}`)
-	writeTranslatorSettings(t, `{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian","tools":["service_journal","vcc_recall"]}`)
+	writeTranslatorSettings(t, `{"enabled":true,"endpoint":"http://127.0.0.1:18083/v1/chat/completions","readerLanguage":"Russian","tools":["journal","vcc_recall"]}`)
 	c := Load()
-	if len(c.Translator.Tools) != 2 || c.Translator.Tools[0] != "service_journal" || c.Translator.Tools[1] != "vcc_recall" {
+	if len(c.Translator.Tools) != 2 || c.Translator.Tools[0] != "journal" || c.Translator.Tools[1] != "vcc_recall" {
 		t.Fatalf("the tool names in the translator's own file were not read: %+v", c.Translator)
 	}
 }

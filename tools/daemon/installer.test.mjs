@@ -65,7 +65,7 @@ test("the refusal names the step that installs without a restart", () => {
 	assert.match(r.text, /tools\/agent-environment\/agent-env\.sh/, "the refusal must name the step that works without a restart");
 	assert.match(r.text, /install/, "and the verb to run it with");
 	assert.match(r.text, /tools\/agent-extensions\/install\.sh/, "and the extensions installer it installs through - the one installer of agent files this repository still has");
-	assert.match(r.text, /--allow-restart/, "and the door for a run that means the restart");
+	assert.match(r.text, /--allow-restart/, "and the tool for a run that means the restart");
 });
 
 test("--allow-restart goes past the guard", () => {

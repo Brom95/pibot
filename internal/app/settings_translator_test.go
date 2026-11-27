@@ -55,9 +55,9 @@ func TestTheToolNamesReachTheBridge(t *testing.T) {
 		Enabled:        true,
 		Endpoint:       "http://127.0.0.1:18083/v1/chat/completions",
 		ReaderLanguage: "Russian",
-		Tools:          []string{"service_journal", "vcc_recall"},
+		Tools:          []string{"journal", "vcc_recall"},
 	}})
-	if len(settings.Translator.Tools) != 2 || settings.Translator.Tools[0] != "service_journal" || settings.Translator.Tools[1] != "vcc_recall" {
+	if len(settings.Translator.Tools) != 2 || settings.Translator.Tools[0] != "journal" || settings.Translator.Tools[1] != "vcc_recall" {
 		t.Fatalf("the tool names stopped on the way to the bridge: %+v", settings.Translator)
 	}
 }

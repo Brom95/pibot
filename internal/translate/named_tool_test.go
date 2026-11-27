@@ -13,9 +13,9 @@ func TestNamedToolOutputsTheClientCovers(t *testing.T) {
 	c := New(Config{
 		Endpoint:       "http://127.0.0.1:18083/v1/chat/completions",
 		ReaderLanguage: "Russian",
-		Tools:          []string{"service_journal", "vcc_recall"},
+		Tools:          []string{"journal", "vcc_recall"},
 	})
-	for _, named := range []string{"service_journal", "vcc_recall"} {
+	for _, named := range []string{"journal", "vcc_recall"} {
 		if !c.WantsToolOutput(named) {
 			t.Errorf("the reader named %q and the client says it does not cover it", named)
 		}
@@ -31,7 +31,7 @@ func TestNamedToolOutputsTheClientCovers(t *testing.T) {
 // tap of 2026-11-26.
 func TestNamedToolOutputsDefaultToNone(t *testing.T) {
 	c := New(Config{Endpoint: "http://127.0.0.1:18083/v1/chat/completions", ReaderLanguage: "Russian"})
-	if c.WantsToolOutput("service_journal") {
+	if c.WantsToolOutput("journal") {
 		t.Errorf("a client with no list named by the reader covers a tool anyway")
 	}
 }

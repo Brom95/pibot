@@ -80,14 +80,14 @@ known_names() { printf "pibot-integration\n"; }
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
 files_for() {
   case "$1" in
-    # One extension, one directory. The workbench unit - the OpenSpec doors, the guards, the prompt
+    # One extension, one directory. The workbench unit - the OpenSpec tools, the guards, the prompt
     # composition - is no longer shipped from this checkout: it stands in its own repository (pi-workbench) with its
     # own installer, because pi discovers packages one level under extensions/ and a directory that names a
     # package and holds nothing installable makes pi list no extension at all (the reader's word of 2026-11-26).
-    # The bridge unit: the doors whose act is the bridge's, or whose subject is the process and the service that
-    # carry this conversation - the question door for the reader, the one host restart a run may reach, the
-    # journal reader (row 2.1 of bridge-doors-and-session-handoff moved them out of the workbench; row 1.1
-    # declared the directory). `user-ask` is no longer a unit of its own: the question door is a bridge
+    # The bridge unit: the tools whose act is the bridge's, or whose subject is the process and the service that
+    # carry this conversation - the question tool for the reader, the one host restart a run may reach, the
+    # journal reader (row 2.1 of bridge-tools-and-session-handoff moved them out of the workbench; row 1.1
+    # declared the directory). `user-ask` is no longer a unit of its own: the question tool is a bridge
     # capability, and one claimant of ask_user_question is what row 1.2's retirement exists to keep true.
     # unit-support-core.js stands in BOTH directories as a byte-identical copy: no import crosses an extension
     # directory, because pi reads every top-level .ts or .js there as an extension of its own.
@@ -125,7 +125,7 @@ PACKAGE_DIR="${DEST_DIR}"
 # The directory pi discovers extensions by directory is where the layouts this installer used to write still
 # stand on a machine being upgraded, and where a stray unit would load twice beside the package. It is the
 # directory two levels above the package, which is what the default path says; --extensions-dir names another.
-# The record belongs to the package it describes, so the provenance answer (agent_surface) reads the bytes
+# The record belongs to the package it describes, so the provenance answer (agent_files) reads the bytes
 # this run wrote beside the manifest that names them.
 EXTENSIONS_DIR="${EXTENSIONS_WANTED:-$(dirname "$(dirname "${PACKAGE_DIR}")")/extensions}"
 # The directory pi discovers skills in, named the same way: two levels above the package. Row 2.3 of
@@ -196,10 +196,10 @@ for name in ${names}; do
   entries="${entries}${entries:+ }$(printf "%s" "${one}" | paste -sd" " -)"
 done
 
-# Row 2.3 of each-extension-stands-in-its-own-repository: the skill of the bridge - the question door a run asks
+# Row 2.3 of each-extension-stands-in-its-own-repository: the skill of the bridge - the question tool a run asks
 # the reader through - is declared beside the unit of the bridge, inside this package, instead of being copied
 # loose into the machine's skills directory by an installer of its own. A resource the manifest declares needs no
-# second door; a copy the machine holds loose is a file no package update reaches.
+# second tool; a copy the machine holds loose is a file no package update reaches.
 for skill_dir in "${SOURCE_DIR}"/skills/*/; do
   [[ -d "${skill_dir}" ]] || continue
   skill_name="$(basename "${skill_dir}")"
@@ -601,9 +601,9 @@ for entry in ${entries}; do
   fi
 done
 
-# Row 1.2 of bridge-doors-and-session-handoff: a unit this repository stopped shipping must not stay on an
+# Row 1.2 of bridge-tools-and-session-handoff: a unit this repository stopped shipping must not stay on an
 # installed machine, where pi keeps reading it as an extension of its own and a reader has no way to tell that
-# the question door is standing twice. The record of the bytes this installer wrote is what makes a leftover its
+# the question tool is standing twice. The record of the bytes this installer wrote is what makes a leftover its
 # own to remove; bytes the record never left there are refused, exactly as an overwrite of a live file is refused,
 # and --force says the reader means it.
 declared_paths=""

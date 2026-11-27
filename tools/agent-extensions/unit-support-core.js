@@ -1,5 +1,5 @@
 // The plumbing both extension units of this repository install, as one source file the installer copies into
-// each unit directory (decision 2 of bridge-doors-and-session-handoff: no import crosses an extension
+// each unit directory (decision 2 of bridge-tools-and-session-handoff: no import crosses an extension
 // directory, because pi reads every top-level .ts or .js in the extensions directory as an extension of its
 // own, and a shared directory beside them would be read as one too). Each unit gets a byte-identical copy, and
 // the install record names each destination.
@@ -73,7 +73,7 @@ function runProcess(program, argv, timeoutMs, signal, cwd) {
 
 // The mode a session of this machine runs in, and the only one the exposure rule below answers for today:
 // "codemode-only" is a session whose tool calls go through a codemode script, which is how the bridge starts
-// every pi process it owns. Passing any other word asks for the doors as their own definitions set them.
+// every pi process it owns. Passing any other word asks for the tools as their own definitions set them.
 // The mode name this repository's exposure rule answers for, and the map from pi's own setting onto it
 // (decision 1 of the-rules-name-the-way-to-a-tool-not-the-tools). pi spells the script-only mode "only" in
 // codemode.mode; a host that answers nothing keeps the surface written for that mode, which is what this machine
@@ -106,7 +106,7 @@ function restartMarkerFileOf(env, cwd) {
 // asked three times in fifteen minutes and every time as two calls, the second one a shell reading of the
 // installed copy's digest and of the process start. The digests here are read from the directory pi loaded this
 // module from, so the answer speaks of the copy that is running and not of a source tree that may be absent.
-// Since row 2.1 of bridge-doors-and-session-handoff each unit reads its own directory: the copy of the unit
+// Since row 2.1 of bridge-tools-and-session-handoff each unit reads its own directory: the copy of the unit
 // that answers is the copy that was loaded.
 function agentSurfaceInfo() {
 	let dir = "";

@@ -1,14 +1,14 @@
-// pibot-integration.ts - the doors whose act is the bridge's, or whose subject is the process and the service
-// that carry this conversation (decision 1 of bridge-doors-and-session-handoff): the question door for the reader,
+// pibot-integration.ts - the tools whose act is the bridge's, or whose subject is the process and the service
+// that carry this conversation (decision 1 of bridge-tools-and-session-handoff): the question tool for the reader,
 // the one host restart a run may reach, and the journal reader. What a run asks about its own planning - the
-// OpenSpec doors, the guards, the prompt composition - stays with the workbench unit.
+// OpenSpec tools, the guards, the prompt composition - stays with the workbench unit.
 //
 // Nothing here imports the other unit: pi reads every top-level .ts or .js in the directory it discovers
 // extensions in as an extension of its own, so a unit directory is closed at run time (decision 2). Code both
 // units need is one source file that tools/agent-extensions/install.sh copies into each unit directory and records
 // per destination in .installed-record - here, ./unit-support-core.js.
 //
-// The pure half of each door travels beside it as plain JavaScript under node --test: ./user-ask-core.js for the
+// The pure half of each tool travels beside it as plain JavaScript under node --test: ./user-ask-core.js for the
 // questionnaire and its answers, ./journal-core.js for the journal and unit readings.
 //
 // tools/agent-extensions/install.sh installs this file as
@@ -21,7 +21,7 @@ import { dirname } from "node:path";
 import core from "./user-ask-core.js";
 import { journalAnswer, JOURNAL_ACTIONS } from "./journal-core.js";
 // One source, installed as a byte-identical copy into each extension unit (decision 2 of
-// bridge-doors-and-session-handoff).
+// bridge-tools-and-session-handoff).
 import {
 	DEFAULT_SELF_RESTART_WINDOW_MS,
 	SCRIPT_ONLY_MODE,
@@ -276,7 +276,7 @@ function askDoorTool(deps: AskDeps) {
 		name: "ask_user_question",
 		label: "Ask the reader",
 		description:
-			"Ask the reader one or more structured questions during execution and get his choice back as a tap: it is the door for a decision that is his to make - a preference, a confirmation, a choice between options - and not for a fact this project can answer, because a fact in the code, the journal or a search is one read away and asking him costs an interruption. Each question becomes a control he answers by tapping, with a typed row last. Never write the question into prose instead of calling this tool, and never write a tool call out as text: prose has no buttons where the reader is reading, and a run that ends on a written-out call reaches him with no answer at all. Use multiSelect when several answers are valid - the reader taps the options he wants, which mark themselves, and taps \"Done - send these\" once; the choices come back as one answer. Every question needs 2-4 options, each an object with both fields written as typed - `options: [{ label: \"Archive it\", description: \"the change is filed and stops being worked\" }]` - never a bare string, and `label` never spelled `text`. options[].preview markdown is for an option that weighs better side by side; previews are single-select only. In a run whose harness gives no direct tool calls this is a call made from inside the script as `tools.ask_user_question({...})`, and it behaves the same there. A question written as answer text instead calls nothing: no dialog opens, the run does not wait, and what the reader receives is your own prose where his answer should have been. The questionnaire is measured before anyone is asked: an option label over 60 characters, or its description over 200, refuses the whole call and names the length that went over - measured 2026-11-14, two calls spent on exactly that - so write the two bounds into the option rather than discovering them from the refusal.",
+			"Ask the reader one or more structured questions during execution and get his choice back as a tap: it is the tool for a decision that is his to make - a preference, a confirmation, a choice between options - and not for a fact this project can answer, because a fact in the code, the journal or a search is one read away and asking him costs an interruption. Each question becomes a control he answers by tapping, with a typed row last. Never write the question into prose instead of calling this tool, and never write a tool call out as text: prose has no buttons where the reader is reading, and a run that ends on a written-out call reaches him with no answer at all. Use multiSelect when several answers are valid - the reader taps the options he wants, which mark themselves, and taps \"Done - send these\" once; the choices come back as one answer. Every question needs 2-4 options, each an object with both fields written as typed - `options: [{ label: \"Archive it\", description: \"the change is filed and stops being worked\" }]` - never a bare string, and `label` never spelled `text`. options[].preview markdown is for an option that weighs better side by side; previews are single-select only. In a run whose harness gives no direct tool calls this is a call made from inside the script as `tools.ask_user_question({...})`, and it behaves the same there. A question written as answer text instead calls nothing: no dialog opens, the run does not wait, and what the reader receives is your own prose where his answer should have been. The questionnaire is measured before anyone is asked: an option label over 60 characters, or its description over 200, refuses the whole call and names the length that went over - measured 2026-11-14, two calls spent on exactly that - so write the two bounds into the option rather than discovering them from the refusal.",
 		promptSnippet: "Ask the reader a question and get his choice back as a tap.",
 		promptGuidelines: [
 			"Ask once, with everything grouped into 1-4 questions, before the work that would go the wrong way without the answer.",
@@ -303,7 +303,7 @@ function askDoorTool(deps: AskDeps) {
 	};
 }
 
-/** What a child process started by a door answers with: the exit, the two streams, whether a bound ended it, and
+/** What a child process started by a tool answers with: the exit, the two streams, whether a bound ended it, and
  * the words of the error when it never started. The same shape the workbench unit reads, because both units
  * install the same runner. */
 export type RunResult = {
@@ -335,7 +335,7 @@ export type Deps = AskDeps & {
 	selfRestartWindowMs: number;
 	/** What this process reports about its own tools - registered and declared - or null when it answers neither. */
 	sessionToolInventory: () => { registered: { name: string; exposure: string; source: string }[]; declared: string[] } | null;
-	/** pi's own word for the mode this session runs in, read when a door's reach is decided. */
+	/** pi's own word for the mode this session runs in, read when a tool's reach is decided. */
 	sessionMode: () => string;
 };
 
@@ -429,7 +429,7 @@ const HANDOFF_LOG = "hand-off:";
 
 function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 	return {
-		name: "start_next_session",
+		name: "next_session",
 		label: "Ask the bridge to open this conversation's next session with a command",
 		description:
 			"Hand a piece of work to the session that comes after this one. The act is" +
@@ -463,14 +463,14 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 			if (handoff.armed) {
 				deps.log(HANDOFF_LOG + " refused: this session already armed an order, so a second command was not taken");
 				return textResult(
-					"start_next_session: refused, and nothing new was armed. This session already armed one order, and the command standing for it is: \u00ab" + handoff.command + "\u00bb An armed order is one next session of this conversation, written once at this run's ending - a second ask would replace that command in silence, and a run that changed its mind deserves to read what it would have replaced. This door neither overwrites nor queues: finish this run, and the order stands as it was armed. What a spent order means for the session that already carried one is the bridge's reading, not something this process can undo.",
+					"next_session: refused, and nothing new was armed. This session already armed one order, and the command standing for it is: \u00ab" + handoff.command + "\u00bb An armed order is one next session of this conversation, written once at this run's ending - a second ask would replace that command in silence, and a run that changed its mind deserves to read what it would have replaced. This tool neither overwrites nor queues: finish this run, and the order stands as it was armed. What a spent order means for the session that already carried one is the bridge's reading, not something this process can undo.",
 					{ refused: true, armed: false, alreadyArmed: true, standingCommand: handoff.command },
 				);
 			}
 			if (command === "") {
 				deps.log(HANDOFF_LOG + " refused: no command was given, so there is nothing to hand to a later session");
 				return textResult(
-					"start_next_session: refused, and nothing was armed. The ask exists to hand a piece of work to a session that does not exist yet, and `command` was " + (raw === "" ? "absent" : "blank") + " - with no command there is nothing for that session to begin with. Send the instruction in your own words, up to " + HANDOFF_COMMAND_BOUND + " runes. `reason` stays optional.",
+					"next_session: refused, and nothing was armed. The ask exists to hand a piece of work to a session that does not exist yet, and `command` was " + (raw === "" ? "absent" : "blank") + " - with no command there is nothing for that session to begin with. Send the instruction in your own words, up to " + HANDOFF_COMMAND_BOUND + " runes. `reason` stays optional.",
 					{ refused: true, armed: false },
 				);
 			}
@@ -478,7 +478,7 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 				const runes = [...command].length;
 				deps.log(HANDOFF_LOG + " refused: the command is " + runes + " runes, over the bound of " + HANDOFF_COMMAND_BOUND);
 				return textResult(
-					"start_next_session: refused, and nothing was armed. The command is " + runes + " runes, over the bound this door holds (" + HANDOFF_COMMAND_BOUND + "), and it is carried whole rather than cut: a command trimmed by a tool is not the command its author wrote. Write it shorter, or name the file and the change you mean.",
+					"next_session: refused, and nothing was armed. The command is " + runes + " runes, over the bound this tool holds (" + HANDOFF_COMMAND_BOUND + "), and it is carried whole rather than cut: a command trimmed by a tool is not the command its author wrote. Write it shorter, or name the file and the change you mean.",
 					{ refused: true, armed: false, commandRunes: runes, bound: HANDOFF_COMMAND_BOUND },
 				);
 			}
@@ -488,7 +488,7 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 			handoff.at = deps.now();
 			deps.log(HANDOFF_LOG + " armed: the next session of this conversation is asked for, the command is " + [...command].length + " runes" + (reason === "" ? "" : ", the reason given: " + reason) + "; the act is the bridge's, at this run's ending");
 			return textResult(
-				"start_next_session: armed. Nothing is opened by this call and nothing ends: the ask is this session's, and the act that carries it out is the bridge's - at this run's ending it ends the host of this conversation and raises a fresh session of it, whose first prompt is the command below, tagged as the bridge's own words. That moment is after this run ends, never during it, and this run keeps going: you are not being asked to stop, and the work you name will not be done by you now.\n" +
+				"next_session: armed. Nothing is opened by this call and nothing ends: the ask is this session's, and the act that carries it out is the bridge's - at this run's ending it ends the host of this conversation and raises a fresh session of it, whose first prompt is the command below, tagged as the bridge's own words. That moment is after this run ends, never during it, and this run keeps going: you are not being asked to stop, and the work you name will not be done by you now.\n" +
 					"The command, carried whole: \u00ab" + command + "\u00bb" + (reason === "" ? "" : "\nWhy it belongs to a later session: " + reason) + "\n" +
 					"What this never does: no session is started here, no process is ended here, no other chat or any service is reached, nothing is waited for, and the answer of that next session is not read back into this one.",
 				{ refused: false, armed: true, commandRunes: [...command].length, reason: reason, at: new Date(handoff.at).toISOString() },
@@ -499,7 +499,7 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 
 function selfRestartTool(deps: Deps, host: HostRestartState) {
 	return {
-		name: "restart_own_host",
+		name: "restart_host",
 		label: "End the host answering this session",
 		description:
 			"End the host process that is answering this session, so the reader's next" +
@@ -550,7 +550,7 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 				const clearsAt = marker.at + windowMs;
 				deps.log(SELF_RESTART_LOG + " refused: the accepted ask of this project directory is " + clockWords(since) + " old and the window is " + clockWords(windowMs) + "; the next ask runs after " + new Date(clearsAt).toISOString());
 				return textResult(
-					"restart_own_host: refused, and no process ended. The last accepted ask for this project directory is " + clockWords(since) + " old, and the window this machine holds is " + clockWords(windowMs) + ": the next ask runs after " + new Date(clearsAt).toISOString() + ". The marker is " + where + "; it lives outside this process because the process that restarted is the one that must not restart again, and it is keyed to the project directory, so a second session working in the same directory shares the same window.\n" +
+					"restart_host: refused, and no process ended. The last accepted ask for this project directory is " + clockWords(since) + " old, and the window this machine holds is " + clockWords(windowMs) + ": the next ask runs after " + new Date(clearsAt).toISOString() + ". The marker is " + where + "; it lives outside this process because the process that restarted is the one that must not restart again, and it is keyed to the project directory, so a second session working in the same directory shares the same window.\n" +
 						"What you may do: finish the turn and tell the reader the reload is waiting on the window; or ask again once it clears. What this tool never does is reach the service - a change to the bridge's own Go code is the reader's restart command, because that restart takes the bridge and every other chat with it.",
 					{ refused: true, ended: false, marker: where, sinceMs: since, windowMs: windowMs },
 				);
@@ -558,7 +558,7 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 			if (!ctx || typeof ctx.shutdown !== "function") {
 				deps.log(SELF_RESTART_LOG + " refused: this harness hands the extension no shutdown request, so no process could be ended and no marker was written");
 				return textResult(
-					"restart_own_host: refused, and nothing was written or ended. This harness gives the extension no shutdown request to make (`ctx.shutdown` is absent), so there is no way for this process to end itself politely - which is the only way this tool ends a host. In a terminal session of pi the same act is Ctrl+C or the reader's /quit; under the bridge, ask again from a session pi runs for the chat.",
+					"restart_host: refused, and nothing was written or ended. This harness gives the extension no shutdown request to make (`ctx.shutdown` is absent), so there is no way for this process to end itself politely - which is the only way this tool ends a host. In a terminal session of pi the same act is Ctrl+C or the reader's /quit; under the bridge, ask again from a session pi runs for the chat.",
 					{ refused: true, ended: false, markerWritten: false },
 				);
 			}
@@ -567,14 +567,14 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 			if (!written || written.at !== now) {
 				deps.log(SELF_RESTART_LOG + " refused: the window marker at " + where + " did not read back, so the guard would not hold and no process ended");
 				return textResult(
-					"restart_own_host: refused, and no process ended. The window marker for this project directory could not be written and read back at " + where + ", and the window is the only machine-side guard this act has: an unguarded restart is one a run could repeat until the machine stops. Nothing armed, nothing ended.",
+					"restart_host: refused, and no process ended. The window marker for this project directory could not be written and read back at " + where + ", and the window is the only machine-side guard this act has: an unguarded restart is one a run could repeat until the machine stops. Nothing armed, nothing ended.",
 					{ refused: true, ended: false, markerWritten: false, marker: where },
 				);
 			}
 			host.armed = true;
 			deps.log(SELF_RESTART_LOG + " armed: the host ends at this run's settle, the marker is " + where + " at " + new Date(now).toISOString() + ", window " + clockWords(windowMs) + (note === "" ? "" : ", the ask named: " + note) + ", so the next ask for this project directory runs after " + new Date(now + windowMs).toISOString());
 			return textResult(
-				"restart_own_host: armed, nothing has ended yet. At this run's settle boundary pi will be asked to shut down - one request, made by the extension that armed it - so the answer you are writing reaches the reader before the process goes, and the session is not left marked running. The marker is at " + where + ", and the next ask for this project directory runs after " + new Date(now + windowMs).toISOString() + ".\n" +
+				"restart_host: armed, nothing has ended yet. At this run's settle boundary pi will be asked to shut down - one request, made by the extension that armed it - so the answer you are writing reaches the reader before the process goes, and the session is not left marked running. The marker is at " + where + ", and the next ask for this project directory runs after " + new Date(now + windowMs).toISOString() + ".\n" +
 					"Before this turn ends, in English: say that this session's host is ending and why, and that a change to the bridge's Go code is still his restart command; ask nothing of him, because a question open when the host ends is closed as a refusal; end what matters now - commits, closed task rows - because the fresh process reads the code that is installed now, and the session record with it.",
 				{ refused: false, armed: true, ended: false, marker: where, at: new Date(now).toISOString(), windowMs: windowMs },
 			);
@@ -612,7 +612,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	// a log payload was counted as an event, and one restart armed on the belief that the unit rebuilt the binary
 	// it starts when it did not.
 	const serviceJournalTool = {
-		name: "service_journal",
+		name: "journal",
 		label: "Read a unit's journal and its running artifact",
 		description:
 			"Ask one systemd unit what its journal says and what artifact its process" +
@@ -636,8 +636,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			" inside quoted payload material is dropped, and the answer names how many" +
 			" it dropped - without that guard a grep once answered 1 for a closing that" +
 			" had never happened. Where the machine's own installed agent files - the" +
-			" extension, the skills, the rules file - come from is `agent_surface`, not" +
-			" this tool: that door names the source checkout and the installed-to-source" +
+			" extension, the skills, the rules file - come from is `agent_files`, not" +
+			" this tool: that tool names the source checkout and the installed-to-source" +
 			" map.",
 		promptSnippet: "Read a systemd unit's journal and running artifact: measured counts, bounded lines, folded repetition, and whether the restart would carry what is on disk.",
 		promptGuidelines: [
@@ -683,14 +683,14 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 	};
 	const restartOwnHost = selfRestartTool(deps, host);
-	// The reach rule of decision 1 of the-rules-name-the-way-to-a-tool-not-the-tools, applied here to the doors
-	// that moved: in a codemode-only session every door this unit registers is deferred, and the mode comes from
-	// the harness, not from a name this repository keeps to itself. The question door keeps the reach its own
-	// definition gives it, which is what it had while it stood beside the workbench's doors.
+	// The reach rule of decision 1 of the-rules-name-the-way-to-a-tool-not-the-tools, applied here to the tools
+	// that moved: in a codemode-only session every tool this unit registers is deferred, and the mode comes from
+	// the harness, not from a name this repository keeps to itself. The question tool keeps the reach its own
+	// definition gives it, which is what it had while it stood beside the workbench's tools.
 	const handOffTool = startNextSessionTool(deps, handoff);
-	const doors = [restartOwnHost, serviceJournalTool, handOffTool];
-	if (mode !== SCRIPT_ONLY_MODE) return doors;
-	return doors.map((door: Record<string, unknown>) => ({ ...door, exposure: "deferred" }));
+	const tools = [restartOwnHost, serviceJournalTool, handOffTool];
+	if (mode !== SCRIPT_ONLY_MODE) return tools;
+	return tools.map((tool: Record<string, unknown>) => ({ ...tool, exposure: "deferred" }));
 }
 
 export type PiHost = {
@@ -715,26 +715,26 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
 	const host = makeHostRestartState();
 	const handoff = makeHandoffState();
-	// The mode is asked when the doors are registered, not when the module loads: a session resumed under its own
+	// The mode is asked when the tools are registered, not when the module loads: a session resumed under its own
 	// transcript restores the loadout recorded there, and a deferral decided at load time would be a claim about a
 	// session that has not started yet.
 	const mode = modeFromHarness(deps.sessionMode() !== "" ? deps.sessionMode() : rawHarnessMode(pi));
 	pi.registerTool(askDoorTool(deps));
 	for (const tool of buildTools(deps, host, mode, handoff)) pi.registerTool(tool);
 	if (typeof pi.on === "function") {
-		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
+		// The other half of restart_host (D3): the ask arms in the tool, the request is made here, once, at
 		// pi's final boundary - after the answer this run wrote has been delivered. Row 2.1 of
-		// bridge-doors-and-session-handoff moved the ask and this boundary together, which is the point of the
+		// bridge-tools-and-session-handoff moved the ask and this boundary together, which is the point of the
 		// split: an armed act and the hand that carries it out do not stand in two units.
 		const settled = hostSettledGuard(deps, host);
 		pi.on("agent_settled", async (event: any, ctx: any) => settled(event, ctx));
-		// Row 2.2 of bridge-doors-and-session-handoff: the run says what it reached, into the record the agent
+		// Row 2.2 of bridge-tools-and-session-handoff: the run says what it reached, into the record the agent
 		// keeps. pi hands this boundary the run's own messages (docs/extensions.md: event.messages are the
 		// messages of that low-level run), so the measurement is made while the words are still here, and the
 		// entry that carries it outlives the process that writes it.
 		pi.on("agent_end", async (event: any) => {
 			stateRunEnding(pi, deps, (event && event.messages) || []);
-			// Row 3.2 of bridge-doors-and-session-handoff (decision 3): the order a run armed is written here and
+			// Row 3.2 of bridge-tools-and-session-handoff (decision 3): the order a run armed is written here and
 			// nowhere else - at the boundary pi hands the run's own messages, beside the statement of the ending.
 			// Written from the tool call it would sit before this run's messages in the record, and the bridge
 			// reads an order by where it stands after the run it belongs to.
@@ -744,11 +744,11 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 }
 
 // ---------------------------------------------------------------------------
-// The run's own statement of how it ended (row 2.2 of bridge-doors-and-session-handoff).
+// The run's own statement of how it ended (row 2.2 of bridge-tools-and-session-handoff).
 // The writer of that statement is this unit; the workbench keeps only its own arrival lines.
 //
 // It came over from the workbench with its assertions unchanged: how a run ended is a fact the bridge reads
-// across the pipe, so the unit that owns the bridge's doors owns the writer, and the entry type stays one
+// across the pipe, so the unit that owns the bridge's tools owns the writer, and the entry type stays one
 // spelling between this file and internal/agent/pi/run_ending_statement.go.
 // ---------------------------------------------------------------------------
 /**

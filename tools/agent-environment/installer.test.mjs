@@ -212,7 +212,7 @@ test("check.sh is the same code with the check verb written down", () => {
 		const viaWrapper = run(CHECK_SH, where, []);
 		assert.match(viaWrapper.stdout, /missing .*gopls/, `the wrapper answered: ${viaWrapper.stdout}${viaWrapper.stderr}`);
 		assert.notEqual(viaWrapper.status, 0);
-		assert.equal(viaWrapper.stdout, check(where).stdout, "the two doors answer identically, because they are one code path");
+		assert.equal(viaWrapper.stdout, check(where).stdout, "the two commands answer identically, because they are one code path");
 	} finally {
 		rmSync(where.home, { recursive: true, force: true });
 	}

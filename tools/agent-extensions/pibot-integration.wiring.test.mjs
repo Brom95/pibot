@@ -1,7 +1,7 @@
-// Holds tools/agent-extensions/pibot-integration.ts - the doors whose act is the bridge's or the process's that
-// carries this conversation: the question door for the reader, the one restart a run may reach, the journal reader.
+// Holds tools/agent-extensions/pibot-integration.ts - the tools whose act is the bridge's or the process's that
+// carries this conversation: the question tool for the reader, the one restart a run may reach, the journal reader.
 // The restart cases came over from workbench.wiring.test.mjs with their assertions unchanged; what moved with them
-// is the module under test and the fake deps it is wired with (row 2.1 of bridge-doors-and-session-handoff).
+// is the module under test and the fake deps it is wired with (row 2.1 of bridge-tools-and-session-handoff).
 // The fake names its own paths, so no case reads a scratch file as this machine's marker.
 //   node --test tools/agent-extensions/
 
@@ -67,44 +67,44 @@ function restartHarness(o) {
 	return f;
 }
 
-test("the bridge extension registers the question door, the two machine doors and the hand-off door, and nothing else", () => {
+test("the bridge extension registers the question tool, the two machine tools and the hand-off tool, and nothing else", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t) }, {
 		runProgram: async () => ({ code: 0, stdout: "", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 	});
 	const names = registered.map((t) => String(t.name)).sort();
-	assert.deepEqual(names, ["ask_user_question", "restart_own_host", "service_journal", "start_next_session"], "registered: " + names.join(", "));
-	// The reach each door carries on this unit's first day of its own is pinned here, because row 2.1 is a move and
-	// not a change of reach: the question door is declared today (user-ask.ts sets no exposure field on it), and the
-	// two machine doors follow the mode rule the workbench applied to them while they stood there.
+	assert.deepEqual(names, ["ask_user_question", "journal", "next_session", "restart_host"], "registered: " + names.join(", "));
+	// The reach each tool carries on this unit's first day of its own is pinned here, because row 2.1 is a move and
+	// not a change of reach: the question tool is declared today (user-ask.ts sets no exposure field on it), and the
+	// two machine tools follow the mode rule the workbench applied to them while they stood there.
 	const byName = {};
 	for (const t of registered) byName[String(t.name)] = t;
-	assert.notEqual(String(byName.ask_user_question.exposure || "direct"), "deferred", "the question door keeps the reach its own definition gives it");
+	assert.notEqual(String(byName.ask_user_question.exposure || "direct"), "deferred", "the question tool keeps the reach its own definition gives it");
 });
 
-test("a codemode-only session is handed this unit's machine doors deferred, and another mode declares them", () => {
-	const doors = buildTools(makeDeps({}), makeHostRestartState());
-	const declared = doors.filter((t) => String(t.exposure || "direct") !== "deferred").map((t) => String(t.name));
-	assert.deepStrictEqual(declared, [], declared.length + " door(s) of this unit stand declared to a codemode-only session: " + declared.join(", "));
-	const names = doors.map((t) => String(t.name)).sort();
-	assert.deepEqual(names, ["restart_own_host", "service_journal", "start_next_session"], "the machine doors this unit registers: " + names.join(", "));
+test("a codemode-only session is handed this unit's machine tools deferred, and another mode declares them", () => {
+	const tools = buildTools(makeDeps({}), makeHostRestartState());
+	const declared = tools.filter((t) => String(t.exposure || "direct") !== "deferred").map((t) => String(t.name));
+	assert.deepStrictEqual(declared, [], declared.length + " tool(s) of this unit stand declared to a codemode-only session: " + declared.join(", "));
+	const names = tools.map((t) => String(t.name)).sort();
+	assert.deepEqual(names, ["journal", "next_session", "restart_host"], "the machine tools this unit registers: " + names.join(", "));
 	const other = buildTools(makeDeps({}), makeHostRestartState(), "plain-tools");
 	const deferred = other.filter((t) => t.exposure === "deferred").map((t) => String(t.name));
-	assert.deepStrictEqual(deferred, [], "in another mode no machine door of this unit is deferred: " + deferred.join(", "));
+	assert.deepStrictEqual(deferred, [], "in another mode no machine tool of this unit is deferred: " + deferred.join(", "));
 });
 
-// ---- restart_own_host (change the-agent-restarts-its-own-host) ----
+// ---- restart_host (change the-agent-restarts-its-own-host) ----
 
-// Row 5.6 of the work-restarts-when-the-work-needs-it change, come over with the door (row 2.1 of
-// bridge-doors-and-session-handoff): "Кроме того, ты волен перезапускать себя столько, сколько тебе нужно" - a
+// Row 5.6 of the work-restarts-when-the-work-needs-it change, come over with the tool (row 2.1 of
+// bridge-tools-and-session-handoff): "Кроме того, ты волен перезапускать себя столько, сколько тебе нужно" - a
 // standing word, not one tap per need. The proof belongs in the description, because of what today's reading
 // showed: the ask of 11:11:06 armed the marker, pi was asked to shut down at 11:11:35, and the host started at
 // 10:03:52 was still answering at 11:26 (proc 2125572, etimes 4502) - so a session that restarted itself and did
 // not check cannot know whether it did.
 test("the standing word for restarting (5.6)", () => {
 	const f = restartHarness();
-	const r = tool(f, "restart_own_host");
+	const r = tool(f, "restart_host");
 	const d = r.description;
 	assert.match(d, /as often as (the work|the session|it|you) needs/i, "the standing permission is carried in the description: " + d.slice(0, 600));
 	assert.match(d, /ten-minute window|window marker/i, "and the guard that still limits the rate: " + d.slice(0, 600));
@@ -114,7 +114,7 @@ test("the standing word for restarting (5.6)", () => {
 
 test("the restart tool is there by name, and its ask arms an act that ends nothing yet (2.1, 2.2)", async () => {
 	const f = restartHarness();
-	const ask = await tool(f, "restart_own_host").execute("c1", { note: "\u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u0442\u0438 \u0441\u0432\u043e\u0439 \u043f\u0440\u043e\u0446\u0435\u0441\u0441 \u043f\u043e\u0441\u043b\u0435 \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u0434\u043e\u043f\u0438\u0448\u0435\u0448\u044c" }, undefined, undefined, f.ctx);
+	const ask = await tool(f, "restart_host").execute("c1", { note: "\u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u0442\u0438 \u0441\u0432\u043e\u0439 \u043f\u0440\u043e\u0446\u0435\u0441\u0441 \u043f\u043e\u0441\u043b\u0435 \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u0434\u043e\u043f\u0438\u0448\u0435\u0448\u044c" }, undefined, undefined, f.ctx);
 	assert.equal(f.shuts, 0, "the ask made no shutdown request: pi is asked at the settle boundary, not here");
 	assert.equal(ask.details.armed, true, "the ask is armed: " + text(ask).slice(0, 80));
 	assert.equal(ask.details.refused, false, "and it was accepted, on a harness that can shut down");
@@ -137,13 +137,13 @@ test("the restart tool is there by name, and its ask arms an act that ends nothi
 
 test("the window is kept outside the process: a second ask inside it is refused, past it accepted (2.3)", async () => {
 	const f = restartHarness({ windowMs: 600000 });
-	const first = await tool(f, "restart_own_host").execute("c1", {}, undefined, undefined, f.ctx);
-	assert.ok(text(first).startsWith("restart_own_host: armed"), "the first ask is taken: " + text(first).slice(0, 60));
+	const first = await tool(f, "restart_host").execute("c1", {}, undefined, undefined, f.ctx);
+	assert.ok(text(first).startsWith("restart_host: armed"), "the first ask is taken: " + text(first).slice(0, 60));
 	assert.equal(JSON.parse(readFileSync(f.marker, "utf8")).note, "", "and an ask with no note is still an ask: the note is not a gate");
 	const bytesBefore = statSync(f.marker).size;
 	const shaBefore = shaOf(f.marker);
 	f.clock.value = 60000; // 59s after the accepted ask, inside the window
-	const second = await tool(f, "restart_own_host").execute("c2", {}, undefined, undefined, f.ctx);
+	const second = await tool(f, "restart_host").execute("c2", {}, undefined, undefined, f.ctx);
 	const body = text(second);
 	assert.equal(second.details.refused, true, "the second ask inside the window is refused: " + body.slice(0, 90));
 	assert.match(body, /is 59s old/, "the refusal gives the age it measured: " + body.slice(0, 200));
@@ -154,14 +154,14 @@ test("the window is kept outside the process: a second ask inside it is refused,
 	console.log("RESTART WINDOW marker bytes=" + bytesBefore + " then=" + statSync(f.marker).size + " sha_same=" + (shaBefore === shaOf(f.marker)) + " refusal=" + body.match(/is \d+[ms][^:]* old/)[0]);
 	assert.equal(f.shuts, 0, "and no process was ended by the refusal");
 	f.clock.value = 601001; // past the window, as a fresh process would find it
-	const third = await tool(f, "restart_own_host").execute("c3", {}, undefined, undefined, f.ctx);
-	assert.ok(text(third).startsWith("restart_own_host: armed"), "past the window the ask is taken again: " + text(third).slice(0, 60));
+	const third = await tool(f, "restart_host").execute("c3", {}, undefined, undefined, f.ctx);
+	assert.ok(text(third).startsWith("restart_host: armed"), "past the window the ask is taken again: " + text(third).slice(0, 60));
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
 test("a harness with no shutdown request is refused, and writes no marker (2.4)", async () => {
 	const f = restartHarness();
-	const ask = await tool(f, "restart_own_host").execute("c1", {}, undefined, undefined, {});
+	const ask = await tool(f, "restart_host").execute("c1", {}, undefined, undefined, {});
 	assert.match(text(ask), /refused/, text(ask).slice(0, 80));
 	assert.match(text(ask), /`ctx\.shutdown` is absent/, "the refusal names what is missing: " + text(ask).slice(0, 160));
 	assert.equal(existsSync(f.marker), false, "no marker at " + f.marker + ": nothing was accepted, so no later process is disarmed by an act that never happened");
@@ -173,7 +173,7 @@ test("a harness with no shutdown request is refused, and writes no marker (2.4)"
 test("an ask whose marker will not read back is refused rather than taken unguarded", async () => {
 	const f = restartHarness();
 	f.deps.writeJson = () => undefined; // the marker cannot land
-	const ask = await tool(f, "restart_own_host").execute("c1", {}, undefined, undefined, f.ctx);
+	const ask = await tool(f, "restart_host").execute("c1", {}, undefined, undefined, f.ctx);
 	assert.match(text(ask), /could not be written and read back/, text(ask).slice(0, 120));
 	assert.equal(f.host.armed, false, "an unguarded restart is not armed");
 	assert.equal(f.shuts, 0, "and nothing ended");
@@ -182,7 +182,7 @@ test("an ask whose marker will not read back is refused rather than taken unguar
 
 test("the restart reaches no process by any other route (2.5)", async () => {
 	const f = restartHarness();
-	const t = tool(f, "restart_own_host");
+	const t = tool(f, "restart_host");
 	const src = t.execute.toString();
 	const forbidden = src.match(/spawn|exec\(|child_process|systemctl|systemd-run|go build|\.kill\(|SIGKILL|SIGTERM/g) || [];
 	assert.deepEqual(forbidden, [], "the tool's own code runs no build, no service manager and no signal: " + forbidden.join(", "));
@@ -195,18 +195,18 @@ test("the restart reaches no process by any other route (2.5)", async () => {
 
 test("the restart description carries the window, the service, and what the tool cannot check (3.2)", () => {
 	const f = restartHarness();
-	const d = tool(f, "restart_own_host").description;
+	const d = tool(f, "restart_host").description;
 	assert.match(d, /ten minutes|PIBOT_SELF_RESTART_WINDOW_MS/, "the window is in the text the agent reads before calling");
 	assert.match(d, /cannot check that/, "and the words that the reader's word is not verified by the tool");
 	assert.match(d, /no build, no service manager/, "and what it never touches");
 	assert.match(d, /(reader's restart command|Go code)/, "and where the other restart lives");
-	const all = d + " " + tool(f, "restart_own_host").promptGuidelines.join(" ");
+	const all = d + " " + tool(f, "restart_host").promptGuidelines.join(" ");
 	assert.match(all, /question open when the host ends|leave a question open/, "and the rule about asking in the same turn");
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
 // The seam the split is about: the ask that arms and the boundary that carries it out stand in one unit, so
-// the handler this unit subscribes is the one the armed ask reaches. A door built from a different host state
+// the handler this unit subscribes is the one the armed ask reaches. A tool built from a different host state
 // would arm a state nobody is watching, which is what an earlier form of this case mistook for a pass.
 test("this unit subscribes the settle boundary an armed ask waits on, and it makes the one request", async () => {
 	const f = restartHarness();
@@ -215,9 +215,9 @@ test("this unit subscribes the settle boundary an armed ask waits on, and it mak
 	activate({ registerTool: (t) => built.push(t), on: (name, handler) => { handlers.push({ name: name, handler: handler }); } }, f.deps);
 	const settled = handlers.filter((h) => h.name === "agent_settled");
 	assert.equal(settled.length, 1, "this unit subscribes agent_settled exactly once: " + handlers.map((h) => h.name).join(", "));
-	const door = built.find((t) => String(t.name) === "restart_own_host");
-	assert.ok(door, "the unit registered no restart door: " + built.map((t) => t.name).join(", "));
-	await door.execute("c1", {}, undefined, undefined, f.ctx);
+	const tool = built.find((t) => String(t.name) === "restart_host");
+	assert.ok(tool, "the unit registered no restart tool: " + built.map((t) => t.name).join(", "));
+	await tool.execute("c1", {}, undefined, undefined, f.ctx);
 	assert.equal(f.shuts, 0, "the ask alone ends nothing");
 	await settled[0].handler({}, f.ctx);
 	assert.equal(f.shuts, 1, "the boundary the unit subscribed makes exactly one request: " + f.shuts);
@@ -227,7 +227,7 @@ test("this unit subscribes the settle boundary an armed ask waits on, and it mak
 });
 
 
-// Row 2.2 of bridge-doors-and-session-handoff: the statement a run writes about its own ending is written by
+// Row 2.2 of bridge-tools-and-session-handoff: the statement a run writes about its own ending is written by
 // THIS unit, because the ending of a run is a fact the bridge reads across the pipe. The two spellings that
 // carry it - the custom type of the entry and the kind names inside it - are read out of the Go files that
 // compare them, not remembered here: one drifted character and the bridge answers an unrecognised cause, which
@@ -277,19 +277,19 @@ test("the unit that writes a run's ending statement writes it in the Go side's o
 		assert.ok(spellings.includes(writerKinds[name]), name + " is spelled as \"" + writerKinds[name] + "\" here and appears in no spelling of internal/contract/run_ending.go (" + spellings.join(", ") + ")");
 	}
 	console.log("ENDING STATEMENT BY pibot-integration entry=" + appended[0].customType + " kind=" + written + " spellings=" + spellings.join(","));
-// Row 3.1 of bridge-doors-and-session-handoff: a run may ask for the session that comes after its own, and the
-// door that takes the ask says whose act carries it out. The precedent for the words is restart_own_host: a door
+// Row 3.1 of bridge-tools-and-session-handoff: a run may ask for the session that comes after its own, and the
+// tool that takes the ask says whose act carries it out. The precedent for the words is restart_host: a tool
 // that arms an act this process never performs has to say so, because an answer that promised a session this
 // process opens would be read as one that already happened.
-test("the unit registers the hand-off door, measures the ask, and refuses one with no command (3.1)", async () => {
+test("the unit registers the hand-off tool, measures the ask, and refuses one with no command (3.1)", async () => {
 	const f = restartHarness();
-	const door = tool(f, "start_next_session");
-	const empty = await door.execute("h1", { command: "   " }, undefined, undefined, f.ctx);
+	const handOff = tool(f, "next_session");
+	const empty = await handOff.execute("h1", { command: "   " }, undefined, undefined, f.ctx);
 	assert.match(text(empty), /refused/, "an ask with no command is refused out loud: " + text(empty).slice(0, 220));
 	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 0, "a refused ask arms nothing and writes no journal line: " + f.lines.join(" | "));
-	const missing = await door.execute("h2", {}, undefined, undefined, f.ctx);
+	const missing = await handOff.execute("h2", {}, undefined, undefined, f.ctx);
 	assert.match(text(missing), /command/, "and the refusal names the argument that was missing: " + text(missing).slice(0, 220));
-	const asked = await door.execute("h3", { command: "Check what the previous session committed and report what is still unverified.", reason: "the change is worked in more than one session" }, undefined, undefined, f.ctx);
+	const asked = await handOff.execute("h3", { command: "Check what the previous session committed and report what is still unverified.", reason: "the change is worked in more than one session" }, undefined, undefined, f.ctx);
 	const answer = text(asked);
 	assert.match(answer, /bridge/, "the answer names whose act carries the ask out: " + answer.slice(0, 300));
 	assert.match(answer, /after this run ends|at this run's settle/, "and the moment it is carried out, which is never during this run: " + answer.slice(0, 300));
@@ -297,7 +297,7 @@ test("the unit registers the hand-off door, measures the ask, and refuses one wi
 	assert.ok(answer.indexOf("Check what the previous session committed and report what is still unverified.") >= 0, "with the command carried whole rather than summarised: " + answer.slice(0, 420));
 	assert.equal(asked.details.armed, true, "the ask is armed for this session's ending, which is what the ending writes: " + JSON.stringify(asked.details));
 	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 1, "and one accepted ask writes exactly one journal line: " + f.lines.join(" | "));
-// Row 3.2 of bridge-doors-and-session-handoff (design decision 3): the order is armed at the call and written at
+// Row 3.2 of bridge-tools-and-session-handoff (design decision 3): the order is armed at the call and written at
 // the run's ending as ONE entry of custom type `pibot:session-handoff`, beside the `pibot:run-ending` statement -
 // at the boundary pi hands the run's own messages, because a write made from the tool call would sit before this
 // run's messages in the record and break the positional reading the bridge uses to find the order of a run.
@@ -305,18 +305,18 @@ test("the armed order is written once, at the run's ending, beside the statement
 	const f = restartHarness();
 	const handlers = {};
 	const appended = [];
-	// The ask and the boundary that writes it must be the same unit's: the door this activation registered is the
+	// The ask and the boundary that writes it must be the same unit's: the tool this activation registered is the
 	// one whose armed state the ending reads, so the fixture keeps what registerTool was handed rather than
-	// building a second door from a second host state.
+	// building a second tool from a second host state.
 	const built = [];
 	activate({
 		registerTool: (t) => built.push(t),
 		on: (name, handler) => { handlers[name] = handler; },
 		appendEntry: (customType, data) => appended.push({ customType: customType, data: data }),
 	}, f.deps);
-	const door = built.find((t) => String(t.name) === "start_next_session");
-	assert.ok(door, "this activation registered no hand-off door: " + built.map((t) => String(t.name)).join(", "));
-	const asked = await door.execute("h1", { command: "Check what the previous session committed and report what is still unverified.", reason: "the change is worked in more than one session" }, undefined, undefined, f.ctx);
+	const tool = built.find((t) => String(t.name) === "next_session");
+	assert.ok(tool, "this activation registered no hand-off tool: " + built.map((t) => String(t.name)).join(", "));
+	const asked = await tool.execute("h1", { command: "Check what the previous session committed and report what is still unverified.", reason: "the change is worked in more than one session" }, undefined, undefined, f.ctx);
 	assert.equal(asked.details.armed, true, "the call arms the order: " + JSON.stringify(asked.details));
 	assert.equal(appended.length, 0, "and nothing stands in the record yet: the order is this run's, and it is written only when the run reaches its ending - the tool-call write would sit before this run's messages. Appended so far: " + JSON.stringify(appended.map((e) => e.customType)));
 	await handlers.agent_end({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "The answer this run wrote." }] }] }, { cwd: f.dir });
@@ -329,7 +329,7 @@ test("the armed order is written once, at the run's ending, beside the statement
 	assert.equal(typeof order.at, "number", "the moment is a number on the clock this process reads, the shape the bridge's reader already accepts: " + JSON.stringify(order));
 	console.log("HAND-OFF ENTRY written type=pibot:session-handoff at=" + order.at + " commandRunes=" + [...order.command].length);
 
-// Row 3.3 of bridge-doors-and-session-handoff: one spelling of the order's custom type, two languages. The case
+// Row 3.3 of bridge-tools-and-session-handoff: one spelling of the order's custom type, two languages. The case
 // keeps the shape of the harness-tag case: it opens the Go file that reads the entry and compares the bytes, so
 // renaming either side turns a test red in this repository instead of putting an unreadable entry in front of a
 // bridge that answers a run as if nothing had been ordered.
@@ -342,7 +342,7 @@ test("the hand-off entry type is one spelling in the writer and in the adapter t
 	assert.equal(found[1], unit.HANDOFF_ENTRY_TYPE, "the Go constant and the constant this unit writes are not the same bytes: Go says \"" + found[1] + "\", this unit says \"" + unit.HANDOFF_ENTRY_TYPE + "\"");
 	console.log("HAND-OFF TYPE PINNED both sides=" + found[1] + " (read out of internal/agent/pi/session_handoff.go)");
 
-// Row 3.4 of bridge-doors-and-session-handoff: one session arms one order. The guard is in this process, and it
+// Row 3.4 of bridge-tools-and-session-handoff: one session arms one order. The guard is in this process, and it
 // says what is already standing rather than quietly replacing it - a run that changes its mind deserves to see
 // the command it would have replaced. Whether the order was already spent is a fact the bridge owns (row 4.4),
 // not something this process remembers across processes.
@@ -350,11 +350,11 @@ test("one session arms one order: the second ask is refused naming the command a
 	const f = restartHarness();
 	const built = [];
 	activate({ registerTool: (t) => built.push(t), on: () => undefined }, f.deps);
-	const door = built.find((t) => String(t.name) === "start_next_session");
-	assert.ok(door, "no hand-off door was registered: " + built.map((t) => String(t.name)).join(", "));
-	const first = await door.execute("k1", { command: "Finish the review the last run started." }, undefined, undefined, f.ctx);
+	const tool = built.find((t) => String(t.name) === "next_session");
+	assert.ok(tool, "no hand-off tool was registered: " + built.map((t) => String(t.name)).join(", "));
+	const first = await tool.execute("k1", { command: "Finish the review the last run started." }, undefined, undefined, f.ctx);
 	assert.equal(first.details.armed, true, "the first ask arms the order: " + JSON.stringify(first.details));
-	const second = await door.execute("k2", { command: "Actually, check the tests instead." }, undefined, undefined, f.ctx);
+	const second = await tool.execute("k2", { command: "Actually, check the tests instead." }, undefined, undefined, f.ctx);
 	const refused = text(second);
 	assert.match(refused, /refused/, "the second ask in the same session is refused out loud: " + refused.slice(0, 260));
 	assert.ok(refused.indexOf("Finish the review the last run started.") >= 0, "and the refusal names the command that already stands, rather than replacing it in silence: " + refused.slice(0, 460));
@@ -386,8 +386,8 @@ test("a run that asked nothing writes no order, and a settled run that never rea
 	const appended2 = [];
 	const built2 = [];
 	activate({ registerTool: (t) => built2.push(t), on: (name, handler) => { handlers2[name] = handler; }, appendEntry: (t, d) => appended2.push({ customType: t, data: d }) }, second.deps);
-	const door2 = built2.find((t) => String(t.name) === "start_next_session");
-	assert.ok(door2, "the second activation registered no hand-off door: " + built2.map((t) => String(t.name)).join(", "));
+	const door2 = built2.find((t) => String(t.name) === "next_session");
+	assert.ok(door2, "the second activation registered no hand-off tool: " + built2.map((t) => String(t.name)).join(", "));
 	await door2.execute("h2", { command: "Carry the unfinished review into the next session." }, undefined, undefined, second.ctx);
 	await handlers2.agent_settled({ type: "agent_settled", outcome: {} }, { cwd: second.dir });
 	assert.deepEqual(appended2.map((e) => e.customType), [], "the settle boundary is not where an order is written, and the armed ask does not turn into an entry there: " + JSON.stringify(appended2.map((e) => e.customType)));
@@ -395,7 +395,7 @@ test("a run that asked nothing writes no order, and a settled run that never rea
 	rmSync(second.dir, { recursive: true, force: true });
 });
 
-	console.log("HAND-OFF DOOR armed commandRunes=" + asked.details.commandRunes);
+	console.log("HAND-OFF TOOL armed commandRunes=" + asked.details.commandRunes);
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
@@ -536,6 +536,6 @@ test("a statement that cannot be written is said out loud and costs nothing else
 	activate({ registerTool: () => undefined, on: (name, fn) => { handlersBlind[name] = fn; } }, g.deps);
 	await handlersBlind.agent_end({ type: "agent_end", messages: [] }, { cwd: "/tmp" });
 	const blindLogged = g.lines.join("\n");
-	assert.match(blindLogged, /run-ending: .*no .*appendEntry/, "and the missing door is named, so a bridge that decides the ending alone can say why: " + blindLogged);
+	assert.match(blindLogged, /run-ending: .*no .*appendEntry/, "and the missing tool is named, so a bridge that decides the ending alone can say why: " + blindLogged);
 });
 

@@ -25,13 +25,13 @@ func TestToolOutputTranslationCoversOnlyNamedTools(t *testing.T) {
 	service := newQuestionService(t)
 	questionFixture[namedToolOutputEnglish] = namedToolOutputRussian
 	b, transport, _ := translatorBridgeOf(t, service.server.URL+"/v1/chat/completions", "hy-mt3", "Russian")
-	b.cfg.Translator.Tools = []string{"service_journal"}
+	b.cfg.Translator.Tools = []string{"journal"}
 
 	ctx := context.Background()
 	chat := int64(9021)
 	b.StreamStartHandler(ctx, chat)
 	b.StreamUpdateHandler(ctx, chat, &contract.Block{
-		Kind: contract.BlockToolCall, ToolName: "service_journal", Text: "service_journal",
+		Kind: contract.BlockToolCall, ToolName: "journal", Text: "journal",
 		CallRef: "call-1", ResultKnown: true, ResultText: namedToolOutputEnglish,
 	})
 	b.StreamUpdateHandler(ctx, chat, &contract.Block{
@@ -52,7 +52,7 @@ func TestToolOutputTranslationCoversOnlyNamedTools(t *testing.T) {
 	if !strings.Contains(shown, unnamedToolOutputEnglish) {
 		t.Errorf("the reader named no bash, yet its output is not the one the agent side said: %q", shown)
 	}
-	for _, name := range []string{"service_journal", "bash"} {
+	for _, name := range []string{"journal", "bash"} {
 		if !strings.Contains(shown, name) {
 			t.Errorf("translating a result lost the tool name %q from the block: %q", name, shown)
 		}

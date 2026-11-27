@@ -1,5 +1,5 @@
-// Holds the question door - the glue over pi's dialogs - as it stands inside the bridge unit,
-// tools/agent-extensions/pibot-integration.ts (row 2.1 of bridge-doors-and-session-handoff took it out of the
+// Holds the question tool - the glue over pi's dialogs - as it stands inside the bridge unit,
+// tools/agent-extensions/pibot-integration.ts (row 2.1 of bridge-tools-and-session-handoff took it out of the
 // separate `user-ask` extension, so one unit claims one ask_user_question).
 // The seam is pi's ui: a recording fake stands for the host, and every wait bound arrives as an
 // argument, so a timeout here is a millisecond and never an hour. Nothing here opens a terminal.
@@ -56,15 +56,15 @@ function fakeHost(script) {
 	};
 }
 
-// The bridge unit registers three doors, so the fake host keeps every one it is handed and the case takes the
-// door it asks about by name - the last registered object is the journal door, and a test that read it as the
-// question door would be measuring the wrong tool.
+// The bridge unit registers three tools, so the fake host keeps every one it is handed and the case takes the
+// tool it asks about by name - the last registered object is the journal tool, and a test that read it as the
+// question tool would be measuring the wrong tool.
 function glue(overrides) {
 	const deps = makeDeps(overrides || {});
 	const built = [];
 	activate({ registerTool: (tool) => built.push(tool) }, overrides || {});
 	const registered = built.find((tool) => String(tool.name) === "ask_user_question");
-	assert.ok(registered, "the bridge unit registers no ask_user_question door: " + built.map((tool) => String(tool.name)).join(", "));
+	assert.ok(registered, "the bridge unit registers no ask_user_question tool: " + built.map((tool) => String(tool.name)).join(", "));
 	return { registered, deps };
 }
 
@@ -280,7 +280,7 @@ test("the question description carries the two bounds that cost two calls (11)",
 test("the question tool's description carries the four parts (4.2)", () => {
 	const d = String(glue({}).registered.description);
 	assert.match(d, /Ask the reader one or more structured questions/, "what it does, in its own words");
-	assert.match(d, /it is the door for a decision[^\n]{0,260}not for a fact/, "when it should be used, and when a read is the door instead");
+	assert.match(d, /it is the tool for a decision[^\n]{0,260}not for a fact/, "when it should be used, and when a read is the tool instead");
 	assert.match(d, /Never write the question into prose|written as answer text instead calls nothing/, "the calling form it replaces, and what that form fails to do");
 	for (const name of ["multiSelect", "preview", "label", "options", "question"]) {
 		assert.ok(d.includes(name), "the argument " + name + " is named in the text the agent reads");

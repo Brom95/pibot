@@ -1,0 +1,70 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the reader's word of 2026-11-27: rename the tools - python instead of python_run - and the same for the rest of them.",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T06:51:25Z",
+    "set_by": "the reader",
+    "holder": "01a21b69-07fe-7636-8739-b95d209ceecc",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "Measured 2026-11-27: four names in tools/agent-extensions/pibot-integration.ts - ask_user_question, restart_own_host, service_journal, start_next_session. 987 mentions of the word door in this repository's live files, a large part of them the bridge's own word for a port it hands down."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs"
+      ],
+      "notes": [
+        "ask_user_question keeps its name."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/manager",
+        "internal/translate",
+        "internal/config",
+        "internal/ui/telegram"
+      ],
+      "notes": [
+        "The Go word for a port the centre hands down is left alone: this row changes the text a session reads, not the wiring vocabulary."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions"
+      ],
+      "notes": [
+        "Dated measurement fixtures keep what they measured."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "openspec/changes/the-bridge-tools-carry-plain-names/specs"
+      ],
+      "notes": [
+        "layer-boundaries and agent-message-streaming are not touched where the word names a port the centre hands down."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-measure",
+        "tools/agent-extensions"
+      ],
+      "notes": [
+        "tools/agent-measure/fixtures/machine-tool-table-2026-11-25.json still names the old tool names: re-taking it means PI_TOOL_DUMP=... pi -e tools/agent-measure/pi-tool-table-probe.mjs, a run of pi itself, which waits on the reader's named word."
+      ]
+    }
+  }
+}
