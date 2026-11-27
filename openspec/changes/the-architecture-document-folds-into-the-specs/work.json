@@ -1,0 +1,26 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T03:13:36Z",
+    "set_by": "agent",
+    "holder": "01a218aa-8344-773b-aa1a-b309df2e0693",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "2.6": {
+      "files": [
+        "ARCHITECTURE.md",
+        "openspec/changes/the-architecture-document-folds-into-the-specs/specs/project-workspace-layout/spec.md",
+        "openspec/specs/project-workspace-layout/spec.md"
+      ],
+      "notes": [
+        "Row 1.1 found that no spec names packages/pibot-agent or tools/agent-extensions/install.sh (grep pibot-agent over openspec/specs returns nothing), while project-workspace-layout already carries the installer and layout requirements (its scenario at line 37 names an installer run from a unit's checkout)."
+      ]
+    }
+  }
+}

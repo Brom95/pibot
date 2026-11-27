@@ -35,6 +35,8 @@ None.
 
 ## Open decisions
 
+Row 1.1 says which capability each heading of the document moves into: the arrows and their exemptions, the composition root's decisions, the ending-and-draft order and the transitional debt (including the identity-conversion table and the one home of the run record) go to `layer-boundaries`; the order the drain spends its window in goes to `run-interruption`; the agent surface installing as one declared package goes to `project-workspace-layout`. Each row adds its capability's delta beside the requirement it writes, so the change never names a capability whose delta it does not carry.
+
 The delta written 2026-11-27 states the shape of the fold - one home for the rules, one table the guard reads, and a
 reason carried by every transitional arrow. The requirements that carry the facts themselves (what the composition root
 decides, who states an ending and who closes a draft, the order the drain spends its window in) are written by the row
