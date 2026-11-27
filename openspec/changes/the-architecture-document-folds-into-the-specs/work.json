@@ -1,15 +1,41 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "state": "paused",
+    "reason": "all 11 rows closed; what is left is the archive, which is the reader's named word, and the queued seam-consumption change",
     "at": "2026-11-27",
-    "set_at": "2026-11-27T03:13:36Z",
+    "set_at": "2026-11-27T04:08:24Z",
     "set_by": "agent",
-    "holder": "01a218aa-8344-773b-aa1a-b309df2e0693",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a21b01-d222-704d-a07c-106168813a3d",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-27",
+        "set_at": "2026-11-27T03:13:36Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a218aa-8344-773b-aa1a-b309df2e0693"
+      },
+      {
+        "state": "paused",
+        "reason": "every row of the checklist is closed with its measured evidence; what is left is the archive, which is the reader's named word, and the queued seam-consumption change - whether he wants that debt worked at all",
+        "at": "2026-11-27",
+        "set_at": "2026-11-27T04:00:12Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a21b01-d222-704d-a07c-106168813a3d"
+      },
+      {
+        "state": "active",
+        "reason": "the reader's tap added row 3.3: the project root's rules file is to name the three roots and say that the layer rules live in the pibot specs",
+        "at": "2026-11-27",
+        "set_at": "2026-11-27T04:07:36Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a21b01-d222-704d-a07c-106168813a3d"
+      }
+    ]
   },
   "tasks": {
     "2.6": {
@@ -88,6 +114,17 @@
         "Removed only after rows 2.1-2.6 put every rule of the document into a spec: headings 1,2,3,4,7 -> layer-boundaries, 5 -> run-interruption, 6 -> project-workspace-layout.",
         "References left to repoint, measured 2026-11-27 with grep -rni 'ARCHITECTURE\\.md' excluding node_modules, .git, openspec/changes/archive and .relay: AGENTS.md, internal/agent/agent_test.go:381, internal/config/config.go:91, internal/config/translator_config_test.go:14. Archive and .relay records keep the text their own measurement ran in.",
         "The counted figures the document printed survive in the archived evidence of layered-module-architecture; the unfinished seam consumption was queued as the-bridge-asks-the-centre-where-it-asks-the-orchestration so removing the document does not orphan it."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "/media/brom/storage/Projects/personal/pibot_project/AGENTS.md",
+        "AGENTS.md"
+      ],
+      "notes": [
+        "Asked for by the reader on 2026-11-27: the specifications stand in the relevant projects, not above them - the project root holds no openspec/ of its own (ls -d openspec answers No such file or directory).",
+        "The pointer sentence goes in through openspec_write action=rule, the door that appends a standing rule to a named rules file.",
+        "The project root is not a git repository (git rev-parse there answers 'not a git repository'; only pibot, pi-workbench and pi-translator are), so this file carries no commit - the evidence quotes the file itself."
       ]
     }
   }
