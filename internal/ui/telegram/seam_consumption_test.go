@@ -47,7 +47,9 @@ var familyCeilings = map[string]int{
 	"naming":      2,
 	"notices":     2,
 	"projects":    2,
-	"prompts":     7,
+	// Row 1.4 asks for the run-control family: what a reader said, a stop, a compression, the run's state,
+	// what became of the reader's last message, and the letting-go of every run at shutdown.
+	"prompts":     0,
 	"sessions":    24,
 	"usage":       2,
 	"work":        0,

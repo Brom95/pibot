@@ -17,25 +17,6 @@ import (
 // own; the command vocabulary is not: the commands travel as agent.CommandSpec, the core's words,
 // because an interface that shows a command sends the agent's own words back (row 16.8).
 
-// PromptRunner is what the bridge asks when a reader's words have to reach an agent run, and when that run has to be stopped, compressed, described, or let go.
-type PromptRunner interface {
-	SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error
-	Abort(ctx context.Context, chatID int64) error
-	// CutRun is the stop as the centre understands it: it ends the run this conversation is in and
-	// answers which of the four things that turned out to be, because a reader's stop is owed a sentence
-	// the bridge can prove. `Abort` is the same mechanism wearing the drain's face — it answers only with
-	// an error, which is all a drain can act on.
-	CutRun(ctx context.Context, chatID int64, why string) CutResult
-	Compact(ctx context.Context, chatID int64, instruction string) error
-	State(ctx context.Context, chatID int64) (string, error)
-	// LastPromptArrival answers what became of the last reader message of this chat: it joined the run that
-	// was already going, it waits for a run to end, or nothing of the sort is in flight. The bridge shows
-	// that answer in the run's own footer (reader-text-steers-the-run row 3.2), which is why the port carries
-	// a fact and not a sentence: the centre states which of the two happened, the interface words it (row 3.1).
-	LastPromptArrival(chatID int64) PromptArrival
-	CloseAll(ctx context.Context)
-}
-
 // ChatSessionBinder is what the bridge asks when a conversation has to be put onto an agent session, taken off one, moved to another, or remembered across a restart - including what the centre still remembers about which conversations are bound, and how many sessions are live under it.
 type ChatSessionBinder interface {
 	GetOrCreate(ctx context.Context, chatID int64, dir string) (*Session, error)
@@ -122,7 +103,6 @@ var (
 	_ VerbositySettings     = (*Manager)(nil)
 	_ StatuslineSettings    = (*Manager)(nil)
 	_ StreamCadenceSettings = (*Manager)(nil)
-	_ PromptRunner          = (*Manager)(nil)
 	_ DialogDoor            = (*Manager)(nil)
 	_ ChatSessionBinder     = (*Manager)(nil)
 	_ SessionCatalogReader  = (*Manager)(nil)

@@ -347,7 +347,10 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	// to the interface side (row 7.1 raised the transport and the orchestration here; this is the rest of
 	// what that raise was for). A daemon whose bridge was never handed a centre would refuse to start, so
 	// the asks the centre answers are asked through the seam rather than around it.
-	host := manager.NewCentreFor(centre, runs)
+	// The centre is also told which directory a conversation's prompt runs in when its bindings name none:
+	// the same working directory this root hands the orchestration and the interface settings, so the decision
+	// is made once (row 1.4 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+	host := manager.NewCentreFor(centre, runs).WithDefaultDir(cfg.WorkingDir)
 	bridge, err := bridge.Run(ctx, settings, tg, centre, store, runs, host)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)

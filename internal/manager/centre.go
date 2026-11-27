@@ -34,6 +34,10 @@ type Centre struct {
 	reporter agent.Reporter
 	state    *StateStore
 	doors    Doors
+	// defaultDir is the directory a conversation's prompt runs in when its bindings name none: the
+	// deployment's working directory, stated by the composition root through WithDefaultDir rather than
+	// carried by the interface side in its own settings copy.
+	defaultDir string
 
 	mu        sync.Mutex
 	announced map[string]bool
@@ -553,6 +557,14 @@ func (c *Centre) saveChatStateLocked() error {
 // WithChatState hands the facade the per-chat document a reader's status line settings live in, and
 // returns the centre so the wiring reads as one expression. A centre never given it keeps refusing,
 // which is the outcome row 5.2 exists to remove rather than a failure to hide.
+// WithDefaultDir states the deployment's working directory to this centre: the directory a prompt runs in
+// when the conversation is bound to none. It is the same value the root hands the orchestration and the
+// interface settings, named here so the decision about a conversation's project is made in one place.
+func (c *Centre) WithDefaultDir(dir string) *Centre {
+	c.defaultDir = dir
+	return c
+}
+
 func (c *Centre) WithChatState(store *StateStore) *Centre {
 	c.state = store
 	return c

@@ -42,7 +42,7 @@ type Doors struct {
 	// implements it (ports.go:133 states that at compile time), so a centre raised over a running
 	// orchestration sends the reader's words through the same path the interface side uses - not a
 	// second way of starting a run.
-	Prompts PromptRunner
+	Prompts promptPath
 
 	// Work is the door onto the planning state of a project directory: which changes are open in it, how
 	// far their rows have come, and what their goals say. The orchestration implements WorkSource and the
@@ -61,9 +61,25 @@ type commandAnswer interface {
 	HasAgentCommands(chatID int64) bool
 }
 
+// promptPath is the door onto the road a reader's words take to an agent run, and onto the ways that run is
+// stopped, compressed, described and let go. It is the orchestration's own machinery - Manager.SendPrompt,
+// CutRun, Compact, State, LastPromptArrival, CloseAll - and the centre reaches it as a door instead of holding
+// a second prompt path of its own, which is what lets row 1.2 of the-bridge-asks-the-centre-where-it-asks-the-orchestration
+// move the bridge's asks onto the seam without moving a capability.
+type promptPath interface {
+	SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error
+	Abort(ctx context.Context, chatID int64) error
+	CutRun(ctx context.Context, chatID int64, why string) CutResult
+	Compact(ctx context.Context, chatID int64, instruction string) error
+	State(ctx context.Context, chatID int64) (string, error)
+	LastPromptArrival(chatID int64) PromptArrival
+	CloseAll(ctx context.Context)
+}
+
 var (
 	_ commandAnswer        = (*Manager)(nil)
 	_ agent.SessionCatalog = (*Manager)(nil)
+	_ promptPath           = (*Manager)(nil)
 )
 
 // NewCentreFor raises the centre's side of the seam over the orchestration that is already running, so

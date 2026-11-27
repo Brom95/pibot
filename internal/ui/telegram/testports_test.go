@@ -17,7 +17,7 @@ import (
 // which is what row 3.5 exists to make possible, and what the old single god-seam forced every test to
 // fake whether it wanted to or not.
 type stubPorts struct {
-	prompts    manager.PromptRunner
+	prompts    promptDoor
 	sessions   manager.ChatSessionBinder
 	catalog    manager.SessionCatalogReader
 	projects   agent.ProjectSource
@@ -103,6 +103,56 @@ func (s seamDetails) SetDetail(_ context.Context, c contract.ConversationID, str
 	s.ports.SetDetailLevel(chatID, stream, parsed)
 	return nil
 }
+
+// promptPorts is the orchestration's own shape of the prompt path - the same methods the deleted PromptRunner
+// port declared - so a harness that answers them keeps answering them, and seamPrompts is the ask the bridge
+// now makes (row 1.4 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+type promptPorts interface {
+	SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error
+	Abort(ctx context.Context, chatID int64) error
+	CutRun(ctx context.Context, chatID int64, why string) manager.CutResult
+	Compact(ctx context.Context, chatID int64, instruction string) error
+	State(ctx context.Context, chatID int64) (string, error)
+	LastPromptArrival(chatID int64) manager.PromptArrival
+	CloseAll(ctx context.Context)
+}
+
+// seamPrompts answers the seam's prompt door over a stand-in that keeps the older shape. The project directory
+// is not carried through: the stand-in reads it from the same state it is keyed by, which is what the centre's
+// own answer does.
+type seamPrompts struct{ ports promptPorts }
+
+func (s seamPrompts) SendPrompt(ctx context.Context, c contract.ConversationID, text string, images []agent.Image, attachments []string) error {
+	chatID, _ := c.Int64()
+	return s.ports.SendPrompt(ctx, chatID, "", text, images, attachments)
+}
+
+func (s seamPrompts) AbortTurn(ctx context.Context, c contract.ConversationID) error {
+	chatID, _ := c.Int64()
+	return s.ports.Abort(ctx, chatID)
+}
+
+func (s seamPrompts) CutRun(ctx context.Context, c contract.ConversationID, why string) manager.CutResult {
+	chatID, _ := c.Int64()
+	return s.ports.CutRun(ctx, chatID, why)
+}
+
+func (s seamPrompts) CompactRun(ctx context.Context, c contract.ConversationID, instruction string) error {
+	chatID, _ := c.Int64()
+	return s.ports.Compact(ctx, chatID, instruction)
+}
+
+func (s seamPrompts) RunState(ctx context.Context, c contract.ConversationID) (string, error) {
+	chatID, _ := c.Int64()
+	return s.ports.State(ctx, chatID)
+}
+
+func (s seamPrompts) LastPromptArrival(_ context.Context, c contract.ConversationID) manager.PromptArrival {
+	chatID, _ := c.Int64()
+	return s.ports.LastPromptArrival(chatID)
+}
+
+func (s seamPrompts) CloseRuns(ctx context.Context) { s.ports.CloseAll(ctx) }
 
 // commandPorts and workReader are the centre's own names for the command answer and for a chat's work state.
 // Like the statusline ports above, they are how a harness that keeps its state under those names is read through
@@ -191,6 +241,26 @@ func (seamStandIn) ChatWork(context.Context, contract.ConversationID) (manager.W
 	return manager.WorkAnswer{None: true}, nil
 }
 
+func (seamStandIn) SendPrompt(context.Context, contract.ConversationID, string, []agent.Image, []string) error {
+	return nil
+}
+
+func (seamStandIn) AbortTurn(context.Context, contract.ConversationID) error { return nil }
+
+func (seamStandIn) CutRun(context.Context, contract.ConversationID, string) manager.CutResult {
+	return manager.CutResult{Outcome: manager.CutNothingInFlight}
+}
+
+func (seamStandIn) CompactRun(context.Context, contract.ConversationID, string) error { return nil }
+
+func (seamStandIn) RunState(context.Context, contract.ConversationID) (string, error) { return "", nil }
+
+func (seamStandIn) LastPromptArrival(context.Context, contract.ConversationID) manager.PromptArrival {
+	return manager.ArrivalNone
+}
+
+func (seamStandIn) CloseRuns(context.Context) {}
+
 type stubRuns struct{ *stubAgent }
 type stubSessions struct{ *stubAgent }
 type stubCatalog struct{ *stubAgent }
@@ -213,7 +283,10 @@ func (f *stubAgent) NoteCutRun(chatID int64, reason string) {
 }
 
 type allPorts interface {
-	manager.PromptRunner
+	// promptPorts stands where manager.PromptRunner used to: the harnesses that record a prompt, a
+	// cut or a state answer it under the orchestration's own shape, and seamPrompts is the ask the bridge makes
+	// of them now (row 1.4 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+	promptPorts
 	manager.ChatSessionBinder
 	manager.SessionCatalogReader
 	// agent.SessionCatalog is the core's own session port, which is what the bridge asks a session
@@ -232,7 +305,6 @@ type allPorts interface {
 // the stand-in answers them, which is a test's way of modelling an adapter that does not implement an
 // optional port - the bridge itself never discovers a capability, it reads the field it was given.
 func wireAllPorts(b *Bot, h allPorts) {
-	b.prompts = h
 	b.sessions = h
 	b.catalog = h
 	b.catalogRead = h
@@ -255,6 +327,11 @@ func wireAllPorts(b *Bot, h allPorts) {
 		b.commands = seamCommands{ports: ports}
 	} else {
 		b.commands = seamStandIn{}
+	}
+	if ports, ok := h.(promptPorts); ok {
+		b.prompts = seamPrompts{ports: ports}
+	} else {
+		b.prompts = seamStandIn{}
 	}
 	// The delivery-cadence door is not installed here. A stand-in that embeds the allPorts interface is
 	// read by Go as answering every capability that interface names, and several dialog stand-ins in this
@@ -290,7 +367,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 // reconciled; the two settings ports are handed over wrapped in the seam's own shape.
 func portsOfStub(a *stubAgent) stubPorts {
 	return stubPorts{
-		prompts:    &stubRuns{a},
+		prompts:    seamPrompts{ports: &stubRuns{a}},
 		sessions:   &stubSessions{a},
 		catalog:    &stubCatalog{a},
 		projects:   &stubProjects{a},

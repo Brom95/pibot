@@ -54,7 +54,11 @@ type Bot struct {
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
 	// capability no call site ever reached cannot keep hiding as a member of a god-seam.
-	prompts  manager.PromptRunner
+	// prompts is the run-control half of the centre's side of the seam (row 1.4 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): the reader's words, his stop, his compression,
+	// the state of the run, what became of his last message, and the closing of every run at shutdown are asked
+	// from the centre that runs them, not from the orchestration this bridge is also handed.
+	prompts  promptDoor
 	sessions manager.ChatSessionBinder
 	catalog  manager.SessionCatalogReader
 	// catalogRead is the same centre value asked a different way: which sessions a project holds,
@@ -705,7 +709,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: host, statusline: host, work: host, commands: host, cadence: pm, usage: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: pm, usage: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -1514,7 +1518,7 @@ func (b *Bot) finishDrain(ctx context.Context) error {
 	}
 	// The sessions are closed after the delivery decision, whatever it was.
 	if b.agentWired() {
-		b.prompts.CloseAll(ctx)
+		b.prompts.CloseRuns(ctx)
 	}
 	return err
 }
@@ -3698,7 +3702,7 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 
 	fact := contract.RunStopFact{Outcome: contract.RunStopNothingInFlight, AnswerKept: kept}
 	if b.agentWired() {
-		cut := b.prompts.CutRun(ctx, chatID, "the reader stopped the run")
+		cut := b.prompts.CutRun(ctx, chatRef(chatID), "the reader stopped the run")
 		fact.Outcome = cut.Outcome
 		fact.ParkedQuestions = cut.ParkedDialogs
 		fact.Reason = cut.Reason
@@ -3763,7 +3767,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	if !answered || !settings.Enabled {
 		return parts
 	}
-	state, err := b.prompts.State(ctx, chatID)
+	state, err := b.prompts.RunState(ctx, chatRef(chatID))
 	if err != nil || state == "" {
 		state = "idle"
 	}
@@ -3879,7 +3883,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	// is never created for the sake of this word either - a chat that put every element in its header keeps
 	// having no footer, which is what its own settings say (statusline-element-placement).
 	if len(footerParts) > 0 {
-		if arrival := b.prompts.LastPromptArrival(chatID); arrival != manager.ArrivalNone {
+		if arrival := b.prompts.LastPromptArrival(ctx, chatRef(chatID)); arrival != manager.ArrivalNone {
 			footerParts = append(footerParts, StatuslineArrival(arrival == manager.ArrivalJoined))
 		}
 	}
@@ -4025,7 +4029,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	case "stop":
 		return b.stopRun(ctx, msg.Chat.ID)
 	case "status":
-		st, err := b.prompts.State(ctx, msg.Chat.ID)
+		st, err := b.prompts.RunState(ctx, chatRef(msg.Chat.ID))
 		if err != nil {
 			return err
 		}
@@ -4035,7 +4039,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		}
 		return b.Send(ctx, msg.Chat.ID, answer)
 	case "compact":
-		if err := b.prompts.Compact(ctx, msg.Chat.ID, "Compact context"); err != nil {
+		if err := b.prompts.CompactRun(ctx, chatRef(msg.Chat.ID), "Compact context"); err != nil {
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Compaction started.")
@@ -4215,10 +4219,9 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 			text += quote
 		}
 	}
-	dir := b.CurrentProject(msg.Chat.ID)
-	if dir == "" {
-		dir = b.cfg.WorkingDir
-	}
+	// Which project this prompt runs in is the centre's decision, made from the bindings it holds and the
+	// deployment default the root stated: the bridge used to carry its own copy of that default, and this is
+	// the site that stopped carrying it (row 1.4 of the-bridge-asks-the-centre-where-it-asks-the-orchestration).
 	// A message the chat sends while a text question is open is the answer to that question, not a new
 	// prompt (row 3.3). This is checked before the run is opened on the record, so a chat is never
 	// recorded as having a run that no prompt ever started.
@@ -4239,7 +4242,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	// replaces it: whether the text joined the run in flight or the centre's park, it reached this bridge,
 	// and that is the rule he named (design decision 3).
 	b.noteReaderMessage(msg.Chat.ID, msg.ID)
-	if err := b.prompts.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
+	if err := b.prompts.SendPrompt(ctx, chatRef(msg.Chat.ID), text, images, attachments); err != nil {
 		b.runs.CloseRun(chatRef(msg.Chat.ID))
 		// The record closed without a run ever starting, so this is the settle point this
 		// chat has: a restart waiting for it is issued here.

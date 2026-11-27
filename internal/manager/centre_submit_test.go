@@ -14,7 +14,7 @@ import (
 // reaching anything other than SendPrompt hits the nil embedded value: a centre that drove the prompt
 // path through some other door would fail the test instead of being quietly answered.
 type fakePrompt struct {
-	PromptRunner
+	promptPath
 
 	calls     int
 	chatID    int64

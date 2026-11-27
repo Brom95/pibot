@@ -229,9 +229,9 @@ func (b *Bot) closeAbandonedRun(chatID int64) []map[string]any {
 }
 
 // turnCutter hands the centre the one ability it asks of the machinery behind a conversation: end the
-// turn a run is working on. It is an adapter over the bridge's manager seam, which still speaks in
-// numeric chat ids; 9.3 dissolves that seam, and the composition root hands the centre the adapter's
-// own agent.RunDriver, which satisfies manager.TurnCutter unchanged.
+// turn a run is working on. It is an adapter over the seam door the bridge already holds (row 1.4 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration), so the cut the drain asks travels the same
+// prompt path the reader's stop travels rather than a second one.
 //
 // The request is a request to the machinery and not a message to the agent: a steering message reaches
 // a run only after the tool calls of its current turn finish, so it could never unblock a run that is
@@ -248,18 +248,14 @@ func (b *Bot) turnCutter() manager.TurnCutter {
 	return bridgeTurnCutter{cutter: cutter}
 }
 
-// bridgeTurnCutter converts the conversation identity the centre names into the numeric chat id this
-// bridge's manager seam takes, and nothing else.
+// bridgeTurnCutter stands between the centre's TurnCutter ask and the seam door the bridge holds, and adds
+// nothing: the conversation identity travels unchanged, because both sides name a conversation.
 type bridgeTurnCutter struct {
 	cutter interface {
-		Abort(context.Context, int64) error
+		AbortTurn(context.Context, contract.ConversationID) error
 	}
 }
 
 func (c bridgeTurnCutter) Abort(ctx context.Context, conv contract.ConversationID) error {
-	chatID, ok := conv.Int64()
-	if !ok {
-		return fmt.Errorf("cannot end the turn of %q: this bridge reaches conversations by number", conv)
-	}
-	return c.cutter.Abort(ctx, chatID)
+	return c.cutter.AbortTurn(ctx, conv)
 }

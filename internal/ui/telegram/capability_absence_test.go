@@ -124,7 +124,7 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	if got := b.projectDirs(context.Background()); len(got) != 1 || got[0] != "/tmp/alpha" {
 		t.Fatalf("Projects through the declared project port = %v", got)
 	}
-	if err := b.prompts.SendPrompt(context.Background(), 4242, "/tmp/alpha", "keep working", nil, nil); err != nil {
+	if err := b.prompts.SendPrompt(context.Background(), contract.ConversationIDFromInt64(4242), "keep working", nil, nil); err != nil {
 		t.Fatalf("SendPrompt through the prompt runner: %v", err)
 	}
 	if len(inner.promptCalls) != 1 || inner.promptCalls[0].text != "keep working" {

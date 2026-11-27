@@ -89,10 +89,25 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// Manager still holds the command cache and its warming, and the centre reaches them through Doors.Commands
 	// - so what left is the bridge's door onto it, not the work.
 	movedOntoTheSeam := map[string]string{
-		"AgentCommands":       "row 1.3: the commands the agent said it can do, asked through manager.Centre.AgentCommands",
-		"WarmAgentCommands":   "row 1.3: the warm before a menu is offered, asked through manager.Centre.WarmCommands",
+		"AgentCommands":        "row 1.3: the commands the agent said it can do, asked through manager.Centre.AgentCommands",
+		"WarmAgentCommands":    "row 1.3: the warm before a menu is offered, asked through manager.Centre.WarmCommands",
 		"RefreshAgentCommands": "row 1.3: the drop that makes the agent answer again, asked through manager.Centre.RefreshCommands",
-		"HasAgentCommands":    "row 1.3: whether a real answer is held, asked through manager.Centre.HasCommands",
+		"HasAgentCommands":     "row 1.3: whether a real answer is held, asked through manager.Centre.HasCommands",
+		// Row 1.4 took the whole prompt path the same way: the reader's words, the drain's turn cut, the
+		// compression, the run's state, what became of the last message, and the closing of every run at
+		// shutdown are asked through the centre, which reaches them through its own Doors.Prompts.
+		"SendPrompt":         "row 1.4: the reader's words, handed on by manager.Centre.SendPrompt",
+		"Abort":              "row 1.4: the drain's end-of-turn, handed on by manager.Centre.AbortTurn",
+		"Compact":            "row 1.4: the compression the reader asked for, handed on by manager.Centre.CompactRun",
+		"State":              "row 1.4: what the run is doing, asked of manager.Centre.RunState",
+		"CloseAll":           "row 1.4: the letting-go of every run at shutdown, asked of manager.Centre.CloseRuns",
+	}
+	// addedThenMovedToSeam names the two members this package added to the ports that row 1.4 then moved
+	// onto the centre's side of the seam: they were never members of the old 40, so they belong to the added
+	// side of the arithmetic and not to the 40, exactly like the three that moved to their values' home.
+	addedThenMovedToSeam := map[string]string{
+		"CutRun":            "emergency-stop-for-runs rows 3 and 5, then row 1.4: a stop that comes back as one of four named things, now asked of manager.Centre.CutRun",
+		"LastPromptArrival": "reader-text-steers-the-run row 3.2, then row 1.4: joined the run in flight, or waits for one - now asked of manager.Centre.LastPromptArrival",
 	}
 	// leftForTransport names each member of the old seam that left for the Telegram interface
 	// module instead of joining any port, because what it does is a Telegram fact: mapping a long
@@ -113,6 +128,14 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		}
 		if !strings.Contains(string(iface), "func (r *SessionKeys) "+interfaceMember+"(") {
 			t.Errorf("%s was said to move to the Telegram interface module's SessionKeys.%s, but that module does not declare it", seamMember, interfaceMember)
+		}
+	}
+	for seamMember := range addedThenMovedToSeam {
+		if _, declared := owner[seamMember]; declared {
+			t.Errorf("%s is counted as added and then moved onto the seam but is still declared on a port of this package", seamMember)
+		}
+		if !strings.Contains(bridge, "."+seamMember+"(") {
+			t.Errorf("%s was said to move onto the centre's side of the seam, but no bridge call site asks for it", seamMember)
 		}
 	}
 	for seamMember := range movedOntoTheSeam {
@@ -140,12 +163,6 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		// emergency-stop-for-runs row 3: the reader's stop has to reach a centre that can end a turn the
 		// reader is not waiting on. The old seam's Abort waited for the conversation to go idle and gave up
 		// on the fact of whether the cut landed, so the interface had nothing honest to word (row 5).
-		"CutRun": "emergency-stop-for-runs rows 3 and 5: a stop that comes back as one of four named things, not as silence",
-		// reader-text-steers-the-run row 3.2: the footer of the run says which of the two became of the reader's
-		// last message. The old seam reported only whether a chat was running, which is not the question a
-		// reader asks when his message arrived during a run - and the answer is a fact, so the interface that
-		// words it can ask for it (row 3.1 spells no sentence in the centre).
-		"LastPromptArrival": "reader-text-steers-the-run row 3.2: joined the run in flight, or waits for one",
 		// send-each-block-as-its-own-message rows 4.1 and 4.2: a chat chooses how the stream of its run is
 		// delivered - each block as a message, or 30-second windows - and the choice is the centre's to keep,
 		// because it is the state a chat survives with. The door reads it for the delivery path and writes it
@@ -209,8 +226,8 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// Three of the members that moved home are members this change added to the ports, not members the old
 	// seam had, so they belong to the added side of the arithmetic and not to the 40.
 	movedHomeAdded := 3 // CadenceMode, SetCadenceMode, SetStatusLineEnabled
-	if total+len(moved)+len(leftForTransport)+len(movedHome)+len(retiredSeamMembers)+len(movedOntoTheSeam) != 40+len(addedCount)+movedHomeAdded {
-		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module, %d moved to the home of their values, %d retired by this change and %d moved onto the centre's side of the seam; the seam they replaced declared 40 with %d members added here and %d more added and then moved to their values' home", total, len(moved), len(leftForTransport), len(movedHome), len(retiredSeamMembers), len(movedOntoTheSeam), len(addedCount), movedHomeAdded)
+	if total+len(moved)+len(leftForTransport)+len(movedHome)+len(retiredSeamMembers)+len(movedOntoTheSeam)+len(addedThenMovedToSeam) != 40+len(addedCount)+movedHomeAdded+len(addedThenMovedToSeam) {
+		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module, %d moved to the home of their values, %d retired by this change and %d moved onto the centre's side of the seam; the seam they replaced declared 40 with %d members added here, %d more added and then moved to their values' home and %d more added and then moved onto the seam", total, len(moved), len(leftForTransport), len(movedHome), len(retiredSeamMembers), len(movedOntoTheSeam), len(addedCount), movedHomeAdded, len(addedThenMovedToSeam))
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {
 		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")

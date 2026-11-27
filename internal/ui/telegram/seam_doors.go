@@ -51,6 +51,27 @@ type workDoor interface {
 	ChatWork(ctx context.Context, c contract.ConversationID) (manager.WorkAnswer, error)
 }
 
+// promptDoor is the run-control half of the same seam (row 1.4 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a reader said, the stop he asked for, the
+// compression he asked for, what the run of this conversation is doing, what became of his last message, and the
+// letting-go of every run when the process is asked to stop.
+//
+// The directory a prompt runs in is not carried here: the centre decides it once, from the bindings it holds and
+// the deployment default the composition root states through WithDefaultDir. The bridge used to carry its own
+// copy of that default, which is the second answer this row removes.
+type promptDoor interface {
+	SendPrompt(ctx context.Context, c contract.ConversationID, text string, images []agent.Image, attachments []string) error
+	CutRun(ctx context.Context, c contract.ConversationID, why string) manager.CutResult
+	CompactRun(ctx context.Context, c contract.ConversationID, instruction string) error
+	RunState(ctx context.Context, c contract.ConversationID) (string, error)
+	LastPromptArrival(ctx context.Context, c contract.ConversationID) manager.PromptArrival
+	CloseRuns(ctx context.Context)
+	// AbortTurn is the drain's shape of a stop: end the turn this conversation's run is working on and answer
+	// only with an error, which is all a drain can act on. CutRun above is the same mechanism wearing the
+	// reader's face, because a reader's stop is owed a sentence about which of the four things happened.
+	AbortTurn(ctx context.Context, c contract.ConversationID) error
+}
+
 // centreSide is the whole of the centre's side of the seam this bridge asks through: the seam's own host asks plus
 // every half declared above. The composition root hands one value that answers all of it - the centre it raised -
 // and a bridge handed a value that answers less does not start, rather than discovering the gap when a reader asks.
@@ -60,6 +81,7 @@ type centreSide interface {
 	detailDoor
 	commandDoor
 	workDoor
+	promptDoor
 }
 
 // A centre that stops answering one of these halves stops this package compiling, instead of drifting back into
