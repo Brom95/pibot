@@ -1,15 +1,23 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "Working the queued change to its close: the option shape stated where a run reads it, so a question costs one call.",
-    "at": "2026-11-26",
-    "set_at": "2026-11-26T17:53:05Z",
+    "state": "paused",
+    "reason": "every row is closed with its evidence written; what remains is the archive, which is the reader's word, not work left open",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T02:31:49Z",
     "set_by": "agent",
-    "holder": "01a218aa-8344-773b-aa1a-b309df2e0693",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a218aa-8344-773b-aa1a-b309df2e0693",
+    "history": [
+      {
+        "state": "active",
+        "reason": "Working the queued change to its close: the option shape stated where a run reads it, so a question costs one call.",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T17:53:05Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a218aa-8344-773b-aa1a-b309df2e0693"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
