@@ -11,7 +11,8 @@ import (
 )
 
 // Rows 1.1 and 1.2 of the-translator-captures-questions-and-keeps-its-own-file: the translator is a service of
-// its own (its own repository installs it, ARCHITECTURE.md names a service like it as a standalone unit), so its
+// its own (its own repository installs it, and openspec/specs/project-workspace-layout/spec.md is where a
+// service like that stands as a unit of its own), so its
 // settings live in a file of their own instead of a section inside the bridge's runtime document. A bridge with
 // no such file makes no translation call at all - the state a reader who never asked for a translator is in.
 //

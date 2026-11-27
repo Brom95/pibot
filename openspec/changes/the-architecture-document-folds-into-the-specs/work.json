@@ -75,6 +75,20 @@
         "The order is measured in Finish (internal/manager/drain.go:487) and its fitting in withDefaults (drain.go:83): grace, cutTurns, waitFor up to grace+cut+delivery, giveUpOn(open records), waitFor to the deadline, giveUpOn(what is left).",
         "run-interruption already carries 14 requirements including 'Standing still is not how a stop or a reboot spends its time'; this row adds the order itself, not a restatement of that bound."
       ]
+    },
+    "3.1": {
+      "files": [
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "internal/agent/agent_test.go",
+        "internal/config/config.go",
+        "internal/config/translator_config_test.go"
+      ],
+      "notes": [
+        "Removed only after rows 2.1-2.6 put every rule of the document into a spec: headings 1,2,3,4,7 -> layer-boundaries, 5 -> run-interruption, 6 -> project-workspace-layout.",
+        "References left to repoint, measured 2026-11-27 with grep -rni 'ARCHITECTURE\\.md' excluding node_modules, .git, openspec/changes/archive and .relay: AGENTS.md, internal/agent/agent_test.go:381, internal/config/config.go:91, internal/config/translator_config_test.go:14. Archive and .relay records keep the text their own measurement ran in.",
+        "The counted figures the document printed survive in the archived evidence of layered-module-architecture; the unfinished seam consumption was queued as the-bridge-asks-the-centre-where-it-asks-the-orchestration so removing the document does not orphan it."
+      ]
     }
   }
 }

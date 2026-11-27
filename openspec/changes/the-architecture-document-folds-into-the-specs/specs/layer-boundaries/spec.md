@@ -72,6 +72,12 @@ the audit beside it.
 - **WHEN** a package of this module stands in neither this table nor the transitional half the guard carries
 - **THEN** the guard refuses the run naming the package as one nobody has signed for
 
+#### Scenario: The check runs with nothing extra to remember
+
+- **WHEN** the repository's ordinary test command runs over the tree
+- **THEN** the arrow checks run with it, because the guard is an ordinary test file at the module root and this
+  repository holds no separate build target to invoke
+
 ### Requirement: A shared identity conversion stands only where this capability declares the pair
 
 Identity conversions between a transport identity and a shared one SHALL be legal only where this capability

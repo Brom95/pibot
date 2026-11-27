@@ -33,8 +33,12 @@ work list in a file its tools do not read: BACKLOG.md was removed for that reaso
 ## Where knowledge lives
 
 - **What the project is and owes** - `openspec/`: the specs, the change that introduced a behaviour, the evidence
-  under its rows. `ARCHITECTURE.md` is the exception still standing: its layer rules duplicate
-  `openspec/specs/layer-boundaries`, and folding it is `the-architecture-document-folds-into-the-specs`.
+  under its rows. The layer rules live in the capability specs and nowhere else: `openspec/specs/layer-boundaries/spec.md`
+  states what each package may import and why, what the composition root decides and hands down, and the order between
+  stating an ending and closing a draft; `openspec/specs/run-interruption/spec.md` states the order a drain spends its
+  window in; `openspec/specs/project-workspace-layout/spec.md` states how a unit reaches the agent home. The arrow
+  table in `openspec/specs/layer-boundaries/spec.md` is the table `architecture_test.go` checks against. There is no
+  architecture document.
 - **How a run behaves** - `AGENTS.md` (this file, read as context) or the standing rules the workbench extension
   composes (`MACHINE_RULES_BLOCKS`). Nothing else is a source of agent behaviour, and a run may propose changes to
   either.

@@ -377,8 +377,10 @@ var portShape = map[string][]string{
 	// SessionRecords gains EndingStatement with row 2.2 of run-ending-policy-belongs-to-the-extension (added
 	// 2026-11-18): what the agent side wrote about how its own run ended is read out of the record the agent
 	// keeps, and that read joins this port rather than becoming a second way a centre reaches an agent's
-	// files - the same reason TurnEnding is here. Row 5.2 of the same change carries the same sentence into
-	// ARCHITECTURE.md and the two package notes.
+	// files - the same reason TurnEnding is here. Row 5.2 of the same change carried the same sentence into the
+	// architecture document of that day, which this repository no longer holds; the sentence stands in
+	// openspec/specs/layer-boundaries/spec.md, under the requirement naming the order between stating an ending
+	// and closing a draft.
 	// The seventh ask arrives with change bridge-doors-and-session-handoff, row 4.1: the order one run placed
 	// for its own next session is a fact about a record, so it is read through this port rather than by a centre
 	// opening the agent's file - the same reason EndingStatement and TurnEnding are here.

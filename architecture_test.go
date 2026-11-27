@@ -278,7 +278,6 @@ func TestOnlyTheCompositionRootNamesAConcreteAdapter(t *testing.T) {
 	}
 }
 
-
 // specArrowRequirement is the requirement of the layer-boundaries capability that states the arrows this
 // guard checks. The spec's table and the two tables below are one object: this test is what says so, and
 // it is the row a reader who deletes an edge from the spec lands on.
@@ -329,7 +328,7 @@ func readArrowTable(path string) ([]specArrowRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines := strings.Split(string(body), "\n");
+	lines := strings.Split(string(body), "\n")
 	start := -1
 	for i, line := range lines {
 		if strings.TrimSpace(line) == "### Requirement: "+specArrowRequirement {
