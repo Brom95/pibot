@@ -56,6 +56,9 @@ type Doors struct {
 // the projection into ui.Menu is the only thing the centre adds.
 type commandAnswer interface {
 	AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error)
+	WarmAgentCommands(ctx context.Context, chatID int64) error
+	RefreshAgentCommands(ctx context.Context, chatID int64) error
+	HasAgentCommands(chatID int64) bool
 }
 
 var (

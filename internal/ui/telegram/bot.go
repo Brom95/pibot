@@ -100,8 +100,12 @@ type Bot struct {
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
 	projects   agent.ProjectSource
-	verbosity  manager.VerbositySettings
-	statusline manager.StatuslineSettings
+	// statusline and verbosity are halves of the centre's side of the seam (row 1.2 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a conversation's status line is made of and
+	// how much of each stream it shows are asked from the centre that keeps them, not from the orchestration this
+	// bridge is also handed.
+	statusline statusDoor
+	verbosity  detailDoor
 	// cadence is how this chat wants its run delivered: every block as a message of its own, or the
 	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
 	// so the reader's tap takes effect with the next block and never queues behind the run's end.
@@ -110,8 +114,12 @@ type Bot struct {
 	// work is the door onto the change the chat's project stands on and how far its task rows have come. The
 	// two elements that show it are drawn from this ask, made while the message is composed: a figure carried
 	// over from the previous message is a figure the reader was told twice.
-	work     manager.ChatWorkReader
-	commands manager.CommandWarmer
+	// work and commands are halves of the centre's side of the seam (row 1.3 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration): the change this chat's project stands on, and
+	// what the agent said it can do in that project, are asked from the centre that holds those answers rather
+	// than from the orchestration this bridge is also handed.
+	work     workDoor
+	commands commandDoor
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
 	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
 	// once, in the agent adapter's words, never as a chat message.
@@ -304,11 +312,15 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		// this chat works in: refreshing every time would throw away the answer a startup
 		// warm just carried in, and re-asking the agent on every menu application is what
 		// the warm exists to avoid.
-		if !b.commands.HasAgentCommands(chatID) {
-			if err := b.commands.RefreshAgentCommands(ctx, chatID); err != nil {
-				return err
+			held, heldErr := b.commands.HasCommands(ctx, chatRef(chatID))
+			if heldErr != nil {
+				log.Printf("pibot: menu warm chat=%d could not ask the centre whether a command answer is held: %v", chatID, heldErr)
 			}
-		}
+			if !held {
+				if err := b.commands.RefreshCommands(ctx, chatRef(chatID)); err != nil {
+					return err
+				}
+			}
 	}
 
 	botNames := make(map[string]bool, len(commands))
@@ -482,7 +494,7 @@ func (b *Bot) agentCommands(ctx context.Context, chatID int64) []agent.CommandSp
 	if !b.agentWired() {
 		return nil
 	}
-	cmds, err := b.commands.AgentCommands(ctx, chatID)
+	cmds, err := b.commands.AgentCommands(ctx, chatRef(chatID))
 	if err != nil {
 		return nil
 	}
@@ -668,7 +680,7 @@ var ErrNoSettingsFile = errors.New("this configuration was not loaded from a fil
 // New builds the bridge out of what the wiring raised: the settings in this side's own shape, the
 // transport its words travel on, the orchestration whose doors it stores, and the store that writes
 // back the one setting it learns from the traffic.
-func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host ui.Host) (*Bot, error) {
+func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host centreSide) (*Bot, error) {
 	// Row 16.10 of layered-module-architecture: the transport and the orchestration arrive built. The
 	// bridge used to raise both - `telegram.New` and `manager.NewManager` stood in these three lines -
 	// and the composition root raises them now, because a bridge that constructs its own transport and
@@ -693,7 +705,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, work: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: host, statusline: host, work: host, commands: host, cadence: pm, usage: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -1352,7 +1364,7 @@ func (b *Bot) addBatchBlock(chatID int64, block *contract.Block) {
 // 30-second buffer for a chat that had gone quiet; this is the same rule for a chat whose draft is being
 // edited right now, where flushBatch skips delivery on purpose because the stream is the delivery, and the
 // question otherwise lands on top of a draft that goes on being edited after it - the reader then reads the
-// run own words as though they followed the question. The draft message is finished with the content it
+// run's own words as though they followed the question. The draft message is finished with the content it
 // carries, an answer text it was holding is delivered, and the buffered blocks go out, all silently: the
 // question is the one message allowed to interrupt. The run may go on after the question, so the stream
 // restarts from a clean draft with its own draft id, and the message the question sits on is never edited
@@ -1453,7 +1465,7 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 // Run wires the bot from what the root hands it and runs it: the transport, the orchestration and
 // the run record all arrive built (row 16.10 raised the first two in the root, row 5.2's run slice
 // the third), and Run serves the Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host ui.Host) (*Bot, error) {
+func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host centreSide) (*Bot, error) {
 	b, err := New(cfg, tg, pm, store, runs, host)
 	if err != nil {
 		return nil, err
@@ -2704,8 +2716,9 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 	// so the mark on it and the value it stores agree.
 	case "statusline-toggle":
 		chatID := cb.Message.Chat.ID
-		next := !b.statusline.StatusLineEnabled(chatID)
-		if err := b.statusline.SetStatusLineEnabled(chatID, next); err != nil {
+		settings, _ := b.statusSettings(ctx, chatID)
+		next := !settings.Enabled
+		if err := b.statusline.SetStatusEnabled(ctx, chatRef(chatID), next); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStatuslineOption, err.Error()), "", nil)
 		}
 		return b.SendStatuslineMenu(ctx, chatID, cb)
@@ -2888,12 +2901,11 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Invalid option.", "", nil)
 	}
-	if b.host != nil {
-		if err := b.host.SetDetail(ctx, chatRef(chatID), stream, string(level)); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedSetDetailLevel, err.Error()), "", nil)
-		}
-	} else {
-		b.verbosity.SetDetailLevel(chatID, stream, level)
+	if b.verbosity == nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedSetDetailLevel, "no centre was handed to this bridge, so no stream level can be set"), "", nil)
+	}
+	if err := b.verbosity.SetDetail(ctx, chatRef(chatID), stream, string(level)); err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedSetDetailLevel, err.Error()), "", nil)
 	}
 	return b.SendDetailLevelMenu(ctx, chatID, stream, cb)
 }
@@ -2903,14 +2915,13 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 // the verbosity store it owns, in the centre's own stream and level names. The answer is turned back into
 // the shape this layer renders with, because the wording of the menu stays here.
 //
-// A bridge assembled by hand - a test's bridge, which sets its fields directly - holds no centre, and its
-// ask then travels the orchestration's settings port. Both doors reach one store, which is why this is a
-// convenience for tests rather than a second answer: no value is decided twice.
+// A bridge assembled by hand - a test's bridge, which sets its fields directly - is given this door the same
+// way it is given any other: there is no second route to the verbosity store, because the store is the centre's.
 func (b *Bot) detailLevels(ctx context.Context, chatID int64) (manager.DetailLevels, error) {
-	if b.host == nil {
-		return b.verbosity.DetailLevels(chatID), nil
+	if b.verbosity == nil {
+		return manager.DetailLevels{}, fmt.Errorf("no centre was handed to this bridge, so its stream levels cannot be read")
 	}
-	rows, err := b.host.Details(ctx, chatRef(chatID))
+	rows, err := b.verbosity.Details(ctx, chatRef(chatID))
 	if err != nil {
 		return manager.DetailLevels{}, err
 	}
@@ -2933,14 +2944,15 @@ func (b *Bot) detailLevels(ctx context.Context, chatID int64) (manager.DetailLev
 // SendStatuslineMenu shows the statusline submenu with element submenus. The press that led here, when there
 // was one, names the message this screen is redrawn on (every-menu-redrawn-in-its-message, decision 1).
 func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
-	enabled := b.statusline.StatusLineEnabled(chatID)
-	return b.drawMenuScreen(ctx, cb, chatID, StatusLineMenu(enabled), b.statuslineMenuRows(enabled))
+	settings, _ := b.statusSettings(ctx, chatID)
+	return b.drawMenuScreen(ctx, cb, chatID, StatusLineMenu(settings.Enabled), b.statuslineMenuRows(settings.Enabled))
 }
 
 // SendStatuslineElementMenu shows an element submenu with position and visibility toggles.
 func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, element string, cb *telegram.TelegramCallbackQuery) error {
-	visible := b.statusline.StatusLineVisibility(chatID, element)
-	position := b.statusline.StatusLinePosition(chatID, element)
+	settings, _ := b.statusSettings(ctx, chatID)
+	visible := statusElementVisible(settings, element)
+	position := statusElementPosition(settings, element)
 	// The position line names the position the centre reported. The word "header" wins over the
 	// alternative in exactly the way it does today, including for a position the daemon left
 	// unnamed, because that is what a reader sees today and this move promises no change.
@@ -3009,8 +3021,9 @@ func (b *Bot) statuslineMenuRows(enabled bool) []Row {
 // handleStatuslineOption toggles a statusline detail option for the chat.
 func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramCallbackQuery, option string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.statusline.StatusLineVisibility(chatID, option)
-	if err := b.statusline.SetStatusLineVisibility(chatID, option, !current); err != nil {
+	settings, _ := b.statusSettings(ctx, chatID)
+	current := statusElementVisible(settings, option)
+	if err := b.statusline.SetStatusElementVisibility(ctx, chatRef(chatID), option, !current); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStatuslineOption, err.Error()), "", nil)
 	}
 	return b.SendStatuslineMenu(ctx, chatID, cb)
@@ -3025,7 +3038,7 @@ func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.Telegra
 		log.Printf("pibot: statusline element %q position press chat %d named no position: %q", element, chatID, position)
 		return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
 	}
-	if err := b.statusline.SetStatusLinePosition(chatID, element, position); err != nil {
+	if err := b.statusline.SetStatusElementPosition(ctx, chatRef(chatID), element, position); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStatuslinePosition, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
@@ -3045,7 +3058,7 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 		log.Printf("pibot: statusline element %q visibility press chat %d named no state: %q", element, chatID, visibleStr)
 		return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
 	}
-	if err := b.statusline.SetStatusLineVisibility(chatID, element, next); err != nil {
+	if err := b.statusline.SetStatusElementVisibility(ctx, chatRef(chatID), element, next); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStatuslineVisibility, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
@@ -3061,7 +3074,8 @@ func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64, cb *telegram.Tel
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedReadDetailLevels, err.Error()), "", nil)
 	}
-	enabled := b.statusline.StatusLineEnabled(chatID)
+	settings, _ := b.statusSettings(ctx, chatID)
+	enabled := settings.Enabled
 	cadence := b.cadenceCode(chatID)
 	// The words a reader of this menu reads are the interface's, so they are asked for by code and not
 	// spelled here.
@@ -3742,7 +3756,11 @@ func statusElementNames() []string {
 
 func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	var parts StatusLineParts
-	if !b.agentWired() || !b.statusline.StatusLineEnabled(chatID) {
+	if !b.agentWired() {
+		return parts
+	}
+	settings, answered := b.statusSettings(ctx, chatID)
+	if !answered || !settings.Enabled {
 		return parts
 	}
 	state, err := b.prompts.State(ctx, chatID)
@@ -3774,7 +3792,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 			log.Printf("pibot: chat %d shows a status line part about the project's work and this bridge holds no work door; the two parts stay out of the line", chatID)
 			return nil
 		}
-		answer, err := b.work.WorkForChat(chatID)
+		answer, err := b.work.ChatWork(ctx, chatRef(chatID))
 		if err != nil {
 			log.Printf("pibot: the planning state of chat %d's project could not be read, so its status line carries no change part: %v", chatID, err)
 			return nil
@@ -3789,15 +3807,15 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	}
 
 	for _, element := range statusElementNames() {
-		visible := b.statusline.StatusLineVisibility(chatID, element)
+		visible := statusElementVisible(settings, element)
 		if !visible {
 			continue
 		}
-		pos := b.statusline.StatusLinePosition(chatID, element)
+		pos := statusElementPosition(settings, element)
 		part := ""
 		switch element {
 		case "state":
-			if b.statusline.StatusLineVisibility(chatID, "state") {
+			if visible {
 				// The icon alone. The reader asked for the word to go on 2026-11-10 («убери ... из статуса
 				// словесный статус. Иконки и времени вполне достаточно»): this line sits under every
 				// message of a run, so a state it spells out is a state read twice. The /status answer
@@ -3805,12 +3823,12 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 				part = StatusEmoji(state)
 			}
 		case "project":
-			if b.statusline.StatusLineVisibility(chatID, "project") && name != "" {
+			if visible && name != "" {
 				part = name
 			}
 		case "context":
 			ctxTokens, ctxWindow, ctxPercent := b.usage.SessionContextUsage(chatID)
-			if b.statusline.StatusLineVisibility(chatID, "context") && ctxWindow > 0 {
+			if visible && ctxWindow > 0 {
 				if ctxPercent > 0 {
 					part = fmt.Sprintf("%.0f%% ctx", ctxPercent)
 				} else if ctxTokens > 0 {
@@ -3819,7 +3837,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 			}
 		case "tokens":
 			inTok, outTok, total := b.usage.SessionTokenStats(chatID)
-			if b.statusline.StatusLineVisibility(chatID, "tokens") && total > 0 {
+			if visible && total > 0 {
 				if inTok > 0 && outTok > 0 {
 					part = strconv.Itoa(inTok) + ":" + strconv.Itoa(outTok) + "tok"
 				} else {
@@ -4084,7 +4102,7 @@ func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
 	if b.work == nil {
 		return ""
 	}
-	answer, err := b.work.WorkForChat(chatID)
+	answer, err := b.work.ChatWork(ctx, chatRef(chatID))
 	if err != nil {
 		log.Printf("pibot: the planning state of chat %d's project could not be read for /status: %v", chatID, err)
 		return StatusWorkAnswer(StatusWork{Unreadable: err.Error()})

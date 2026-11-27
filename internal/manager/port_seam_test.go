@@ -83,6 +83,17 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		"SessionEntryByPath": "SessionByRef",
 		"LastQAEntries":      "History",
 	}
+	// movedOntoTheSeam names each member of the old seam that the bridge now asks through the centre's
+	// side of the seam rather than through a port of this package (row 1.3 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration). The capability is one answer in one place -
+	// Manager still holds the command cache and its warming, and the centre reaches them through Doors.Commands
+	// - so what left is the bridge's door onto it, not the work.
+	movedOntoTheSeam := map[string]string{
+		"AgentCommands":       "row 1.3: the commands the agent said it can do, asked through manager.Centre.AgentCommands",
+		"WarmAgentCommands":   "row 1.3: the warm before a menu is offered, asked through manager.Centre.WarmCommands",
+		"RefreshAgentCommands": "row 1.3: the drop that makes the agent answer again, asked through manager.Centre.RefreshCommands",
+		"HasAgentCommands":    "row 1.3: whether a real answer is held, asked through manager.Centre.HasCommands",
+	}
 	// leftForTransport names each member of the old seam that left for the Telegram interface
 	// module instead of joining any port, because what it does is a Telegram fact: mapping a long
 	// session record path to the short key a button can carry. The Master ruled it so on 2026-11-03.
@@ -102,6 +113,11 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		}
 		if !strings.Contains(string(iface), "func (r *SessionKeys) "+interfaceMember+"(") {
 			t.Errorf("%s was said to move to the Telegram interface module's SessionKeys.%s, but that module does not declare it", seamMember, interfaceMember)
+		}
+	}
+	for seamMember := range movedOntoTheSeam {
+		if _, declared := owner[seamMember]; declared {
+			t.Errorf("%s is still declared on a port of this package after row 1.3 moved the ask onto the centre's side of the seam", seamMember)
 		}
 	}
 	for seamMember, abstractionMember := range moved {
@@ -193,8 +209,8 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// Three of the members that moved home are members this change added to the ports, not members the old
 	// seam had, so they belong to the added side of the arithmetic and not to the 40.
 	movedHomeAdded := 3 // CadenceMode, SetCadenceMode, SetStatusLineEnabled
-	if total+len(moved)+len(leftForTransport)+len(movedHome)+len(retiredSeamMembers) != 40+len(addedCount)+movedHomeAdded {
-		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module, %d moved to the home of their values and %d retired by this change; the seam they replaced declared 40 with %d members added here and %d more added and then moved to their values' home", total, len(moved), len(leftForTransport), len(movedHome), len(retiredSeamMembers), len(addedCount), movedHomeAdded)
+	if total+len(moved)+len(leftForTransport)+len(movedHome)+len(retiredSeamMembers)+len(movedOntoTheSeam) != 40+len(addedCount)+movedHomeAdded {
+		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module, %d moved to the home of their values, %d retired by this change and %d moved onto the centre's side of the seam; the seam they replaced declared 40 with %d members added here and %d more added and then moved to their values' home", total, len(moved), len(leftForTransport), len(movedHome), len(retiredSeamMembers), len(movedOntoTheSeam), len(addedCount), movedHomeAdded)
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {
 		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")

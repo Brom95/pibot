@@ -116,14 +116,6 @@ type UsageReader interface {
 	SessionContextUsage(chatID int64) (tokens int, window int, percent float64)
 }
 
-// CommandWarmer is what the bridge asks for the commands an agent said it can do in the project a conversation works in, for warming them before a menu is offered, for dropping a cached answer so it is asked again, and for whether a real answer is held at all.
-type CommandWarmer interface {
-	AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error)
-	RefreshAgentCommands(ctx context.Context, chatID int64) error
-	WarmAgentCommands(ctx context.Context, chatID int64) error
-	HasAgentCommands(chatID int64) bool
-}
-
 // The compile-time half: a Manager that stops answering one of the ports the bridge asks
 // through stops compiling, rather than losing a capability in front of a reader.
 var (
@@ -137,5 +129,4 @@ var (
 	_ SessionNamer          = (*Manager)(nil)
 	_ agent.ProjectSource   = (*Manager)(nil)
 	_ UsageReader           = (*Manager)(nil)
-	_ CommandWarmer         = (*Manager)(nil)
 )

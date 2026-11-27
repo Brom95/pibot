@@ -32,7 +32,10 @@ func (s *stubWork) WorkForChat(chatID int64) (manager.WorkAnswer, error) {
 func workStatusLineBot(t *testing.T, work *stubWork, positions map[string]string) (*Bot, *fakeTransport) {
 	t.Helper()
 	b, ft, _ := newStatusLineBot(t, "running", positions)
-	b.work = work
+	// The work door is the seam's ask (row 1.2 and row 1.3 of
+	// the-bridge-asks-the-centre-where-it-asks-the-orchestration); the stand-in keeps the answer under the older
+	// name, and seamWork is the shape the bridge asks it in.
+	b.work = seamWork{ports: work}
 	return b, ft
 }
 
@@ -112,7 +115,7 @@ func TestTheTwoWorkElementsSwitchOffSeparately(t *testing.T) {
 	b, ft := workStatusLineBot(t, work, map[string]string{"progress": "footer"})
 	// The harness reports visibility for every element; a chat that hid the progress element answers false for
 	// it and true for the rest.
-	if err := b.statusline.SetStatusLineVisibility(200, "progress", false); err != nil {
+	if err := b.statusline.SetStatusElementVisibility(context.Background(), chatRef(200), "progress", false); err != nil {
 		t.Fatalf("the stand-in refuses to hide the progress element: %v", err)
 	}
 	b.StreamStartHandler(context.Background(), 200)

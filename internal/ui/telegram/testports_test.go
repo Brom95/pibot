@@ -1,9 +1,13 @@
 package telegram
 
 import (
+	"context"
 	"fmt"
+
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/ui"
 )
 
 // The per-port stand-ins a bridge test can be given. The shared record (stubAgent, renamed from the
@@ -17,11 +21,174 @@ type stubPorts struct {
 	sessions   manager.ChatSessionBinder
 	catalog    manager.SessionCatalogReader
 	projects   agent.ProjectSource
-	verbosity  manager.VerbositySettings
-	statusline manager.StatuslineSettings
+	verbosity  detailDoor
+	statusline statusDoor
 	cadence    manager.StreamCadenceSettings
 	usage      manager.UsageReader
-	commands   manager.CommandWarmer
+	commands   commandDoor
+}
+
+// statuslinePorts and verbosityPorts are the centre's own names for the settings the bridge now asks through
+// the seam. Most of this package's harnesses keep movable state under those older names, and the adapters
+// below are how such a harness is read through the ask the bridge actually makes: the harness's own override is
+// what the bridge reaches, rather than a copy promoted out of an embedded stand-in (row 1.2 of
+// the-bridge-asks-the-centre-where-it-asks-the-orchestration).
+type statuslinePorts interface {
+	StatusLineEnabled(chatID int64) bool
+	StatusLineVisibility(chatID int64, element string) bool
+	StatusLinePosition(chatID int64, element string) string
+	SetStatusLineEnabled(chatID int64, enabled bool) error
+	SetStatusLineVisibility(chatID int64, element string, visible bool) error
+	SetStatusLinePosition(chatID int64, element string, position string) error
+}
+
+type verbosityPorts interface {
+	DetailLevels(chatID int64) manager.DetailLevels
+	SetDetailLevel(chatID int64, stream string, level manager.DetailLevel)
+}
+
+// seamSettings answers the seam's status door over a stand-in that keeps the state under the centre's names. It
+// stores nothing of its own: every ask is handed on, with the conversation identity turned back into the chat
+// number these stand-ins are keyed by.
+type seamSettings struct{ ports statuslinePorts }
+
+func (s seamSettings) StatusSettings(_ context.Context, c contract.ConversationID) (ui.StatusSettings, error) {
+	chatID, _ := c.Int64()
+	settings := ui.StatusSettings{Enabled: s.ports.StatusLineEnabled(chatID)}
+	for _, element := range manager.StatusElements() {
+		name := string(element)
+		settings.Elements = append(settings.Elements, ui.StatusElementState{
+			Name:     name,
+			Visible:  s.ports.StatusLineVisibility(chatID, name),
+			Position: s.ports.StatusLinePosition(chatID, name),
+		})
+	}
+	return settings, nil
+}
+
+func (s seamSettings) SetStatusEnabled(_ context.Context, c contract.ConversationID, on bool) error {
+	chatID, _ := c.Int64()
+	return s.ports.SetStatusLineEnabled(chatID, on)
+}
+
+func (s seamSettings) SetStatusElementVisibility(_ context.Context, c contract.ConversationID, element string, visible bool) error {
+	chatID, _ := c.Int64()
+	return s.ports.SetStatusLineVisibility(chatID, element, visible)
+}
+
+func (s seamSettings) SetStatusElementPosition(_ context.Context, c contract.ConversationID, element string, position string) error {
+	chatID, _ := c.Int64()
+	return s.ports.SetStatusLinePosition(chatID, element, position)
+}
+
+// seamDetails answers the seam's verbosity door the same way.
+type seamDetails struct{ ports verbosityPorts }
+
+func (s seamDetails) Details(_ context.Context, c contract.ConversationID) ([]ui.DetailRow, error) {
+	chatID, _ := c.Int64()
+	levels := s.ports.DetailLevels(chatID)
+	offered := []string{string(manager.DetailOff), string(manager.DetailSummary), string(manager.DetailFull)}
+	return []ui.DetailRow{
+		{Stream: string(manager.StreamThinking), Levels: offered, Active: string(levels.Thinking)},
+		{Stream: string(manager.StreamToolAction), Levels: offered, Active: string(levels.ToolAction)},
+	}, nil
+}
+
+func (s seamDetails) SetDetail(_ context.Context, c contract.ConversationID, stream string, level string) error {
+	chatID, _ := c.Int64()
+	parsed, ok := manager.DetailLevelFromString(level)
+	if !ok {
+		return fmt.Errorf("the verbosity stand-in was handed a level it does not name: %q", level)
+	}
+	s.ports.SetDetailLevel(chatID, stream, parsed)
+	return nil
+}
+
+// commandPorts and workReader are the centre's own names for the command answer and for a chat's work state.
+// Like the statusline ports above, they are how a harness that keeps its state under those names is read through
+// the ask the bridge now makes.
+type commandPorts interface {
+	AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error)
+	RefreshAgentCommands(ctx context.Context, chatID int64) error
+	WarmAgentCommands(ctx context.Context, chatID int64) error
+	HasAgentCommands(chatID int64) bool
+}
+
+type workReader interface {
+	WorkForChat(chatID int64) (manager.WorkAnswer, error)
+}
+
+// seamCommands answers the seam's command door over a stand-in that keeps the answer under those names.
+type seamCommands struct{ ports commandPorts }
+
+func (s seamCommands) AgentCommands(ctx context.Context, c contract.ConversationID) ([]agent.CommandSpec, error) {
+	chatID, _ := c.Int64()
+	return s.ports.AgentCommands(ctx, chatID)
+}
+
+func (s seamCommands) WarmCommands(ctx context.Context, c contract.ConversationID) error {
+	chatID, _ := c.Int64()
+	return s.ports.WarmAgentCommands(ctx, chatID)
+}
+
+func (s seamCommands) RefreshCommands(ctx context.Context, c contract.ConversationID) error {
+	chatID, _ := c.Int64()
+	return s.ports.RefreshAgentCommands(ctx, chatID)
+}
+
+func (s seamCommands) HasCommands(_ context.Context, c contract.ConversationID) (bool, error) {
+	chatID, _ := c.Int64()
+	return s.ports.HasAgentCommands(chatID), nil
+}
+
+// seamWork answers the seam's work door over a stand-in that keeps the answer under the older name.
+type seamWork struct{ ports workReader }
+
+func (s seamWork) ChatWork(_ context.Context, c contract.ConversationID) (manager.WorkAnswer, error) {
+	chatID, _ := c.Int64()
+	return s.ports.WorkForChat(chatID)
+}
+
+// seamStandIn answers the seam's two settings doors the way a chat that chose nothing does. wireAllPorts falls
+// back to it for the harnesses that stand only for the dialog half of the centre, so a test that is not about
+// settings does not have to write an answer for them.
+type seamStandIn struct{}
+
+func (seamStandIn) StatusSettings(context.Context, contract.ConversationID) (ui.StatusSettings, error) {
+	return ui.StatusSettings{}, nil
+}
+
+func (seamStandIn) SetStatusEnabled(context.Context, contract.ConversationID, bool) error { return nil }
+
+func (seamStandIn) SetStatusElementVisibility(context.Context, contract.ConversationID, string, bool) error {
+	return nil
+}
+
+func (seamStandIn) SetStatusElementPosition(context.Context, contract.ConversationID, string, string) error {
+	return nil
+}
+
+func (seamStandIn) Details(_ context.Context, _ contract.ConversationID) ([]ui.DetailRow, error) {
+	offered := []string{string(manager.DetailOff), string(manager.DetailSummary), string(manager.DetailFull)}
+	return []ui.DetailRow{
+		{Stream: string(manager.StreamThinking), Levels: offered, Active: string(manager.DetailOff)},
+		{Stream: string(manager.StreamToolAction), Levels: offered, Active: string(manager.DetailSummary)},
+	}, nil
+}
+
+func (seamStandIn) SetDetail(context.Context, contract.ConversationID, string, string) error { return nil }
+
+func (seamStandIn) AgentCommands(context.Context, contract.ConversationID) ([]agent.CommandSpec, error) {
+	return nil, nil
+}
+
+func (seamStandIn) WarmCommands(context.Context, contract.ConversationID) error   { return nil }
+func (seamStandIn) RefreshCommands(context.Context, contract.ConversationID) error { return nil }
+
+func (seamStandIn) HasCommands(context.Context, contract.ConversationID) (bool, error) { return false, nil }
+
+func (seamStandIn) ChatWork(context.Context, contract.ConversationID) (manager.WorkAnswer, error) {
+	return manager.WorkAnswer{None: true}, nil
 }
 
 type stubRuns struct{ *stubAgent }
@@ -55,10 +222,7 @@ type allPorts interface {
 	// same centre value with different names: one is the centre's own reader port, the other is the core's.
 	agent.SessionCatalog
 	manager.SessionNamer
-	manager.VerbositySettings
-	manager.StatuslineSettings
 	manager.UsageReader
-	manager.CommandWarmer
 	manager.RestartNoticeCarrier
 }
 
@@ -73,8 +237,25 @@ func wireAllPorts(b *Bot, h allPorts) {
 	b.catalog = h
 	b.catalogRead = h
 	b.naming = h
-	b.verbosity = h
-	b.statusline = h
+	// The status and verbosity halves of the seam are installed the way the optional ports are. A stand-in that
+	// keeps this state is read through the seam ask in the shape the bridge makes it; one that stands only for
+	// the dialog half of the centre is given the answer a chat that chose nothing has, rather than a nil door the
+	// bridge would trip over.
+	if ports, ok := h.(statuslinePorts); ok {
+		b.statusline = seamSettings{ports: ports}
+	} else {
+		b.statusline = seamStandIn{}
+	}
+	if ports, ok := h.(verbosityPorts); ok {
+		b.verbosity = seamDetails{ports: ports}
+	} else {
+		b.verbosity = seamStandIn{}
+	}
+	if ports, ok := h.(commandPorts); ok {
+		b.commands = seamCommands{ports: ports}
+	} else {
+		b.commands = seamStandIn{}
+	}
 	// The delivery-cadence door is not installed here. A stand-in that embeds the allPorts interface is
 	// read by Go as answering every capability that interface names, and several dialog stand-ins in this
 	// package do exactly that while answering none of them - so installing the cadence door through this
@@ -83,7 +264,6 @@ func wireAllPorts(b *Bot, h allPorts) {
 	// cadence the centre states for a chat that chose nothing, which is the answer the delivery path
 	// gives in production as well.
 	b.usage = h
-	b.commands = h
 	b.notices = h
 	if door, ok := h.(manager.DialogDoor); ok {
 		b.dialogs = door
@@ -105,20 +285,20 @@ func wireAllPorts(b *Bot, h allPorts) {
 	}
 }
 
-// portsOfStub splits one stub into the seven port values the bridge holds. The wrappers share the
-// record, so assertions about "what the agent side saw" stay one object rather than seven copies that
-// have to be reconciled.
+// portsOfStub splits one stub into the port values the bridge holds. The wrappers share the record, so
+// assertions about "what the agent side saw" stay one object rather than several copies that have to be
+// reconciled; the two settings ports are handed over wrapped in the seam's own shape.
 func portsOfStub(a *stubAgent) stubPorts {
 	return stubPorts{
 		prompts:    &stubRuns{a},
 		sessions:   &stubSessions{a},
 		catalog:    &stubCatalog{a},
 		projects:   &stubProjects{a},
-		verbosity:  &stubVerbosity{a},
-		statusline: &stubStatusline{a},
+		verbosity:  seamDetails{ports: &stubVerbosity{a}},
+		statusline: seamSettings{ports: &stubStatusline{a}},
 		cadence:    &stubCadence{a},
 		usage:      &stubUsage{a},
-		commands:   &stubCommands{a},
+		commands:   seamCommands{ports: &stubCommands{a}},
 	}
 }
 
@@ -153,3 +333,4 @@ func (windowsCadence) CadenceMode(int64) manager.Cadence  { return manager.Caden
 func (windowsCadence) SetCadenceMode(int64, string) error { return nil }
 
 func inWindowsCadence(b *Bot) { b.cadence = windowsCadence{} }
+

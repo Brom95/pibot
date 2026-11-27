@@ -43,7 +43,7 @@ func (b *Bot) warmMenusAtStartup(ctx context.Context) {
 			continue
 		}
 		if chat.Session != "" {
-			if err := b.commands.WarmAgentCommands(ctx, chatID); err != nil {
+			if err := b.commands.WarmCommands(ctx, chat.ConvID); err != nil {
 				log.Printf("pibot: startup warm failed for chat=%d: %v", chatID, pollFailureReason(err))
 			}
 		}

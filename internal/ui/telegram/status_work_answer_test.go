@@ -31,7 +31,7 @@ func statusAnswerFor(t *testing.T, work *stubWork, state string) string {
 	} else {
 		h.statusLine.state = state
 	}
-	b.work = work
+	b.work = seamWork{ports: work}
 	update := telegram.TelegramUpdate{
 		UpdateID: 1,
 		Message: &telegram.TelegramMessage{
