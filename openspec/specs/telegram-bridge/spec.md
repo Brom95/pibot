@@ -1342,8 +1342,6 @@ its new place, and the daemon unit the installer writes names that place.
 The system SHALL keep the configuration file a `Config` was loaded from as the only file that
 configuration can be written to, and SHALL NOT write configuration to a file it was not loaded from.
 A configuration that was loaded from no file is not written anywhere, and the refusal is recorded.
-The translator's settings are a configuration of their own: they are read from the translator's own file and
-written back to that file only, and never to the bridge's runtime file.
 
 #### Scenario: A bridge built over a configuration with no file of its own cannot rewrite the deployment's
 
@@ -1366,10 +1364,10 @@ written back to that file only, and never to the bridge's runtime file.
 
 #### Scenario: Moving the translator settings out of the bridge's file is a change, not a rewrite
 
-- **WHEN** the bridge's runtime file still carries a translator section and the translator's own file does
-  not exist
-- **THEN** the bridge's runtime file is rewritten once without that section, the values land in the
-  translator's own file, and the journal names both files and the move
+- **WHEN** the bridge's runtime file still carries a translator section and this machine runs no translation
+  service
+- **THEN** the bridge's runtime file is rewritten once without that section, nothing is written to any other
+  file, and the journal names the file and the removal
 
 ### Requirement: An unusable recorded path does not become the deployment's path
 
@@ -3102,85 +3100,6 @@ A screen that lists a directory tree SHALL paginate at the number of entries its
 
 - **WHEN** a screen that is not a directory walk is drawn
 - **THEN** it keeps the row budget a menu carries today
-
-### Requirement: The reader's prose reaches the agent in English
-
-When the bridge is configured with a translator and a reader language, the prose the reader sends in his language MUST reach the agent translated into English. The instruction the model receives is the publisher's own translation instruction, with full language names, and the translated text is what the agent session is given. The words the reader sends as the answer to a question of the agent's are that prose too, whatever their length.
-
-#### Scenario: A Russian message reaches pi in English
-
-- **WHEN** the reader sends a Russian question to a bridge whose `translator` section is enabled with reader language Russian
-- **THEN** the prompt handed to the agent session is the English translation of that question, and the journal names the direction and the bytes on both sides
-
-#### Scenario: A typed answer to an open question reaches the agent in English
-
-- **WHEN** the reader answers an open text question by typing words in his language
-- **THEN** the value the centre records for that question is the English translation of his words, and the chat keeps the words he wrote
-
-### Requirement: The answer reaches the reader in his language
-
-The answer text the bridge sends back MUST be translated into the configured reader language before it is posted. The agent is not asked to write in the reader's language; the bridge does the work. A translation made in pieces is stitched back in the source order, and the reader is not shown the pieces.
-
-#### Scenario: An English answer is read in Russian
-
-- **WHEN** an agent run finishes with an English answer in a bridge configured for reader language Russian
-- **THEN** the text posted to the chat is the Russian translation, and the reply to the reader's message still points at the reader's own message
-
-### Requirement: The translator is applied to prose and questions only
-
-The translator MUST be asked only for prose, for questions, and for the reported output of a tool the reader named in the translator's own settings. A message the bridge dispatches as a command, a text whose only content is a code block, and a lone word that is not a question are answered without a call, and the reason is named. A one-word answer to a question of the agent's is not a lone word for this rule: it is an answer the agent has to read.
-
-#### Scenario: A command and a lone word make no call
-
-- **WHEN** the reader sends `/files` or the single word `готово` with the translator enabled
-- **THEN** no translation call is made, the text reaches the agent as it was written, and the reason names what the translator is not for
-
-#### Scenario: A one-word answer to an open question is asked for
-
-- **WHEN** the reader answers an open question with the single word `да` and the translator is enabled
-- **THEN** the word is translated and handed to the centre as the answer, and no skip reason is raised for its length
-
-### Requirement: Code, commands and tool names survive the round trip untouched
-
-Fenced code blocks, inline code spans, slash commands and tool names MUST travel unchanged in both directions. The unit of translation is a prose run between code fences; a message dispatched as a command is never sent to the translator.
-
-#### Scenario: A message with a fenced block
-
-- **WHEN** the reader sends prose around a fenced code block and the translator is enabled
-- **THEN** the prose reaching the agent is translated and the fenced block is byte-identical to what the reader sent
-
-### Requirement: A translator that is not there changes nothing but a journal line
-
-When the translator is not configured, unreachable, answers an error, answers empty, or answers with a completion the model ran out of room for (`finish_reason: length`), the bridge MUST send the original text and write one journal line naming the direction, the reason and the size of what it could not translate. A chat never waits on a model process that is not running, and a run does not retry it.
-
-#### Scenario: The model service is down
-
-- **WHEN** the reader sends a message while the translator unit is stopped
-- **THEN** the message reaches the agent in the reader's own language, the answer comes back untranslated, and the journal carries one line naming the failure and the byte count
-
-#### Scenario: A translation the model ran out of room for is never posted as an answer
-
-- **WHEN** the service answers a piece with `finish_reason: length`, having produced fewer characters than the piece it was given
-- **THEN** the original text is posted, the reason names the running-out of room, and no partial translation reaches the chat
-
-### Requirement: A question the agent asks reaches the reader in his language
-
-When the bridge is configured with a translator and a reader language, the question message the reader is shown MUST carry the question and every option in his language. The controls keep their positions, the suggested choice keeps its mark, and the answer the centre records for a tap stays the choice the asking side named.
-
-#### Scenario: An English question is read in Russian
-
-- **WHEN** a run asks a choice question in a bridge configured for reader language Russian
-- **THEN** the question message holds the translated question and the translated option lines, and the number a tap is resolved by is unchanged
-
-#### Scenario: A question asked again is asked in the reader's language
-
-- **WHEN** the next run of a chat re-asks the question a previous process left unanswered
-- **THEN** the re-asked question reaches the chat translated, in the message its controls already stand on
-
-#### Scenario: A bridge with no translator draws the question as it was asked
-
-- **WHEN** a question is asked in a bridge whose translator settings name no endpoint
-- **THEN** the question message carries the asking side's own words and no translation call is made
 
 ### Requirement: A refusal on the file path names the limit that bit
 

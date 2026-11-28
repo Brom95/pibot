@@ -407,7 +407,6 @@ the audit beside it.
 | internal/ui | internal/contract | 4.1: the presentation abstraction speaks only the shared vocabulary |
 | internal/manager | internal/agent, internal/contract, internal/ui | 5.1 and 16.13: the centre drives the agent port, answers the presentation port and speaks the shared vocabulary - and names no implementation (14.5) |
 | internal/ui/telegram | internal/agent, internal/contract, internal/manager, internal/telegram, internal/ui | 16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring |
-
 | internal/config | nothing in this module | configuration is a leaf: it reads a settings file and knows nothing about the layers |
 | internal/openspec | nothing in this module | 7.1: the planning reader is a leaf - it reads a project's openspec/ files, names no layer and reaches no package of this module |
 | internal/telegram | nothing in this module | the transport client is a leaf: it speaks Telegram's HTTP shapes and nothing else |
