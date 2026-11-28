@@ -47,11 +47,16 @@ changes.
 
 ## Capabilities
 
-- **Modified Capabilities**: `change-work-continuity` (the requirements "A first run hears the state of the work, open
-  or quiet" and "The figures of the work are read where they live") and `telegram-bridge` (the reader's status answer
-  and its status line). Each requirement a delta touches is copied whole before it is edited.
-- **New Capabilities**: none proposed yet - whether the store inventory of a project is its own behaviour is decided
-  at propose.
+- **Modified Capabilities**: `change-work-continuity` - the requirement "The figures of the work are read where they
+  live", copied whole before it was edited, its reading extended to the stores a project holds in the directories
+  under it. And `telegram-bridge` - the requirement "Show a compact status line", copied whole with a scenario added
+  for the store the change stands in; its prose is unchanged. Each requirement a delta touches is copied whole before
+  it is edited.
+- **New Capabilities**: none. The store inventory of a project is not a behaviour of its own here: it is the same
+  reading the figures already come from.
+- Not in this change: the briefing a first run hears. That text is composed by the agent tools of the workbench, which
+  already name every root a session stands above; the bridge's own half is the status answer, the status line and the
+  row carried in front of a reader's message.
 
 ## Impact
 
