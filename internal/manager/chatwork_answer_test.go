@@ -366,3 +366,73 @@ func TestAPlanningReaderThatFailsIsAnsweredAsTheReaderFailureItIs(t *testing.T) 
 		t.Errorf("a failed read was answered as if it had found a change: %+v", got.Change)
 	}
 }
+
+// TestTheWorkAnswerNamesTheStoreItStandsIn is the reader's word of 2026-11-28 at the centre's door: a project
+// that keeps its OpenSpec in the units under it has to say which unit a change stands in, because two stores
+// can hold work the reader cannot otherwise tell apart.
+func TestTheWorkAnswerNamesTheStoreItStandsIn(t *testing.T) {
+	const (
+		chatID int64  = 7011
+		dir    string = "/srv/project"
+	)
+	src := &fakeWorkSource{byDir: map[string][]WorkChange{dir: {{
+		Name: "the-bridge-status-reads-every-openspec-store-of-its-project", Store: "pibot",
+		Closed: 1, Open: 4, Total: 5, Share: 20, HasChecklist: true, GoalState: "active",
+	}}}}
+	centre := workTestCentre(t, chatID, dir, "", src)
+	got, err := centre.ChatWork(context.Background(), statuslineConv(chatID))
+	if err != nil {
+		t.Fatalf("ChatWork: %v", err)
+	}
+	if got.Change.Store != "pibot" {
+		t.Errorf("the work answer names no store for the change it reports: store %q, want pibot", got.Change.Store)
+	}
+}
+
+// TestTwoChangesAcrossStoresNameTheirStores is the answer that picks neither: the reader is handed both names,
+// and each carries the store it belongs to.
+func TestTwoChangesAcrossStoresNameTheirStores(t *testing.T) {
+	const (
+		chatID int64  = 7012
+		dir    string = "/srv/project"
+	)
+	src := &fakeWorkSource{byDir: map[string][]WorkChange{dir: {
+		{Name: "bench-change", Store: "pi-workbench", Closed: 0, Open: 2, Total: 2, Share: 0, HasChecklist: true},
+		{Name: "bridge-change", Store: "pibot", Closed: 1, Open: 1, Total: 2, Share: 50, HasChecklist: true},
+	}}}
+	centre := workTestCentre(t, chatID, dir, "", src)
+	got, err := centre.ChatWork(context.Background(), statuslineConv(chatID))
+	if err != nil {
+		t.Fatalf("ChatWork: %v", err)
+	}
+	if !got.Several {
+		t.Fatalf("two changes with nothing naming one answered as one change: %+v", got)
+	}
+	joined := strings.Join(got.Names, ", ")
+	if !strings.Contains(joined, "pi-workbench/bench-change") || !strings.Contains(joined, "pibot/bridge-change") {
+		t.Errorf("the two changes are named without their stores: %q, want each name to carry the store it stands in", joined)
+	}
+}
+
+// TestACarriedRowNamesItsStore is the same fact on the agent's side: the row put in front of a reader's own
+// message is worked with tools that take a store, so the block that hands the row over names it.
+func TestACarriedRowNamesItsStore(t *testing.T) {
+	const (
+		chatID int64  = 7013
+		dir    string = "/srv/project"
+	)
+	src := &fakeWorkSource{byDir: map[string][]WorkChange{dir: {{
+		Name: "the-bridge-status-reads-every-openspec-store-of-its-project", Store: "pibot",
+		Closed: 2, Open: 3, Total: 5, Share: 40, HasChecklist: true, GoalState: "active",
+		Next: &WorkRow{ID: "1.3", Title: "1.3 The answer names the store", Verify: "a test that names the store"},
+	}}}}
+	centre := workTestCentre(t, chatID, dir, "", src)
+	got, err := centre.ChatWork(context.Background(), statuslineConv(chatID))
+	if err != nil {
+		t.Fatalf("ChatWork: %v", err)
+	}
+	carry := got.CarryText()
+	if !strings.Contains(carry, "pibot") {
+		t.Errorf("the block carried in front of the reader's message names no store, so the run cannot name it to a tool: %q", carry)
+	}
+}

@@ -1,0 +1,71 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-28",
+    "set_at": "2026-11-28T07:00:32Z",
+    "set_by": "agent",
+    "holder": "01a21de7-5eb9-72f1-b007-ba9d43130088",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/openspec/workstate.go",
+        "internal/openspec/workstate_stores_test.go"
+      ],
+      "notes": [
+        "ReadProject today answers no changes for a directory with no openspec/ (workstate.go:138) and app.go:196 hands it the project root, which holds none.",
+        "The units are the immediate children only; a deeper tree is not walked (design.md decision 2)."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/openspec/workstate.go",
+        "internal/openspec/workstate_stores_test.go"
+      ],
+      "notes": [
+        "store.yaml measured 2026-11-28 as version: 1 / id: pibot in pibot and the matching id in pi-workbench.",
+        "The machine registry at ~/.local/share/openspec/stores/registry.yaml is not read (design.md decision 1)."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/manager/chatwork.go",
+        "internal/manager/chatwork_answer_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/status_work_answer_test.go"
+      ],
+      "notes": [
+        "The status answer is minted in bot.go around line 3675 and 3994 through StatusWorkAnswer.",
+        "WorkChange is the shape the status line and the /status answer need (chatwork.go:29); Store is added beside Name rather than as a parallel list."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "internal/manager/chatwork.go",
+        "internal/manager/chatwork_answer_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "workAnswerFor returns Several with Names today (chatwork.go:267); two stores can hold changes of the same name."
+      ]
+    },
+    "1.5": {
+      "files": [
+        "internal/manager/chatwork.go",
+        "internal/manager/chatwork_answer_test.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "CarryText is the block put in front of the reader's own words (chatwork.go:107).",
+        "The bridge binary has to be rebuilt and restarted by the reader's own command for the chat to show the store."
+      ]
+    }
+  }
+}

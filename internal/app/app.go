@@ -201,6 +201,7 @@ func (workReader) OpenWork(projectDir string) ([]manager.WorkChange, error) {
 	for _, c := range project.Changes {
 		wc := manager.WorkChange{
 			Name:         c.Name,
+			Store:        c.Store,
 			Closed:       c.Closed,
 			Open:         c.Open,
 			Total:        c.Total,

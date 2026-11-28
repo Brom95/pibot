@@ -352,6 +352,13 @@ asked. A chat whose project holds no open change is answered exactly as before.
 - **THEN** the answer names that change, carries a figure for 12 closed rows of 40 with its share, and says the
   goal of that change is being worked
 
+#### Scenario: Status names the store the change stands in
+
+- **WHEN** the user requests status for a chat whose project holds its OpenSpec roots in the directories under it,
+  and the change the work stands on lives in one of them
+- **THEN** the answer names that store beside the change, so the reader can name the root to a tool without
+  guessing it
+
 #### Scenario: A blocked change says so and says in whose hands
 
 - **WHEN** the user requests status while the change's goal is recorded as blocked with a reason

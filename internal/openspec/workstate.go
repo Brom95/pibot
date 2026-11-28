@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -55,7 +56,12 @@ type Row struct {
 // its checklist in the order the file holds them, and - when its record could not be read - what went wrong in
 // the words of the reader that failed.
 type Change struct {
-	Name        string
+	Name string
+	// Store is the planning directory this change lives in, named the way the store names itself: the id its own
+	// .openspec-store/store.yaml carries, or the directory name when it holds no such file. A project whose
+	// OpenSpec stands in the units under it can hold changes of the same name in two stores, and the reader is
+	// told which one an answer speaks of.
+	Store       string
 	Total       int
 	Closed      int
 	Open        int
@@ -130,18 +136,137 @@ var (
 )
 
 // ReadProject reads the planning state of the project rooted at dir. It reads only files: no CLI call, no agent
-// question, no guess about a number the checklist does not hold.
+// question, no guess about a number the checklist does not hold. A project that holds no planning directory of
+// its own is read through the directories under it that do - the shape this project's rules name, where OpenSpec
+// lives in the units - and every change it answers carries the store it stands in.
 func ReadProject(dir string) (Project, error) {
 	root := filepath.Clean(dir)
 	project := Project{Root: root}
-	changesDir := filepath.Join(root, "openspec", "changes")
+	stores, err := planningRoots(root)
+	if err != nil {
+		return project, err
+	}
+	for _, store := range stores {
+		changes, err := readStoreChanges(store.dir)
+		if err != nil {
+			return project, err
+		}
+		for _, change := range changes {
+			change.Store = store.name
+			project.Changes = append(project.Changes, change)
+		}
+	}
+	return project, nil
+}
+
+// countRows takes the figures of a checklist off its own rows: closed, open, total, and the whole-number share
+// the reader is quoted. A change with no rows carries no share, because "0 of 0" is not a figure to act on.
+func countRows(change *Change) {
+	for _, r := range change.Rows {
+		change.Total++
+		if r.Done {
+			change.Closed++
+		} else {
+			change.Open++
+		}
+	}
+	if change.Total > 0 {
+		change.Share = int(float64(change.Closed) / float64(change.Total) * 100)
+	}
+}
+
+// attachRecord reads the work record beside a checklist. A change with no record is a state of the work, not an
+// error; a record that could not be read says why in the change's own field.
+func attachRecord(changeDir string, change *Change) {
+	record, err := os.ReadFile(filepath.Join(changeDir, "work.json"))
+	switch {
+	case os.IsNotExist(err):
+		// No record beside the checklist is a state of the work, not an error: the checklist answers alone.
+	case err != nil:
+		change.RecordError = err.Error()
+	default:
+		if perr := parseRecord(record, change); perr != nil {
+			change.RecordError = perr.Error()
+		}
+	}
+}
+
+// planningStore is one planning directory and the name it calls itself.
+type planningStore struct {
+	dir  string
+	name string
+}
+
+// planningRoots lists the planning directories of a project: the directory itself when it holds
+// openspec/changes, then its immediate children in the order their names sort. Only one level is walked - this
+// project's rules put OpenSpec in the units, and a deeper walk would step into directories that are not units.
+// The order is named because the answer is compared as text: a reading whose verdict moved between runs would be
+// a defect in the reading, not weather.
+func planningRoots(dir string) ([]planningStore, error) {
+	stores := make([]planningStore, 0, 4)
+	if holdsPlanning(dir) {
+		stores = append(stores, planningStore{dir: dir, name: storeNameOf(dir)})
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return stores, nil
+		}
+		return nil, err
+	}
+	children := make([]string, 0, len(entries))
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || strings.HasPrefix(name, ".") {
+			continue
+		}
+		children = append(children, name)
+	}
+	sort.Strings(children)
+	for _, name := range children {
+		child := filepath.Join(dir, name)
+		if holdsPlanning(child) {
+			stores = append(stores, planningStore{dir: child, name: storeNameOf(child)})
+		}
+	}
+	return stores, nil
+}
+
+// holdsPlanning is whether a directory is a store: it holds openspec/changes as a directory of its own.
+func holdsPlanning(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, "openspec", "changes"))
+	return err == nil && info.IsDir()
+}
+
+// storeNameOf answers the name a store calls itself: the id its own .openspec-store/store.yaml carries, which is
+// the name --store takes and the name the agent's tools take, or the directory name when the file is absent.
+func storeNameOf(dir string) string {
+	body, err := os.ReadFile(filepath.Join(dir, ".openspec-store", "store.yaml"))
+	if err == nil {
+		for _, line := range strings.Split(string(body), "\n") {
+			line = strings.TrimSpace(line)
+			id, ok := strings.CutPrefix(line, "id:")
+			if !ok {
+				continue
+			}
+			if v := strings.TrimSpace(id); v != "" {
+				return v
+			}
+		}
+	}
+	return filepath.Base(dir)
+}
+
+// readStoreChanges reads the open changes of one store, in the order its change directories sort.
+func readStoreChanges(storeDir string) ([]Change, error) {
+	changesDir := filepath.Join(storeDir, "openspec", "changes")
 	entries, err := os.ReadDir(changesDir)
 	if err != nil {
-		// No planning directory at all is an answer: this project holds no open change.
+		// No planning directory at all is an answer: this store holds no open change.
 		if os.IsNotExist(err) {
-			return project, nil
+			return nil, nil
 		}
-		return project, err
+		return nil, err
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -151,6 +276,7 @@ func ReadProject(dir string) (Project, error) {
 		}
 		names = append(names, name)
 	}
+	out := make([]Change, 0, len(names))
 	for _, name := range names {
 		changeDir := filepath.Join(changesDir, name)
 		tasks, err := os.ReadFile(filepath.Join(changeDir, "tasks.md"))
@@ -160,32 +286,12 @@ func ReadProject(dir string) (Project, error) {
 			continue
 		}
 		change := Change{Name: name, Rows: parseTasks(string(tasks))}
-		for _, r := range change.Rows {
-			change.Total++
-			if r.Done {
-				change.Closed++
-			} else {
-				change.Open++
-			}
-		}
-		if change.Total > 0 {
-			change.Share = int(float64(change.Closed) / float64(change.Total) * 100)
-		}
+		countRows(&change)
 		change.blocked = map[string]Block{}
-		record, err := os.ReadFile(filepath.Join(changeDir, "work.json"))
-		switch {
-		case os.IsNotExist(err):
-			// No record beside the checklist is a state of the work, not an error: the checklist answers alone.
-		case err != nil:
-			change.RecordError = err.Error()
-		default:
-			if perr := parseRecord(record, &change); perr != nil {
-				change.RecordError = perr.Error()
-			}
-		}
-		project.Changes = append(project.Changes, change)
+		attachRecord(changeDir, &change)
+		out = append(out, change)
 	}
-	return project, nil
+	return out, nil
 }
 
 // parseTasks reads a checklist into rows, in the order the file writes them, and it reads a row the way this

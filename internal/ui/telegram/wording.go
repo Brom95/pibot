@@ -222,6 +222,7 @@ const (
 	// says it cannot name one change - several open with nothing naming one, and a planning state that could
 	// not be read. Every one of these is a sentence, so every one is a code.
 	StatusWorkChangeLine      Code = "status-work-change-line"
+	StatusWorkStoreLine       Code = "status-work-store-line"
 	StatusWorkTasksLine       Code = "status-work-tasks-line"
 	StatusWorkNoChecklistLine Code = "status-work-no-checklist-line"
 	StatusGoalLine            Code = "status-goal-line"
@@ -454,6 +455,7 @@ var sentences = map[Code]string{
 	StatusLineElementProgress:  "Progress ▸",
 	StatusLineTasksProgress:    "%d/%d tasks",
 	StatusWorkChangeLine:       "Work stands on: %s",
+	StatusWorkStoreLine:        "It stands in the OpenSpec store %s.",
 	StatusWorkTasksLine:        "%d of %d tasks closed (%d%%)",
 	StatusWorkNoChecklistLine:  "No tasks written yet.",
 	StatusGoalLine:             "Goal: %s",
@@ -1087,8 +1089,10 @@ type StatusWork struct {
 	Several bool
 	Names   []string
 	// Change and its counts. HasChecklist false means the change has no tasks yet, and then no share is
-	// said: a share of nothing is not a fact a reader can act on.
+	// said: a share of nothing is not a fact a reader can act on. Store is the OpenSpec root the change lives
+	// in, named the way that root names itself; empty means the reading found no root to name.
 	Change       string
+	Store        string
 	HasChecklist bool
 	Closed       int
 	Total        int
@@ -1184,6 +1188,9 @@ func StatusWorkAnswer(w StatusWork) string {
 		return ""
 	}
 	lines := []string{fmt.Sprintf(Sentence(StatusWorkChangeLine), w.Change)}
+	if w.Store != "" {
+		lines = append(lines, fmt.Sprintf(Sentence(StatusWorkStoreLine), w.Store))
+	}
 	if w.HasChecklist {
 		lines = append(lines, fmt.Sprintf(Sentence(StatusWorkTasksLine), w.Closed, w.Total, w.Share))
 	} else {

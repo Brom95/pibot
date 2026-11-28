@@ -260,3 +260,16 @@ func sentencesOf(table string, codes []string) []string {
 	}
 	return out
 }
+
+// TestTheStatusAnswerNamesTheStoreOfTheChangeItReports is the reader's question answered across stores: the
+// change the work stands on is named together with the store it lives in, because this project keeps its
+// OpenSpec roots in the units under its root.
+func TestTheStatusAnswerNamesTheStoreOfTheChangeItReports(t *testing.T) {
+	answer := statusAnswerFor(t, &stubWork{answer: manager.WorkAnswer{Change: manager.WorkChange{
+		Name: "the-bridge-status-reads-every-openspec-store-of-its-project", Store: "pibot",
+		Closed: 2, Total: 5, Share: 40, HasChecklist: true, GoalState: "active",
+	}}}, "running")
+	if !strings.Contains(answer, "pibot") {
+		t.Errorf("the /status answer names the change but not the store it stands in: %q", answer)
+	}
+}

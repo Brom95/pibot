@@ -3996,6 +3996,7 @@ func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
 	}
 	return StatusWorkAnswer(StatusWork{
 		Change:        answer.Change.Name,
+		Store:         answer.Change.Store,
 		HasChecklist:  answer.Change.HasChecklist,
 		Closed:        answer.Change.Closed,
 		Total:         answer.Change.Total,

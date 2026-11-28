@@ -28,6 +28,10 @@ import (
 // the name, the counts and their share, what the goal says, and who holds it.
 type WorkChange struct {
 	Name string
+	// Store is the OpenSpec root the change lives in, named the way that root names itself. A project whose
+	// planning stands in the units under its root can hold two changes the reader cannot tell apart without it,
+	// and an agent handed a row needs it to name the root to a tool.
+	Store string
 	// Closed and Total are the rows ticked and the rows there are; Share is the whole-number percentage. When
 	// the change holds no checklist at all - a proposal with no tasks.md yet - HasChecklist is false and Total
 	// stays zero, and the share is not answered: "0 of 0" is not a figure a reader can act on.
@@ -115,7 +119,7 @@ func (a WorkAnswer) CarryText() string {
 	row := c.Next
 	lines := []string{
 		"[The work this conversation's project is carrying on, stated once so this run does not spend its first turns rediscovering it.]",
-		fmt.Sprintf("change: %s - %d/%d (%d%%) closed, %d open.", c.Name, c.Closed, c.Total, c.Share, c.Open),
+		carryChangeLine(c),
 		"the task to work now is row " + row.ID + ": " + row.Title,
 	}
 	if row.Verify != "" {
@@ -132,8 +136,20 @@ func (a WorkAnswer) CarryText() string {
 	if c.GoalReason != "" {
 		lines = append(lines, "goal: active - "+c.GoalReason)
 	}
-	lines = append(lines, "To close the row when it is measured: openspec_close { change: "+fmt.Sprintf("%q", c.Name)+", row: "+fmt.Sprintf("%q", row.ID)+", evidence: \"<what you measured>\" }.")
+	closeCall := "openspec_close { change: " + fmt.Sprintf("%q", c.Name) + ", row: " + fmt.Sprintf("%q", row.ID)
+	if c.Store != "" {
+		closeCall += ", store: " + fmt.Sprintf("%q", c.Store)
+	}
+	lines = append(lines, "To close the row when it is measured: "+closeCall+", evidence: \"<what you measured>\" }.")
 	return strings.Join(lines, "\n")
+}
+
+// carryChangeLine words the change the work stands on, naming the store it lives in when the reading knows one.
+func carryChangeLine(c WorkChange) string {
+	if c.Store != "" {
+		return fmt.Sprintf("change: %s (store %s) - %d/%d (%d%%) closed, %d open.", c.Name, c.Store, c.Closed, c.Total, c.Share, c.Open)
+	}
+	return fmt.Sprintf("change: %s - %d/%d (%d%%) closed, %d open.", c.Name, c.Closed, c.Total, c.Share, c.Open)
 }
 
 // SetWorkSource hands this centre the reader of a project's planning state. Without it the work ask refuses by
@@ -262,6 +278,12 @@ func workAnswerFor(dir, session string, changes []WorkChange) WorkAnswer {
 		} else {
 			names := make([]string, 0, len(changes))
 			for _, ch := range changes {
+				// A change of a named store is named with it: two stores can hold changes of the same name,
+				// and a list of two identical words is not a list a reader can act on.
+				if ch.Store != "" {
+					names = append(names, ch.Store+"/"+ch.Name)
+					continue
+				}
 				names = append(names, ch.Name)
 			}
 			return WorkAnswer{Several: true, Names: names}

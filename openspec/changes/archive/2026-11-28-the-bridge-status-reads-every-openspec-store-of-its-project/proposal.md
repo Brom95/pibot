@@ -27,6 +27,12 @@ changes.
 - Upstream fact, read 2026-11-28 from https://openspec.dev/docs/stores (beta upstream): `--store <id>` reaches a
   registered store from any directory, and the store's name is committed inside it in `.openspec-store/store.yaml`.
   The bridge could reach stores through the CLI rather than by reading one directory.
+- Measured on this machine the same day: each store carries that file inside itself -
+  `/media/brom/storage/Projects/personal/pibot_project/pibot/.openspec-store/store.yaml` holds `version: 1` and
+  `id: pibot`, and `pi-workbench/.openspec-store/store.yaml` the same shape with its own id. The machine's own
+  registry stands at `/home/brom/.local/share/openspec/stores/registry.yaml`, outside every project, and it is the
+  one that still names `pi-translator`: a reading of the registry would describe a root the checkout does not hold,
+  while a reading of the project's own children can only name stores the project really holds.
 
 ## What Changes
 
