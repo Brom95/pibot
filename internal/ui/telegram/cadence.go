@@ -129,6 +129,9 @@ type callSlot struct {
 	// inside another call's block, which is why updating it in place reaches the reader's message.
 	block map[string]any
 	// parent is the handle of the call that made this one, empty for a call the agent asked for.
+	// folded says this call was placed inside the block of a caller the draft shows, which is the state
+	// that keeps its expander closed in the live draft (inner, in the reader's words of 2026-11-28).
+	folded bool
 	parent string
 	// children are the handles of the calls this call made, in the order they started: the order the
 	// reader reads them in is the order the run made them, and the list is what lets the parent keep
@@ -375,6 +378,8 @@ func (d *Draft) sitsInsideCaller(b *contract.Block, slot *callSlot, rendered map
 	appendNestedBlock(caller.block, rendered)
 	caller.children = append(caller.children, b.CallRef)
 	slot.parent = b.ParentCallRef
+	slot.folded = true
+	foldNestedCall(rendered)
 	return true
 }
 
@@ -388,6 +393,12 @@ func (d *Draft) writeCallSlot(slot *callSlot, rendered map[string]any) {
 	}
 	for k, v := range rendered {
 		slot.block[k] = v
+	}
+	// A finished call is rendered open, the way every call block is minted; a call the draft put inside
+	// another call's block is folded again over that fresh rendering, so the reader's view of a running
+	// script does not sprout open blocks as its calls report.
+	if slot.folded {
+		foldNestedCall(slot.block)
 	}
 	d.reattachChildren(slot)
 }
@@ -413,6 +424,18 @@ func (d *Draft) reattachChildren(slot *callSlot) {
 	}
 	slot.children = kept
 	slot.block["blocks"] = reattached
+}
+
+// foldNestedCall closes the expander of a call made from inside another call, in the draft the reader is
+// watching: the call keeps its own summary line where it stands and everything it carried stays inside it,
+// and a tap opens it. The reader's word of 2026-11-28 is that the blocks of the calls a script makes are
+// collapsed while it runs; the block of the call that made them stays open, because what that call prints is
+// the point of it.
+func foldNestedCall(block map[string]any) {
+	if block == nil {
+		return
+	}
+	block["is_open"] = false
 }
 
 // appendNestedBlock places one rendered block inside a details block, in the order the reader is to read
@@ -485,6 +508,7 @@ func (r *BatchRun) Render(paragraphLimit int) []map[string]any {
 		if block != nil && block.Kind == contract.BlockToolCall && block.ParentCallRef != "" && block.ParentCallRef != block.CallRef {
 			if caller, seen := shown[block.ParentCallRef]; seen {
 				appendNestedBlock(caller, stream)
+				foldNestedCall(stream)
 				continue
 			}
 		}

@@ -239,6 +239,30 @@ func TestACallWhoseCallerTheDraftDoesNotShowStandsOnItsOwn(t *testing.T) {
 	if body := textOfRichBlock(mine); !strings.Contains(body, "go test ./internal/ui/telegram") || !strings.Contains(body, "ok github.com/brom/pibot") {
 		t.Errorf("the orphan call lost its arguments or what it returned: %q", body)
 	}
+	if !draftBlockOpen(mine) {
+		t.Errorf("the call the reader sees at the top of the draft is drawn folded, where no call of this run is shown carrying it: %q", RichTextPlain(mine["summary"]))
+	}
+}
+
+// draftBlockOpen reports whether a details block is drawn open in the payload the reader is watching.
+func draftBlockOpen(blk map[string]any) bool {
+	if blk == nil {
+		return false
+	}
+	open, _ := blk["is_open"].(bool)
+	return open
+}
+
+// scriptBlockOf returns the tool block of the script call at the top of a payload, or nil.
+func scriptBlockOf(t *testing.T, blocks []map[string]any) map[string]any {
+	t.Helper()
+	for _, blk := range blocks {
+		if blk != nil && blk["type"] == "details" && strings.Contains(RichTextPlain(blk["summary"]), "codemode") {
+			return blk
+		}
+	}
+	t.Fatalf("the payload carries no block of the script call: %v", blocks)
+	return nil
 }
 
 // TestACallMadeInsideACallOpensNoMessage is the reader's sentence in full: the calls a script makes are
@@ -272,5 +296,63 @@ func TestACallMadeInsideACallOpensNoMessage(t *testing.T) {
 	lines := toolBlocksAtTop(richBlocks(last.rm))
 	if len(lines) != 1 || !strings.Contains(lines[0], "codemode") {
 		t.Fatalf("the message the reader is watching no longer shows one block for the script: %q", lines)
+	}
+}
+
+// TestNestedCallBlocksAreFoldedInTheLiveDraft is the reader's word of 2026-11-28: while a codemode block
+// runs, the blocks of the calls it made are collapsed in the view he is watching. Each nested call keeps its
+// own summary line and its own tap to open; the script's own block stays open, because what the script
+// prints is the point of the block.
+func TestNestedCallBlocksAreFoldedInTheLiveDraft(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &Settings{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+	b.StreamUpdateHandler(ctx, 100, scriptCall("call_script", "codemode\ncode = await tools.read({ path: \"cadence.go\" })"))
+	b.StreamUpdateHandler(ctx, 100, callMadeByScript("call_script/1", "call_script", "read",
+		"read\npath = internal/ui/telegram/cadence.go", ""))
+
+	scriptBlock := scriptBlockOf(t, lastDraftPayload(t, ft))
+	if !draftBlockOpen(scriptBlock) {
+		t.Errorf("the block of the call that made the calls is drawn folded: %q", RichTextPlain(scriptBlock["summary"]))
+	}
+	nested := nestedToolBlock(scriptBlock, "read")
+	if nested == nil {
+		t.Fatalf("the script block carries no block of the read call it made: %v", textOfRichBlock(scriptBlock))
+	}
+	if draftBlockOpen(nested) {
+		t.Errorf("a call the script made is drawn open in the live draft, where the reader asked for it folded: %q", RichTextPlain(nested["summary"]))
+	}
+	if body := textOfRichBlock(nested); !strings.Contains(body, "internal/ui/telegram/cadence.go") {
+		t.Errorf("the folded call no longer carries what it was made with: %q", body)
+	}
+}
+
+// TestANestedCallThatReportsStaysFoldedInTheLiveDraft guards the rewrite: a nested call's own result is
+// rendered over the block the draft already holds, and the fold has to survive that rewriting rather than
+// arrive open again the moment the call finishes.
+func TestANestedCallThatReportsStaysFoldedInTheLiveDraft(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &Settings{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+	b.StreamUpdateHandler(ctx, 100, scriptCall("call_script", "codemode\ncode = await tools.read({ path: \"cadence.go\" })"))
+	b.StreamUpdateHandler(ctx, 100, callMadeByScript("call_script/1", "call_script", "read",
+		"read\npath = internal/ui/telegram/cadence.go", ""))
+	b.StreamUpdateHandler(ctx, 100, callMadeByScript("call_script/1", "call_script", "read",
+		"read\npath = internal/ui/telegram/cadence.go", "package telegram"))
+
+	scriptBlock := scriptBlockOf(t, lastDraftPayload(t, ft))
+	nested := nestedToolBlock(scriptBlock, "read")
+	if nested == nil {
+		t.Fatalf("the script block carries no block of the read call it made after that call reported: %v", textOfRichBlock(scriptBlock))
+	}
+	if draftBlockOpen(nested) {
+		t.Errorf("the call that reported arrived open again in the live draft: %q", RichTextPlain(nested["summary"]))
+	}
+	if body := textOfRichBlock(nested); !strings.Contains(body, "package telegram") {
+		t.Errorf("the folded call lost what it returned: %q", body)
 	}
 }

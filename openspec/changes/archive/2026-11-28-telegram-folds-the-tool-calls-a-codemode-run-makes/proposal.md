@@ -31,9 +31,9 @@ He asked for those inner calls to be collapsed during streaming.
 
 ## What Changes
 
-- While a codemode block is live, the calls it makes are drawn folded: the script's own block carries a summary of
-  how many calls it has made and what is currently running, and the individual call blocks sit behind an expander
-  the reader can open.
+- While a codemode block is live, each call the script made is drawn folded inside the script's own block: the
+  call keeps its own summary line and its own tap to open, and the block of the script stays open. No separate
+  count line was built - the folded lines carry that information themselves (design.md, decision 1).
 - What the script itself prints stays visible while it runs - the fold applies to the calls nested inside it, not to
   the script's own output.
 - The delivered copy stays folded as it is today; the change is to the live draft, and it narrows the standing
@@ -42,11 +42,13 @@ He asked for those inner calls to be collapsed during streaming.
 
 ## Capabilities
 
-- **Modified Capabilities**: `agent-message-streaming` - the requirements "A call another tool made sits inside the
-  call that made it" and "A delivered copy of the working text arrives folded on every cadence". Both are copied
-  whole into the delta before they are edited.
-- **New Capabilities**: none. This is the same behaviour the bridge already promises about a call made by a call,
-  with the fold added.
+- **Modified Capabilities**: `agent-message-streaming` - the requirement "A delivered copy of the working text
+  arrives folded on every cadence", copied whole before it is edited: its standing sentence that the live draft
+  keeps those expanders open is narrowed to the run's own thinking and the blocks at the top of the draft.
+- **New Capabilities**: none as a new spec file. One requirement is added to the same capability, "A call made
+  from inside a call is folded in the draft the reader is watching"; the requirement "A call another tool made
+  sits inside the call that made it" keeps its text untouched, because the fold is a new promise rather than a
+  change to where a nested call stands.
 
 ## Impact
 

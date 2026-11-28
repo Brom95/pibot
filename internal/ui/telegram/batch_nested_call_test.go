@@ -105,6 +105,47 @@ func TestTheBufferMessageOfAScriptRunKeepsItsCallsInsideTheScript(t *testing.T) 
 	}
 }
 
+// TestTheBatchedCadenceFoldsTheCallsInsideACall is the same reader's word on the other cadence: the
+// interim batch the window holds shows the same tree the live draft shows, and it folds the calls made from
+// inside a call the same way. The batch is rendered on its own here, because it is the interim content the
+// cadence holds before anything is delivered.
+func TestTheBatchedCadenceFoldsTheCallsInsideACall(t *testing.T) {
+	run := &BatchRun{}
+	now := time.Now()
+	run.Add(batchScriptCall("call_script", "codemode\ncode = await tools.read({ path: cadence.go })", "", 0), now)
+	run.Add(batchNestedCall("call_script/1", "call_script", "read",
+		"read\npath = internal/ui/telegram/cadence.go", "package telegram", 40), now)
+	run.Add(batchNestedCall("call_script/2", "call_script", "bash",
+		"bash\ncommand = go test ./internal/ui/telegram", "ok github.com/brom/pibot", 900), now)
+
+	top := run.Render(4)
+	var script map[string]any
+	for _, blk := range top {
+		if blk != nil && blk["type"] == "details" && strings.Contains(RichTextPlain(blk["summary"]), "codemode") {
+			script = blk
+		}
+	}
+	if script == nil {
+		t.Fatalf("the batch holds no entry for the script call: %v", top)
+	}
+	if !draftBlockOpen(script) {
+		t.Errorf("the batch folds the script's own entry, where the reader asked only for the calls inside it: %q", RichTextPlain(script["summary"]))
+	}
+	inner, _ := script["blocks"].([]map[string]any)
+	lines := nestedLinesInside(script)
+	if len(lines) != 2 {
+		t.Fatalf("the batch entry holds %d of the two calls the script made: %q", len(lines), lines)
+	}
+	for _, child := range inner {
+		if child == nil || !strings.HasPrefix(RichTextPlain(child["summary"]), ToolSummaryPrefix) {
+			continue
+		}
+		if draftBlockOpen(child) {
+			t.Errorf("a call the script made stands open in the interim batch, where the reader asked for it folded: %q", RichTextPlain(child["summary"]))
+		}
+	}
+}
+
 // quietDraft stands the live draft's clock back past the window the safety-net batch defers to, which is
 // the state a batch message exists for: the reader went quiet and the stream stopped delivering.
 func quietDraft(b *Bot, chatID int64) {
