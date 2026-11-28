@@ -18,7 +18,6 @@ import (
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
-	"github.com/brom/pibot/internal/translate"
 	"github.com/brom/pibot/internal/ui"
 )
 
@@ -46,10 +45,6 @@ type Bot struct {
 	cfg      *Settings
 	store    SettingsStore
 	tg       telegram.Transport
-	// translator is the client of the machine's translation service, built from the settings the first time a
-	// message needs it and nil when the reader never asked for a translator.
-	translator     *translate.Client
-	translatorSeen bool
 	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
@@ -661,29 +656,6 @@ type Settings struct {
 	MaxSessions           int
 	LogFile               string
 	TempDir               string
-	// Translator names the machine's translation service and the reader's language, in this side's own words
-	// like every other setting here. An empty Endpoint or an empty ReaderLanguage is "no translator here": the
-	// bridge then sends the text it was given and makes no call at all.
-	Translator TranslatorSettings
-}
-
-// TranslatorSettings is the bridge's reading of the translator's own settings file (pibot-translator.json, the
-// row the-translator-captures-questions-and-keeps-its-own-file moved it out of the bridge's runtime document).
-// The translator is a standalone service the bridge only calls (installed from its own repository); the bridge holds
-// no model and starts no process. Tools names the agent tools whose reported output the reader asked to have
-// translated, and an empty list - what the reader gets by writing nothing - means no tool output is translated.
-// MaxBytesPerCall is the largest piece of an answer one call may carry; AnswerBudgetMs is the longest the
-// bridge spends on the pieces of one answer, and zero - the state the reader gets by writing nothing - means
-// no time restriction at all (the reader's word of 2026-11-25: «for long responses, and for any response, we
-// remove the time-response limit; if there is a timeout and you did not fit it, submit the report as it is»).
-type TranslatorSettings struct {
-	Endpoint        string
-	ModelName       string
-	ReaderLanguage  string
-	TimeoutMs       int
-	MaxBytesPerCall int
-	AnswerBudgetMs  int
-	Tools           []string
 }
 
 // SettingsStore hands back the one setting this side learns from the traffic: the id of the user
@@ -1118,119 +1090,6 @@ func harnessCallStripFromAnswer(text string) (string, []string) {
 	return stripped, harnessCallNames(text)
 }
 
-// translationClient is the bridge's client of the machine's translation service, built from the settings the
-// first time a message needs it. It answers nil when the reader never asked for a translator - the state a
-// pibot.json with no translator section leaves the bridge in, where the bridge sends the text it was given and
-// makes no call at all.
-func (b *Bot) translationClient() *translate.Client {
-	if b.translatorSeen {
-		return b.translator
-	}
-	b.translatorSeen = true
-	if b.cfg == nil || b.cfg.Translator.Endpoint == "" || b.cfg.Translator.ReaderLanguage == "" {
-		return nil
-	}
-	b.translator = translate.New(translate.Config{
-		Endpoint:        b.cfg.Translator.Endpoint,
-		ModelName:       b.cfg.Translator.ModelName,
-		ReaderLanguage:  b.cfg.Translator.ReaderLanguage,
-		Timeout:         time.Duration(b.cfg.Translator.TimeoutMs) * time.Millisecond,
-		MaxBytesPerCall: b.cfg.Translator.MaxBytesPerCall,
-		AnswerBudget:    time.Duration(b.cfg.Translator.AnswerBudgetMs) * time.Millisecond,
-		Tools:           b.cfg.Translator.Tools,
-	})
-	return b.translator
-}
-
-// translateForAgent and translateForReader are the two directions of one rule (design decision 4): a text the
-// translator is not for travels unchanged and says nothing, and a service that could not answer travels
-// unchanged with one journal line naming the direction, the reason and how many bytes travelled. No retry, no
-// queue - the reader's message is already waiting.
-func (b *Bot) translateForAgent(ctx context.Context, chatID int64, text string) string {
-	return b.translateDirection(ctx, chatID, "reader->agent", text, translate.SourcePrompt)
-}
-
-func (b *Bot) translateForReader(ctx context.Context, chatID int64, text string) string {
-	return b.translateDirection(ctx, chatID, "answer->reader", text, translate.SourceAnswer)
-}
-
-// translateDirection is the one place a direction name, a journal line and a translation call meet. The source
-// says which text is being asked about, and it decides which client method is called - a question is short and
-// travels in one call, an answer of no natural length travels in pieces within the budget the reader named.
-// toolCallBlockForReader answers one question: is the report of this tool call text the reader asked to have
-// translated? The reader's list is the translator's own settings (row 4.1), so a tool he did not name is left
-// alone - the state he put this machine in on 2026-11-26 - and a call that has not reported yet has no report to
-// ask about. The translated words go on a copy of the block: the block the engine handed, its tool name, its
-// call handle and its machine shape stay as the agent side said them.
-func (b *Bot) toolCallBlockForReader(ctx context.Context, chatID int64, block *contract.Block) *contract.Block {
-	if !block.ResultKnown {
-		return block
-	}
-	client := b.translationClient()
-	if client == nil {
-		return block
-	}
-	name := strings.TrimSpace(block.ToolName)
-	if name == "" || !client.WantsToolOutput(name) {
-		return block
-	}
-	original := strings.TrimSpace(block.ResultText)
-	if original == "" {
-		return block
-	}
-	// A report the agent side carries as an object keeps that carrying: the language rule of this system says no
-	// field of a tool result is rewritten by a translator. A report that is only text - what bash and codemode
-	// hand back - has no carrying to break, and it is translated.
-	if shape, shapeRead := ReadToolResultShape(name, original); shapeRead && shape.TextFromEnvelope {
-		log.Printf("bot: chat %d: the report of %s keeps its machine shape, so it is not translated", chatID, name)
-		return block
-	}
-	translated := b.translateDirection(ctx, chatID, "tool->reader", original, translate.SourceToolOutput)
-	if translated == original {
-		return block
-	}
-	copied := *block
-	copied.ResultText = translated
-	return &copied
-}
-
-func (b *Bot) translateDirection(ctx context.Context, chatID int64, direction string, text string, source translate.Source) string {
-	client := b.translationClient()
-	if client == nil {
-		return text
-	}
-	var result translate.Result
-	switch source {
-	case translate.SourceQuestion:
-		result = client.ToReaderLanguageQuestion(ctx, text)
-	case translate.SourceQuestionAnswer:
-		result = client.ToEnglishAnswer(ctx, text)
-	case translate.SourceToolOutput:
-		// A tool's report is one bounded call (row 4.2 of the-translator-captures-questions-and-keeps-its-own-file).
-		result = client.ToReaderLanguageToolOutput(ctx, text)
-	case translate.SourceAnswer:
-		// The answer is the text of no natural length, so it is the budgeted one (row 2.2 of
-		// a-long-answer-is-translated-in-chunks-or-says-so).
-		result = client.ToReaderLanguageBudgeted(ctx, text)
-	default:
-		// Everything else travels toward the agent side: the reader's message today, the reader's answer to a
-		// question of the agent's from row 3.1 of the-translator-captures-questions-and-keeps-its-own-file.
-		result = client.ToEnglish(ctx, text)
-	}
-	if result.Applied && result.LeftBytes == 0 {
-		return result.Text
-	}
-	if result.Applied {
-		// Row 2.3: the answer went partly translated, and the journal says how much of each - in one line.
-		log.Printf("bot: chat %d: %s", chatID, result.PartialLine(direction))
-		return result.Text
-	}
-	if !result.Skipped {
-		log.Printf("bot: chat %d: %s", chatID, result.JournalLine(direction))
-	}
-	return text
-}
-
 func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText string, notify bool) {
 	// Answer text is the last place a harness tool call can still be hiding: the streaming path
 	// strips it from the draft, finalize strips it from the run-end text, and every answer this
@@ -1241,10 +1100,6 @@ func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText str
 		log.Printf("bot: harness tool call written inside an answer stripped before delivery chat %d: %s", chatID, strings.Join(names, ", "))
 		answerText = stripped
 	}
-	// The answer leaves the bridge in the reader's language (spec telegram-bridge, "The answer reaches the reader
-	// in his language"). The agent side is never asked to write in it: this is where the work is done, and one
-	// hook covers every answer path because every answer of this bridge is delivered through this function.
-	answerText = b.translateForReader(ctx, chatID, answerText)
 	if strings.TrimSpace(answerText) == "" {
 		return
 	}
@@ -4250,10 +4105,9 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	if b.takeTextQuestionAnswer(ctx, msg.Chat.ID, text, len(images) > 0 || len(attachments) > 0) {
 		return nil
 	}
-	// The reader's language is dealt with here and nowhere else (spec telegram-bridge, "The reader's prose
-	// reaches the agent in English"): the prose of his message is handed to the agent side translated, a command
-	// or a lone word travels as it was, and a service that is not there leaves the text alone and says so once.
-	text = b.translateForAgent(ctx, msg.Chat.ID, text)
+	// The reader's words travel to the agent side exactly as he wrote them (row 2.2 of
+	// the-bridge-stops-translating-in-both-directions): this bridge runs no translation service, and no step at
+	// this door rewrites his prose or a command or a lone word.
 	// The run is on the record before the prompt leaves the bridge: from this moment
 	// there is a durable fact that this chat has a run which has not reported its end,
 	// which is what lets a restarted bridge act on it instead of guessing.
@@ -4530,11 +4384,6 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	proseStream := false
 	switch block.Kind {
 	case contract.BlockToolCall:
-		// Row 4.2 of the-translator-captures-questions-and-keeps-its-own-file (spec telegram-bridge, "The reader
-		// names the tools whose output the translator translates"): the reader's word about a tool's report is
-		// read here, where the report is turned into the block the draft carries, and it works on a copy - the
-		// block the engine handed keeps the words the agent side spoke.
-		block = b.toolCallBlockForReader(ctx, chatID, block)
 		stream, ok = ToolStreamBlock(block)
 	case contract.BlockThinking, contract.BlockHeading, contract.BlockReport:
 		tag, text := StreamTagForBlock(block)

@@ -19,6 +19,7 @@ None.
 
 ### Modified Capabilities
 
+- `layer-boundaries`: the requirement `Every arrow a package may cross is stated in this spec` loses its row for `internal/translate`, and the row for `internal/ui/telegram` no longer names that import.
 - `telegram-bridge`: six requirements are removed - the prose reaching the agent in English, the answer reaching the reader in his language, the translator being applied to prose and questions only, code surviving the round trip, a translator that is not there, and a question reaching the reader in his language. `The runtime configuration file has one authority` is modified: it no longer treats a translator's settings as a configuration of their own, and the scenario that moved them out of the bridge's file is gone.
 
 ## Impact

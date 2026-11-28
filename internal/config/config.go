@@ -32,48 +32,9 @@ type Config struct {
 	StateFile       string `json:"stateFile"`
 	TempDir         string `json:"tempDir"`
 	LogFile         string `json:"logFile"`
-	// Translator is the reader's side of the language (spec telegram-bridge, "The translator keeps its own
-	// settings file"). It is read from the translator's own file and never from the bridge's runtime document, so it
-	// carries no JSON tag here: writing this configuration cannot put translator settings into the bridge's file.
-	// An empty Endpoint or an empty ReaderLanguage is the bridge saying "no translator here".
-	Translator TranslatorConfig `json:"-"`
 
 	configPath string
-	// translatorConfigPath is where the translator settings this Config carries came from, remembered the same way
-	// configPath is: the file a setting was read from is the only file it may be written back to.
-	translatorConfigPath string
 }
-
-// TranslatorConfig names the local translation service and the reader's language. Nothing is defaulted into it: an
-// empty Endpoint or an empty ReaderLanguage is the bridge saying "no translator here", and the bridge then sends
-// the text it was given unchanged. ModelName is only what the service is asked to answer as - llama.cpp answers
-// with the model it loaded regardless of this field.
-type TranslatorConfig struct {
-	Enabled        bool   `json:"enabled"`
-	Endpoint       string `json:"endpoint"`
-	ModelName      string `json:"model"`
-	ReaderLanguage string `json:"readerLanguage"`
-	TimeoutMs      int    `json:"timeoutMs,omitempty"`
-	// MaxBytesPerCall and AnswerBudgetMs belong to a-long-answer-is-translated-in-chunks-or-says-so: the
-	// service cannot be asked what it can hold (measured 2026-11-25: GET /props on the running llama-server
-	// answers without any n_ctx or total_tokens key), so the piece size and the time an answer may cost are
-	// named here. They are filled only for a translator the reader switched on.
-	MaxBytesPerCall int `json:"maxBytesPerCall,omitempty"`
-	AnswerBudgetMs  int `json:"answerBudgetMs,omitempty"`
-	// Tools names the agent tools whose reported output the reader wants translated (spec telegram-bridge,
-	// "The reader names the tools whose output the translator translates"). Nothing is defaulted into it: no list
-	// is the reader saying he wants no tool output translated, which is the state this machine was put in on
-	// 2026-11-26.
-	Tools []string `json:"tools,omitempty"`
-}
-
-const (
-	// defaultTranslatorMaxBytesPerCall is the design's answer to a measured ceiling: the service holds a
-	// 4140-character source and truncates at 12060, so a piece of at most 3000 bytes is one it can finish.
-	// There is deliberately no default time budget beside it - the reader's word of 2026-11-25 removed the
-	// time-response limit, and a limit exists only when he writes one.
-	defaultTranslatorMaxBytesPerCall = 3000
-)
 
 // ConfigFile is the location of the pibot runtime configuration inside the
 // pi agent home directory (defaults to ~/.pi/agent/pibot.json).
@@ -84,34 +45,6 @@ func ConfigFile() string {
 		return v
 	}
 	return filepath.Join(homeDir(), ".pi", "agent", ConfigFileName)
-}
-
-// TranslatorConfigFileName is the translator's own settings file. The translator is a service this repository
-// installs on its own (its own repository, its own unit and its own record), so its settings stand beside the
-// bridge's runtime file instead of inside it - the shape openspec/specs/project-workspace-layout/spec.md
-// names for a unit that stands on its own.
-const TranslatorConfigFileName = "pibot-translator.json"
-
-// TranslatorConfigFile answers which file holds the translator settings: PIBOT_TRANSLATOR_CONFIG names one
-// outright (the seam a test - and an operator - uses), otherwise it stands beside the bridge's runtime file.
-func TranslatorConfigFile() string {
-	if v := os.Getenv("PIBOT_TRANSLATOR_CONFIG"); v != "" {
-		return v
-	}
-	return filepath.Join(homeDir(), ".pi", "agent", TranslatorConfigFileName)
-}
-
-// translatorConfigFileFor is TranslatorConfigFile with one thing known: a deployment that moved its runtime file
-// moved its translator settings along with it, so the default place is beside that file rather than beside a
-// home directory the deployment is not using.
-func translatorConfigFileFor(configPath string) string {
-	if v := os.Getenv("PIBOT_TRANSLATOR_CONFIG"); v != "" {
-		return v
-	}
-	if configPath == "" {
-		return TranslatorConfigFile()
-	}
-	return filepath.Join(filepath.Dir(configPath), TranslatorConfigFileName)
 }
 
 func Load() *Config {
@@ -205,11 +138,10 @@ func Load() *Config {
 		}
 	}
 	c.configPath = path
-	// A deployment whose translator settings still sit inside the bridge's runtime file has them moved out once,
-	// and then every translator setting is read from - and written back to - the translator's own file.
-	moved := moveLegacyTranslatorSettings(c, data, path)
-	loadTranslatorSettings(c)
-	if changed || moved {
+	// A deployment whose runtime file still carries a translator section from the time this bridge translated
+	// has it taken out once, and written nowhere else.
+	dropped := dropLegacyTranslatorSection(data, path)
+	if changed || dropped {
 		if serr := Save(c); serr != nil {
 			log.Printf("pibot: config Save failed: %v", serr)
 		}
@@ -217,11 +149,13 @@ func Load() *Config {
 	return c
 }
 
-// moveLegacyTranslatorSettings takes the translator settings out of the bridge's runtime document, which is
-// where they lived before the translator kept a file of its own. The move happens once: after it the bridge's
-// file carries no translator section, and a section found there while the translator's own file already exists
-// is a stale claim about where the settings live rather than a second set of values.
-func moveLegacyTranslatorSettings(c *Config, bridgeBytes []byte, bridgePath string) bool {
+// dropLegacyTranslatorSection says what a bridge that runs no translation service does with a translator
+// section an older deployment left in its runtime document: the section leaves that file and goes nowhere.
+// Nothing is written to a second file - there is no service whose settings file it could move into - and the
+// journal names the file the section left. The answer says whether the file has to be rewritten without it.
+// (requirement "The runtime configuration file has one authority", scenario "A leftover translator section
+// leaves the bridge's own file and goes nowhere"; row 2.1 of the-bridge-stops-translating-in-both-directions).
+func dropLegacyTranslatorSection(bridgeBytes []byte, bridgePath string) bool {
 	if len(bridgeBytes) == 0 {
 		return false
 	}
@@ -229,72 +163,11 @@ func moveLegacyTranslatorSettings(c *Config, bridgeBytes []byte, bridgePath stri
 	if err := json.Unmarshal(bridgeBytes, &document); err != nil {
 		return false
 	}
-	legacy, holds := document["translator"]
-	if !holds {
+	if _, holds := document["translator"]; !holds {
 		return false
 	}
-	own := translatorConfigFileFor(bridgePath)
-	if info, err := os.Stat(own); err == nil && info.Mode().IsRegular() {
-		log.Printf("pibot: %s still carries a translator section that %s already holds; the section was dropped from the bridge configuration", bridgePath, own)
-		return true
-	}
-	settings := TranslatorConfig{}
-	if err := json.Unmarshal(legacy, &settings); err != nil {
-		log.Printf("pibot: the translator section in %s is not the JSON this bridge can carry (%v), so nothing was moved", bridgePath, err)
-		return false
-	}
-	c.Translator = settings
-	c.translatorConfigPath = own
-	if err := SaveTranslator(c); err != nil {
-		log.Printf("pibot: the translator settings could not be moved into %s: %v", own, err)
-		return false
-	}
-	log.Printf("pibot: the translator settings moved from %s to %s; the translator keeps its own settings file now", bridgePath, own)
+	log.Printf("pibot: %s carried a translator section; this bridge runs no translation service, so the section was dropped from that file and written to no other file", bridgePath)
 	return true
-}
-
-// loadTranslatorSettings reads the translator's own file. No file is no translator: the bridge sends the text
-// it was given and makes no call, which is the state a reader who never asked for a translation service is in.
-func loadTranslatorSettings(c *Config) {
-	path := translatorConfigFileFor(c.configPath)
-	c.translatorConfigPath = path
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	settings := TranslatorConfig{}
-	if err := json.Unmarshal(data, &settings); err != nil {
-		log.Printf("pibot: the translator settings file %s is not the JSON this bridge speaks (%v), so no translation is asked for", path, err)
-		return
-	}
-	c.Translator = settings
-	// A translator the reader switched on gets the piece budget the design names; one he did not switch on keeps
-	// zeros so nothing of this is reachable. No time restriction is defaulted (the reader's word of 2026-11-25):
-	// answerBudgetMs and timeoutMs stay exactly as written, and zero means the bridge waits as long as the
-	// service takes.
-	if c.Translator.Enabled && c.Translator.MaxBytesPerCall <= 0 {
-		c.Translator.MaxBytesPerCall = defaultTranslatorMaxBytesPerCall
-		if serr := SaveTranslator(c); serr != nil {
-			log.Printf("pibot: the default piece budget could not be written to the translator settings file %s: %v", path, serr)
-		}
-	}
-}
-
-// SaveTranslator writes the translator settings to the file they were read from, and to no other file. A
-// translator settings path this Config does not have - a Config built in a test rather than loaded - is refused
-// the same way Save refuses a configuration with no file of its own.
-func SaveTranslator(c *Config) error {
-	if c == nil {
-		return fmt.Errorf("no translator settings to save")
-	}
-	if c.translatorConfigPath == "" {
-		return ErrNoConfigFile
-	}
-	data, err := json.MarshalIndent(c.Translator, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(c.translatorConfigPath, data, 0600)
 }
 
 // usableDir says whether a recorded directory can actually be used as one. A path recorded in the

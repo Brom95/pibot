@@ -10,10 +10,11 @@ be installed into any pi installation without pibot?
   comment explaining the split either.
 - **No** - it is part of the bridge, in `pibot-integration`, and its tests are Go tests in the bridge packages they
   guard (`go test ./internal/...`).
-- Code stays with the bridge even when what it calls stands on its own. Reading the translator's settings, calling the
-  translation service and drawing a translated chat are bridge behaviour, so their tests are the bridge's Go tests,
-  while the translation service keeps its own suite. Never write an extension's test inside the bridge, and never write
-  a bridge test inside an extension package. (decided by the reader on 2026-11-26)
+- Code stays with the bridge even when what it calls stands on its own. Raising the agent harness, reading a project's
+  OpenSpec files and drawing the chat are bridge behaviour, so their tests are the bridge's Go tests, while the harness
+  and the command line stand in their own roots. Never write an extension's test inside the bridge, and never write a
+  bridge test inside an extension package. (decided by the reader on 2026-11-26; the example this sentence carried was
+  the translation service until that service left the project on 2026-11-28)
 - Merge tests that can be merged: one suite per unit's group of behaviour rather than one file per case, and a file
   holding one case joins the suite beside it. Do not write a guard whose subject is the shape of a work file rather
   than a behaviour the reader can feel. (decided by the reader on 2026-11-26)
@@ -21,7 +22,8 @@ be installed into any pi installation without pibot?
   number it measured.
 
 The repository's JS suites ran 147 pass, 1 skip, 0 fail across 14 files on 2026-11-26 (`bun test`), after the
-workbench and the translator moved to their own repositories with their own suites.
+workbench and the translator moved to their own repositories with their own suites; the translator left the project on
+2026-11-28.
 
 ## Where a work item lives
 
@@ -47,12 +49,13 @@ work list in a file its tools do not read: BACKLOG.md was removed for that reaso
 
 ## What stands in its own repository
 
-The machine's units stand under one project root: `/media/brom/storage/Projects/personal/pibot_project` holds `pibot` (the bridge), `pi-workbench` and `pi-translator` (the extensions), each a repository of its own with its own OpenSpec root, its own tests and its own install path (pibot-project-holds-every-unit, 2026-11-26). A session started at that root is handed the three sub-projects by the run-start briefing; an OpenSpec tool works in the root its call names.
+The machine's units stand under one project root: `/media/brom/storage/Projects/personal/pibot_project` holds `pibot` (the bridge) and `pi-workbench` (the extension), each a repository of its own with its own OpenSpec root, its own tests and its own install path (pibot-project-holds-every-unit, 2026-11-26; `pi-translator` stood in that root until the reader ended it on 2026-11-28). A session started at that root is handed the two sub-projects by the run-start briefing; an OpenSpec tool works in the root its call names.
 
 An extension that answers without the Go bridge lives in its own git repository and is a pi package the harness names:
 install it with `pi install <path>`, and `pi list` shows it and `pi config` can narrow it. pibot ships the bridge and
 the one extension tied to it. `pi list` named six packages on 2026-11-26: npm:pi-unsloth-webtools,
-npm:@sting8k/pi-vcc, npm:pi-lens, packages/pibot-agent, and the separated repositories pi-workbench and pi-translator.
+npm:@sting8k/pi-vcc, npm:pi-lens, packages/pibot-agent, and the separated repositories pi-workbench and pi-translator;
+read the same way on 2026-11-28 the machine names five, the translator's package no longer among them.
 
 ## The OpenSpec workflow
 

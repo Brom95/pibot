@@ -41,12 +41,7 @@ var finalArrows = map[string]finalRow{
 	"internal/agent":    {[]string{"internal/contract"}, "2.1: the generalized agent speaks only the shared vocabulary"},
 	"internal/agent/pi": {[]string{"internal/agent", "internal/contract"}, "3.4: an adapter answers its own abstraction and speaks the shared vocabulary, and names no other side of the boundary"},
 	"internal/ui":       {[]string{"internal/contract"}, "4.1: the presentation abstraction speaks only the shared vocabulary"},
-	// The translator client of the-readers-side-of-the-bridge-speaks-his-language (2.1, 2.2): a leaf like
-	// internal/config. It speaks the HTTP shape of one OpenAI-compatible completion endpoint and names no
-	// layer - neither Telegram nor pi nor a model process - so either side could ask it and replacing the
-	// service behind it touches no layer. The service itself is installed outside this tree, in its own repository.
-	"internal/translate": {imports: nil, because: "2.1: a client of a standalone translation service on the machine; a leaf that names no layer and reaches nothing inside the tree"},
-	"internal/manager":   {[]string{"internal/agent", "internal/contract", "internal/ui"}, "5.1 and 16.13: the centre drives the agent port, answers the presentation port and speaks the shared vocabulary - and names no implementation (14.5)"},
+	"internal/manager":  {[]string{"internal/agent", "internal/contract", "internal/ui"}, "5.1 and 16.13: the centre drives the agent port, answers the presentation port and speaks the shared vocabulary - and names no implementation (14.5)"},
 	// The one concrete interface side, since row 16.14 (Decision 18) took the bridge into it. Each edge
 	// is named with its reason: the transport client is the words this side speaks; the centre is where
 	// the capabilities it renders live; the abstraction is the vocabulary of the prompt path, the command
@@ -55,8 +50,8 @@ var finalArrows = map[string]finalRow{
 	// the interface side name a concrete agent side - that is what 14.3 and 14.5 made impossible, and the
 	// row only records the impossibility.
 	"internal/ui/telegram": {
-		imports: []string{"internal/agent", "internal/contract", "internal/manager", "internal/telegram", "internal/translate", "internal/ui"},
-		because: "16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws; internal/translate is the client of the machine's standalone translation service, which the wiring hands in as settings and which names no layer (the-readers-side-of-the-bridge-speaks-his-language 2.2). No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring",
+		imports: []string{"internal/agent", "internal/contract", "internal/manager", "internal/telegram", "internal/ui"},
+		because: "16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring",
 	},
 }
 

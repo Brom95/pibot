@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/brom/pibot/internal/telegram"
-	"github.com/brom/pibot/internal/translate"
 )
 
 // questionFlow is the lock one chat's question flow works under, made on first sight of that chat. It is the
@@ -51,11 +50,6 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	// controls answer nothing, and the message they ride on goes on taking the reader's words for a question
 	// nobody waits behind (row 2.7, measured live 2026-11-14 05:48:12).
 	b.takeOffTheControlsOfQuestionsThatClosed(ctx, chatID)
-	// The words the reader is about to be shown are asked for in his language before anything is drawn (spec
-	// telegram-bridge, "A question the agent asks reaches the reader in his language"). The asking side's own
-	// words stay in the centre and a control stays keyed by token and position, so a translated label cannot
-	// move an answer - the choice the agent is told about is the choice the agent wrote.
-	prompt, options, recommended = b.translateQuestionForReader(ctx, chatID, prompt, options, recommended)
 	rows, err := QuestionRows(token, options, recommended, Sentence(Cancel))
 	if err != nil {
 		log.Printf("pibot: question chat=%d token=%q cannot be answered by tap: %v", chatID, token, err)
@@ -101,30 +95,6 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	// The message the controls rode on is remembered, because a run that ends with this question still open
 	// has to take them off without being told which message it was (row 3.4).
 	b.recordQuestionMessage(chatID, token, resp, text, prompt, options)
-}
-
-// translateQuestionForReader asks the translator for the words a question is drawn with: the question first,
-// then each choice in its own call - a joined list comes back merged or renumbered, and the numbered lines are
-// the positions a tap is resolved by (design decision 2 of the-translator-captures-questions-and-keeps-its-own-file).
-// The recommendation the asking side named is carried by position, because the translated choice is no longer the
-// string the asking side wrote. A bridge with no translator hands back exactly what it was given.
-func (b *Bot) translateQuestionForReader(ctx context.Context, chatID int64, prompt string, options []string, recommended string) (string, []string, string) {
-	if b.translationClient() == nil {
-		return prompt, options, recommended
-	}
-	translatedPrompt := b.translateDirection(ctx, chatID, "question->reader", prompt, translate.SourceQuestion)
-	translatedOptions := make([]string, 0, len(options))
-	for _, option := range options {
-		translatedOptions = append(translatedOptions, b.translateDirection(ctx, chatID, "question->reader", option, translate.SourceQuestion))
-	}
-	recommendedOut := ""
-	for i, option := range options {
-		if option == recommended {
-			recommendedOut = translatedOptions[i]
-			break
-		}
-	}
-	return translatedPrompt, translatedOptions, recommendedOut
 }
 
 // HandleDialogCallback answers a tap on one open question. The centre decides whether that tap answers
@@ -226,8 +196,8 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 type questionRecord struct {
 	messageID int64
 	text      string
-	// prompt is the question as the reader was shown it - translated when the bridge is configured with a
-	// translator - so a confirmation about this question can name it in the words he read.
+	// prompt is the question in the words the reader was shown, so a confirmation about this question can name
+	// it in the words he read.
 	prompt string
 	// options are the controls the question carried, in the order the asking side gave them. They are kept so
 	// the shape of the next question can be compared with the question this chat just closed.
@@ -560,12 +530,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		}
 		return false
 	}
-	// The words the reader typed answering a question of the agent's are prose the agent side has to read in
-	// English (spec telegram-bridge, "The reader's prose reaches the agent in English"), and they are translated
-	// here because this is the one door a typed answer travels on. The chat keeps the words he wrote: what he
-	// reads back is the question his message answered, in his own language (row 3.1).
-	answer := b.translateDirection(ctx, chatID, "question-answer->agent", text, translate.SourceQuestionAnswer)
-	opened, ok := door.AnswerOpenQuestion(chatRef(chatID), answer)
+	opened, ok := door.AnswerOpenQuestion(chatRef(chatID), text)
 	if !ok {
 		return false
 	}

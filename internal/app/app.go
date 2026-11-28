@@ -277,27 +277,7 @@ func settingsForConfig(cfg *config.Config) (*bridge.Settings, bridge.SettingsSto
 		MaxSessions:           cfg.MaxSessions,
 		LogFile:               cfg.LogFile,
 		TempDir:               cfg.TempDir,
-		// The translator reaches the bridge only when the reader said so (row 4.1 of
-		// the-readers-side-of-the-bridge-speaks-his-language): a section that is absent, or written with
-		// enabled false, arrives as nothing callable rather than as an endpoint the bridge would call.
-		Translator: translatorSettingsForConfig(cfg),
 	}, settingsStore{cfg: cfg}
-}
-
-func translatorSettingsForConfig(cfg *config.Config) bridge.TranslatorSettings {
-	section := cfg.Translator
-	if !section.Enabled || section.Endpoint == "" || section.ReaderLanguage == "" {
-		return bridge.TranslatorSettings{}
-	}
-	return bridge.TranslatorSettings{
-		Endpoint:        section.Endpoint,
-		ModelName:       section.ModelName,
-		ReaderLanguage:  section.ReaderLanguage,
-		TimeoutMs:       section.TimeoutMs,
-		MaxBytesPerCall: section.MaxBytesPerCall,
-		AnswerBudgetMs:  section.AnswerBudgetMs,
-		Tools:           section.Tools,
-	}
 }
 
 // settingsStore is the root's answer to the store the interface side is handed: it writes where the
