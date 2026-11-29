@@ -15,7 +15,8 @@ a status reaches the reader one way and nothing stands beside it as a second sta
 
 The bridge SHALL carry a status an extension publishes as part of the live status line the reader sees
 under the messages of a run: it appears while it holds a value, is replaced when the extension restates
-it, and leaves when it is cleared. Identical restatements contribute one line, not a stack.
+it, leaves when it is cleared, and leaves when a run starts, because a status carried from a finished run
+would claim work that is not happening. Identical restatements contribute one line, not a stack.
 
 #### Scenario: A published status reaches the line
 
@@ -31,3 +32,8 @@ it, and leaves when it is cleared. Identical restatements contribute one line, n
 
 - **WHEN** the extension clears the status it published
 - **THEN** the status line carries no part for it, and every other element stands as it was
+
+#### Scenario: A new run starts
+
+- **WHEN** a run starts on a chat that still holds a status a finished run published
+- **THEN** the line carries no part for it, because the new run has published nothing yet

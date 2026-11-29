@@ -93,3 +93,31 @@ func TestAPublishedStatusIsNotCarriedToTheChatAsAReportMessage(t *testing.T) {
 		}
 	}
 }
+
+// Row 1.1 of a-published-status-does-not-outlive-its-run. Decision 4 of the published-status design says a published
+// value stands until it is restated, cleared, or a new run starts, and ClearPublishedStatus carries the comment that a
+// run start calls it. This case asks what a run start actually leaves held.
+func TestANewRunStartTakesThePublishedStatusOfTheFinishedRunOut(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	s := &Session{ConvID: convOf(80), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(80)] = s
+
+	s.feedHarnessEvent(publishedStatusRecord("reading the checklist rows"))
+	held, err := m.PublishedStatus(context.Background(), convOf(80))
+	if err != nil {
+		t.Fatalf("the centre refused to answer what it holds: %v", err)
+	}
+	if len(held) != 1 {
+		t.Fatalf("nothing was held before the run start (%+v), so this case would measure nothing", held)
+	}
+
+	s.startStream()
+
+	held, err = m.PublishedStatus(context.Background(), convOf(80))
+	if err != nil {
+		t.Fatalf("the centre refused to answer after the run start: %v", err)
+	}
+	if len(held) != 0 {
+		t.Fatalf("a new run starts carrying a finished run status into the status line: %+v", held)
+	}
+}

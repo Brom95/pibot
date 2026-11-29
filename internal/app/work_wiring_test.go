@@ -78,14 +78,16 @@ func TestTheWiredRootAnswersThePlanningStateOfItsOwnRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("this repository has no planning directory at %s: %v", changesDir, err)
 	}
+	// The set this check counts is the set the root reads: every active change directory. A change carrying a
+	// proposal and no rows is queued work and the root lists it as open business (machine rule: queued work is a
+	// change), so filtering on tasks.md here made the check disagree with the thing it checks and answer one
+	// change while the root answered several.
 	var openChanges []string
 	for _, e := range entries {
 		if !e.IsDir() || e.Name() == "archive" || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(changesDir, e.Name(), "tasks.md")); err == nil {
-			openChanges = append(openChanges, e.Name())
-		}
+		openChanges = append(openChanges, e.Name())
 	}
 	if len(openChanges) == 0 {
 		// Nothing to answer, and the answer is not an error: every change of this checkout has been archived,

@@ -2340,6 +2340,11 @@ func (s *Session) startStream() {
 	// this run's; an answer counted here is the answer this run finalises with; the actions counted here are
 	// the actions this run's reader may be shown the count of.
 	s.runThoughtLive, s.runAnswerLive, s.runLiveAnswer, s.runToolCount = false, false, "", 0
+	// A status an extension published belongs to that same account: a published text carried from a finished
+	// run would claim work this run is not doing, so the published parts go with the rest of the account
+	// (decision 4 of the-status-an-extension-publishes-reaches-the-one-live-line, carried here by
+	// a-published-status-does-not-outlive-its-run).
+	s.Manager.ClearPublishedStatus(s.ConvID)
 	s.mu.Unlock()
 	s.Manager.EmitRunStart(s.ConvID, s.draftID, s.promptText, contract.TraceIDFrom(s.ctx))
 }
