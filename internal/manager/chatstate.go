@@ -49,15 +49,15 @@ type ChatState struct {
 	// written before these elements existed holds no field for them, and an absent field is not a choice the
 	// reader made to hide something. A nil here means "this chat never chose", and the answer to that is the
 	// default every other element starts at.
-	StatusLineShowChange   *bool `json:"statusLineShowChange"`
-	StatusLineShowProgress *bool `json:"statusLineShowProgress"`
+	StatusLineShowChange       *bool  `json:"statusLineShowChange"`
+	StatusLineShowProgress     *bool  `json:"statusLineShowProgress"`
 	StatusLinePositionChange   string `json:"statusLinePositionChange"`
 	StatusLinePositionProgress string `json:"statusLinePositionProgress"`
 	// The part a published status adds. Its visibility is a pointer for the same reason those two work
 	// elements are: a chat document written before this element existed holds no field for it, and an absent
 	// field is not a reader who asked for it to be hidden.
-	StatusLineShowPublished     *bool  `json:"statusLineShowPublished"`
-	StatusLinePositionPublished string `json:"statusLinePositionPublished"`
+	StatusLineShowPublished     *bool   `json:"statusLineShowPublished"`
+	StatusLinePositionPublished string  `json:"statusLinePositionPublished"`
 	Cadence                     Cadence `json:"cadence"`
 	// HandoffSpentAt is when this bridge answered each order the agent side placed for a next session, keyed
 	// by the identity of the record entry it read (row 4.4 of bridge-doors-and-session-handoff, design decision 7).
