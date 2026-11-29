@@ -133,3 +133,31 @@ func TestAStoreOutsideTheProjectIsNotRead(t *testing.T) {
 			strings.Join(names, ", "), sibling)
 	}
 }
+
+// Row 1.1 of the-status-line-names-a-change-that-holds-no-checklist. Measured 2026-11-29: a queued change - a
+// proposal with no checklist written yet - reached the reader's status line as nothing at all, because the
+// reading of a store skipped a change directory whose tasks.md is not written.
+func TestAChangeWithNoChecklistIsStillReported(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "pi-workbench", "openspec", "changes", "queued-change", "proposal.md"), `# Proposal
+
+## Why
+
+Queued work.
+`)
+	write(t, filepath.Join(root, "pi-workbench", ".openspec-store", "store.yaml"), unitStoreYaml("pi-workbench"))
+	project, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	if len(project.Changes) != 1 {
+		t.Fatalf("the reading answered %d change(s) over a store holding one queued change, want it named", len(project.Changes))
+	}
+	change := project.Changes[0]
+	if change.Name != "queued-change" {
+		t.Fatalf("the change is named %q, want the directory's own name", change.Name)
+	}
+	if change.Total != 0 || change.Closed != 0 || change.Open != 0 {
+		t.Fatalf("a change with no checklist was answered counts: total %d closed %d open %d", change.Total, change.Closed, change.Open)
+	}
+}

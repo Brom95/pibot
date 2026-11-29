@@ -280,10 +280,15 @@ func readStoreChanges(storeDir string) ([]Change, error) {
 	for _, name := range names {
 		changeDir := filepath.Join(changesDir, name)
 		tasks, err := os.ReadFile(filepath.Join(changeDir, "tasks.md"))
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
 		if err != nil {
-			// A directory holding a proposal and no checklist is a change that has not been broken into work
-			// yet: it carries no rows, so it is not open work the reader is asked to follow.
-			continue
+			// Row 1.1 of the-status-line-names-a-change-that-holds-no-checklist. Measured 2026-11-29: a project
+			// whose only open change holds a proposal and no checklist reached the reader's status line as nothing
+			// at all. A change that has not been broken into work yet is still the change the work stands on: it is
+			// read with no rows, and the line drawn from it says "no tasks written yet" rather than staying silent.
+			tasks = nil
 		}
 		change := Change{Name: name, Rows: parseTasks(string(tasks))}
 		countRows(&change)

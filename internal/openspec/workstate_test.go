@@ -90,12 +90,16 @@ func TestOpenChangesAreTheOnesUnderChangesExcludingArchive(t *testing.T) {
 	for _, c := range got.Changes {
 		names[c.Name] = true
 	}
-	for _, want := range []string{"done-change", "open-change", "recordless-change"} {
+	// A change that holds a proposal and no checklist is open work the reader is told about: the standing
+	// requirement in openspec/specs/message-footer-statusline/spec.md says such a change "contributes only its
+	// name", and row 1.1 of the-status-line-names-a-change-that-holds-no-checklist is the reading living up to
+	// it. An archived change is not open work.
+	for _, want := range []string{"done-change", "open-change", "recordless-change", "proposal-only-change"} {
 		if !names[want] {
 			t.Errorf("change %q is missing from the open changes: %v", want, names)
 		}
 	}
-	for _, never := range []string{"2026-11-01-old-change", "archive", "proposal-only-change"} {
+	for _, never := range []string{"2026-11-01-old-change", "archive"} {
 		if names[never] {
 			t.Errorf("%q is not open work and must not be answered as if it were: %v", never, names)
 		}
