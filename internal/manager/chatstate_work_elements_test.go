@@ -18,7 +18,7 @@ import (
 )
 
 func TestTheWorkElementsJoinTheCanonicalOrderAtItsEnd(t *testing.T) {
-	want := []StatusElement{"state", "project", "context", "tokens", "session", "change", "progress"}
+	want := []StatusElement{"state", "project", "context", "tokens", "session", "change", "progress", "published"}
 	got := StatusElements()
 	if len(got) != len(want) {
 		t.Fatalf("the canonical order holds %d elements (%v), want %d (%v)", len(got), got, len(want), want)

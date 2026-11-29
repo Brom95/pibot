@@ -90,6 +90,14 @@ type RunNotices interface {
 	Notice(ctx context.Context, conv contract.ConversationID, notice Notice)
 }
 
+// StatusPublisher is the door a one-way status record stands behind. An extension publishes a status for a chat;
+// the centre holds it and the interface draws it in the status line, so the record is not a notice and does not
+// ride the message stream. A door that answers this is asked; one that does not leaves the record unheld rather
+// than turning it into a message the reader never asked for.
+type StatusPublisher interface {
+	PublishStatus(key, text string) error
+}
+
 // NoticeKind is one thing a live agent said about its work, named in this project's words. Which of the
 // agent's own event names became a notice is the adapter's translation and is never asked about here;
 // Decision 17 of design.md is the reason the concepts are designed from pi's facts and named in these

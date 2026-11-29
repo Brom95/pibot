@@ -131,6 +131,10 @@ type Bot struct {
 	// than from the orchestration this bridge is also handed.
 	work     workDoor
 	commands commandDoor
+	// published is the centre's holding place for a status an extension published for this chat. It is an
+	// optional door like the settings halves: a bridge assembled by hand in a test sets it directly, and a
+	// centre that answers nothing here costs the chat one status-line part and nothing else.
+	published publishedDoor
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
 	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
 	// once, in the agent adapter's words, never as a chat message.
@@ -696,9 +700,10 @@ func New(cfg *Settings, tg telegram.Transport, store SettingsStore, runs *manage
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, statusline: host, work: host, commands: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: host, resumer: host, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, statusline: host, work: host, commands: host, published: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: host, resumer: host, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
+
 	b.runs.Load()
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
@@ -3736,6 +3741,23 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 			// can act on, and it is not a share of anything.
 			if change := changeWork(); change != nil && change.HasChecklist && change.Total > 0 {
 				part = StatusLineProgress(change.Closed, change.Total)
+			}
+		case "published":
+			// What an extension published for this chat, read when the message is composed. Every key the chat
+			// holds is joined into one part in the order the keys sort: a reader configuring this element cannot
+			// name the keys an extension chose, so one element is the setting he can actually reach.
+			if b.published != nil {
+				held, publishedErr := b.published.PublishedStatus(ctx, chatRef(chatID))
+				if publishedErr != nil {
+					log.Printf("pibot: the centre could not answer chat %d's published status, so the status line carries no published part: %v", chatID, publishedErr)
+				}
+				if len(held) > 0 {
+					texts := make([]string, 0, len(held))
+					for _, one := range held {
+						texts = append(texts, one.Text)
+					}
+					part = strings.Join(texts, " - ")
+				}
 			}
 		}
 		if part == "" {

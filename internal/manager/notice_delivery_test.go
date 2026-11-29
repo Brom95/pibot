@@ -89,10 +89,11 @@ func TestAOneWayNoticeReachesAChatWithNoRunInFlight(t *testing.T) {
 	}
 }
 
-// TestARestatedStatusIsCarriedOnceToAQuietChat names the half the reader is protected from: an
-// asking side that restates the same status line every turn must not stack identical messages
-// in the chat it means to inform, and clearing a status is not news at all.
-func TestARestatedStatusIsCarriedOnceToAQuietChat(t *testing.T) {
+// TestAPublishedStatusStandsInTheCentreAndRidesNoMessage replaces the case that carried a published status onto
+// the bus as a report. A status an extension publishes is drawn in the chat's status line, so an asking side that
+// restates it every turn leaves one held part rather than a stack of messages, and clearing it leaves nothing (row
+// 1.2 of the-status-an-extension-publishes-reaches-the-one-live-line).
+func TestAPublishedStatusStandsInTheCentreAndRidesNoMessage(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	out := make(chan contract.Event, 32)
 	m.OutputBus().Subscribe(out)
@@ -106,17 +107,28 @@ func TestARestatedStatusIsCarriedOnceToAQuietChat(t *testing.T) {
 	}
 	s.feedHarnessEvent(status("working toward the objective"))
 	s.feedHarnessEvent(status("working toward the objective"))
-	s.feedHarnessEvent(status(""))
-	evs := drainReports(t, out)
+	s.feedHarnessEvent(status("reading the closed rows"))
 
-	if len(evs) != 1 {
-		t.Fatalf("the output bus carried %d event(s) %v for one status said twice and then cleared, want 1", len(evs), kindsOf(evs))
+	for _, ev := range drainReports(t, out) {
+		if ev.Block != nil && ev.Block.Report.Kind == contract.ReportAgentStatus {
+			t.Fatalf("a published status rode the output bus as a report (%q); it belongs to the status line", ev.Block.Report.Detail)
+		}
 	}
-	if evs[0].Kind != contract.AgentReport {
-		t.Fatalf("event kind = %v, want %v", evs[0].Kind, contract.AgentReport)
+
+	held, err := m.PublishedStatus(context.Background(), convOf(74))
+	if err != nil {
+		t.Fatalf("the centre refused to answer the chat's published status: %v", err)
 	}
-	if evs[0].Block == nil || evs[0].Block.Report.Kind != contract.ReportAgentStatus {
-		t.Fatalf("the status reached the bus as %+v, want the status concept", evs[0].Block)
+	if len(held) != 1 {
+		t.Fatalf("the chat holds %d published parts %+v after three records for one key, want one part that the restatements replaced", len(held), held)
+	}
+	if held[0].Key != "goal" || held[0].Text != "reading the closed rows" {
+		t.Fatalf("the held part = %+v, want the key the record named and the text the last record said", held[0])
+	}
+
+	s.feedHarnessEvent(status(""))
+	if held, err = m.PublishedStatus(context.Background(), convOf(74)); err != nil || len(held) != 0 {
+		t.Fatalf("clearing the status left %+v behind (err %v), want nothing", held, err)
 	}
 }
 

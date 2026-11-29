@@ -117,6 +117,15 @@ func (l *Launcher) SetSpawn(fn func(ctx context.Context, cliPath string, args []
 	l.startFn = fn
 }
 
+// statusPublisherOf asks whether the door the centre handed this launcher also holds a published status. A door
+// that does not leaves the published status unheld rather than messaged to the reader.
+func statusPublisherOf(reports agent.RunNotices) agent.StatusPublisher {
+	if publisher, ok := reports.(agent.StatusPublisher); ok {
+		return publisher
+	}
+	return nil
+}
+
 // live is one raised pi and the translation standing between its events and the centre's door.
 type live struct {
 	conv    contract.ConversationID
@@ -148,7 +157,7 @@ func (l *Launcher) Raise(ctx context.Context, conv contract.ConversationID, dir 
 	start := l.startFn
 	l.mu.Unlock()
 
-	lv := &live{conv: conv, dir: dir, reports: reports, asks: asks, reader: newRunReader()}
+	lv := &live{conv: conv, dir: dir, reports: reports, asks: asks, reader: newRunReader(statusPublisherOf(reports))}
 	cli, err := l.raiseReady(ctx, start, dir)
 	if err != nil {
 		return err

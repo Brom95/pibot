@@ -48,8 +48,8 @@ type runReader struct {
 	shown *ShowOnlyReader
 }
 
-func newRunReader() *runReader {
-	return &runReader{shown: NewShowOnlyReader()}
+func newRunReader(publisher agent.StatusPublisher) *runReader {
+	return &runReader{shown: NewShowOnlyReaderWithPublisher(publisher)}
 }
 
 // RunReader is the exported face of the same reading, for the one caller that is not this package: the
@@ -66,7 +66,13 @@ type RunReader struct {
 
 // NewRunReader starts the reading of one conversation's live agent.
 func NewRunReader() *RunReader {
-	return &RunReader{inner: newRunReader()}
+	return &RunReader{inner: newRunReader(nil)}
+}
+
+// NewRunReaderWithStatusDoor starts the same reading with the centre's status door behind it: a status the agent
+// side publishes reaches the chat that holds the conversation instead of becoming a message in it.
+func NewRunReaderWithStatusDoor(publisher agent.StatusPublisher) *RunReader {
+	return &RunReader{inner: newRunReader(publisher)}
 }
 
 // Read turns one of this agent's events into the notices it says, in the order it says them. Events this

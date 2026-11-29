@@ -40,3 +40,11 @@ type noticeDoor struct {
 func (d noticeDoor) Notice(_ context.Context, _ contract.ConversationID, notice agent.Notice) {
 	d.m.agentBus.Publish(AgentEvent{Notice: notice, Session: d.s})
 }
+
+// PublishStatus takes a status an extension published for this chat and puts it in the centre's holding place
+// (published_status.go), where the status line reads it when the next message is composed. It is the door
+// agent.StatusPublisher names, and it names its owner for the same reason Notice does: the published part belongs
+// to the chat that raised this agent, not to whichever conversation a bus happens to fan to.
+func (d noticeDoor) PublishStatus(key, text string) error {
+	return d.m.PublishStatus(d.s.ConvID, key, text)
+}

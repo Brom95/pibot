@@ -59,6 +59,12 @@ type Manager struct {
 	// have come, what their goals say. internal/openspec does the reading; the composition root hands it
 	// here, and the centre answers a chat's work state through it (chatwork.go).
 	workSource WorkSource
+	// publishedStatus holds, for each conversation, what an extension published for that chat's status
+	// line, keyed by the record's own statusKey. The centre is where it stands because a run reader dies with its
+	// run, and a status published at the third message would be gone by the fifth; the bridge asks for it once
+	// per composed message, the way it asks the work figures (published_status.go).
+	publishedMu     sync.Mutex
+	publishedStatus map[contract.ConversationID]map[string]string
 	// agentWait is how long a send may wait for work the agent said it is still doing: a prompt
 	// whose response waits for preflight to end, which can itself be an automatic context
 	// compaction, or a manual compaction waiting for its summary. It is a backstop for a model
@@ -220,22 +226,23 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 	// is true of such a centre - no live agent stands behind this conversation - and they answer it in the
 	// name the centre already acts on, instead of leaving the caller to crash on a nil.
 	m := &Manager{
-		sessions:       map[contract.ConversationID]*Session{},
-		detached:       map[contract.ConversationID]*Session{},
-		maxSessions:    maxSessions,
-		agentWait:      defaultAgentWait,
-		steerWait:      defaultSteerWait,
-		cutWait:        defaultCutWait,
-		cliPath:        cliPath,
-		args:           args,
-		cwd:            cwd,
-		idle:           NewIdlePolicy(0),
-		restartNotices: map[contract.ConversationID]string{},
-		runRefs:        NewRunRefs(),
-		projects:       NewProjectRegistry(),
-		agentBus:       NewHub[AgentEvent](),
-		outputBus:      NewHub[contract.Event](),
-		agentCommands:  map[agentCommandsKey][]agent.CommandSpec{},
+		sessions:        map[contract.ConversationID]*Session{},
+		detached:        map[contract.ConversationID]*Session{},
+		maxSessions:     maxSessions,
+		agentWait:       defaultAgentWait,
+		steerWait:       defaultSteerWait,
+		cutWait:         defaultCutWait,
+		cliPath:         cliPath,
+		args:            args,
+		cwd:             cwd,
+		idle:            NewIdlePolicy(0),
+		restartNotices:  map[contract.ConversationID]string{},
+		runRefs:         NewRunRefs(),
+		projects:        NewProjectRegistry(),
+		publishedStatus: map[contract.ConversationID]map[string]string{},
+		agentBus:        NewHub[AgentEvent](),
+		outputBus:       NewHub[contract.Event](),
+		agentCommands:   map[agentCommandsKey][]agent.CommandSpec{},
 	}
 	m.SetLiveAgent(centreHoldsNoAgent{})
 	return m

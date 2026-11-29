@@ -100,7 +100,7 @@ func TestANewRecordStartsFromTheDocumentedShape(t *testing.T) {
 // adds (agent-works-until-the-change-closes, 10.1) join the order at its end, so the five
 // rows a reader already learned keep the places they had.
 func TestTheStatusLineMenuOrderIsFixed(t *testing.T) {
-	want := []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress}
+	want := []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress, ElementPublished}
 	got := StatusElements()
 	if len(got) != len(want) {
 		t.Fatalf("the menu lists %v, want %v", got, want)
@@ -110,7 +110,7 @@ func TestTheStatusLineMenuOrderIsFixed(t *testing.T) {
 			t.Fatalf("the menu lists %v, want %v", got, want)
 		}
 	}
-	if names := []string{string(ElementState), string(ElementProject), string(ElementContext), string(ElementTokens), string(ElementSession), string(ElementChange), string(ElementProgress)}; strings.Join(names, ",") != "state,project,context,tokens,session,change,progress" {
+	if names := []string{string(ElementState), string(ElementProject), string(ElementContext), string(ElementTokens), string(ElementSession), string(ElementChange), string(ElementProgress), string(ElementPublished)}; strings.Join(names, ",") != "state,project,context,tokens,session,change,progress,published" {
 		t.Fatalf("the element names the menu sends are %v", names)
 	}
 	if pos := StatusPositions(); len(pos) != 2 || pos[0] != PositionHeader || pos[1] != PositionFooter {

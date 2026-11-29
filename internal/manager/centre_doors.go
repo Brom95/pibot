@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // Doors are the capabilities a centre must be handed before it can answer the asks that reach past
@@ -75,6 +76,28 @@ type Doors struct {
 	// composition root - so the centre's answer about a chat's work and the agent's own door over the same
 	// change read one set of files, not two that happen to agree.
 	Work WorkSource
+
+	// Published is the door onto what an extension published for a chat's status line. The orchestration holds the
+	// values (published_status.go) because the record that publishes them arrives through the session that raised
+	// the agent, and the seam asks them while a message is composed - one holding place, two moments.
+	Published publishedAnswer
+}
+
+// publishedAnswer is the shape of that door: the published parts of one chat, in the order their keys sort.
+type publishedAnswer interface {
+	PublishedStatus(ctx context.Context, conv contract.ConversationID) ([]PublishedStatus, error)
+}
+
+// PublishedStatus answers the seam through the door the composition root handed. A centre raised without the door
+// answers nothing rather than guessing: a status line that draws no published part is a diagnosable absence.
+func (c *Centre) PublishedStatus(ctx context.Context, conv contract.ConversationID) ([]PublishedStatus, error) {
+	c.mu.Lock()
+	door := c.doors.Published
+	c.mu.Unlock()
+	if door == nil {
+		return nil, nil
+	}
+	return door.PublishedStatus(ctx, conv)
 }
 
 // commandAnswer is the door's shape. Manager satisfies it, which is what keeps the answer single-source:
@@ -103,6 +126,7 @@ type promptPath interface {
 
 var (
 	_ commandAnswer        = (*Manager)(nil)
+	_ publishedAnswer      = (*Manager)(nil)
 	_ agent.SessionCatalog = (*Manager)(nil)
 	_ promptPath           = (*Manager)(nil)
 )
@@ -119,6 +143,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m, Dialogs: m, Resumer: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m, Dialogs: m, Resumer: m, Published: m}
 	return c
 }

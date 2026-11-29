@@ -155,6 +155,10 @@ const (
 	// not made to take both, and a reader who wants the name is not made to read a number beside it.
 	ElementChange   StatusElement = "change"
 	ElementProgress StatusElement = "progress"
+	// What an extension published for this chat: a status it asked the bridge to hold rather than a message it
+	// sent. It is its own element because the centre's run state and a published status say different things
+	// about the same chat, and one is never drawn over the other.
+	ElementPublished StatusElement = "published"
 )
 
 // StatusElements is the canonical order of the elements: the order a menu lists them
@@ -162,7 +166,7 @@ const (
 // openings is a menu a reader presses the wrong row of, so the order is part of the
 // rule rather than an accident of how a map happens to iterate.
 func StatusElements() []StatusElement {
-	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress}
+	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress, ElementPublished}
 }
 
 // ParseStatusElement resolves a name a menu or a command sent. An unknown name is

@@ -51,6 +51,13 @@ type workDoor interface {
 	ChatWork(ctx context.Context, c contract.ConversationID) (manager.WorkAnswer, error)
 }
 
+// publishedDoor answers what an extension published for this chat's status line. The centre holds it
+// (internal/manager/published_status.go) between the record that published it and the message it is drawn into;
+// this bridge asks once per composed message, the way it asks the work figures.
+type publishedDoor interface {
+	PublishedStatus(ctx context.Context, c contract.ConversationID) ([]manager.PublishedStatus, error)
+}
+
 // promptDoor is the run-control half of the same seam (row 1.4 of
 // the-bridge-asks-the-centre-where-it-asks-the-orchestration): what a reader said, the stop he asked for, the
 // compression he asked for, what the run of this conversation is doing, what became of his last message, and the
@@ -166,6 +173,7 @@ type centreSide interface {
 	detailDoor
 	commandDoor
 	workDoor
+	publishedDoor
 	promptDoor
 	cadenceDoor
 	usageDoor

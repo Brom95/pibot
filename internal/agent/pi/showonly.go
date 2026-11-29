@@ -1,8 +1,10 @@
 package pi
 
 import (
+	"log"
 	"sync"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -18,12 +20,24 @@ import (
 // interim placement: rows 4.4 and 5.x move the "when does a reader see this" decision onto the interface
 // that owns its reader, which is where the layer rule wants it.
 type ShowOnlyReader struct {
-	mu     sync.Mutex
-	status map[string]string
+	mu sync.Mutex
+	// publish is the centre's door for a status an extension published. It is nil when nothing stands behind this
+	// reader, and a published status with nothing to hold it is dropped rather than messaged (decision 5 of
+	// the-status-an-extension-publishes-reaches-the-one-live-line).
+	publish func(key, text string) error
 }
 
-// NewShowOnlyReader returns a reader that has carried nothing yet.
-func NewShowOnlyReader() *ShowOnlyReader { return &ShowOnlyReader{status: map[string]string{}} }
+// NewShowOnlyReader returns a reader with no door behind it: it names what a record carries and shows nothing.
+func NewShowOnlyReader() *ShowOnlyReader { return &ShowOnlyReader{} }
+
+// NewShowOnlyReaderWithPublisher returns a reader that hands a published status to the centre's door instead of
+// turning it into something a reader is messaged about.
+func NewShowOnlyReaderWithPublisher(publisher agent.StatusPublisher) *ShowOnlyReader {
+	if publisher == nil {
+		return &ShowOnlyReader{}
+	}
+	return &ShowOnlyReader{publish: publisher.PublishStatus}
+}
 
 // Block names the concept a one-way record carries, or returns nil when no reader is carried a news
 // about it. The asking side own values - the text of a notify, the key and text of a status - are passed
@@ -43,20 +57,19 @@ func (r *ShowOnlyReader) Block(raw map[string]any) *contract.Block {
 			key = "status"
 		}
 		text, _ := raw["statusText"].(string)
+		// A published status is held by the centre and drawn in the status line, so it never becomes a block here.
+		// A restatement replaces the held part and an empty text clears it - the centre decides that, not this reader,
+		// which is why the reader no longer remembers what it already showed.
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.status == nil {
-			r.status = map[string]string{}
-		}
-		if text == "" {
-			delete(r.status, key)
+		if r.publish == nil {
 			return nil
 		}
-		if r.status[key] == text {
+		if err := r.publish(key, text); err != nil {
+			log.Printf("pibot: a published status was refused by the centre: %v", err)
 			return nil
 		}
-		r.status[key] = text
-		return &contract.Block{Kind: contract.BlockReport, Report: contract.ReportInfo{Kind: contract.ReportAgentStatus, Detail: text}}
+		return nil
 	}
 	return nil
 }

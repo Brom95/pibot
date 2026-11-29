@@ -407,6 +407,10 @@ var portShape = map[string][]string{
 	// error, sitting beside the Abort the drain asks through, which answers with an error and nothing else.
 	"HarnessLauncher": {"Raise", "Release", "Revive"},
 	"RunNotices":      {"Notice"},
+	// StatusPublisher arrives with row 1.2 of the-status-an-extension-publishes-reaches-the-one-live-line: a
+	// status an extension published is held by the centre and drawn in the status line, so the door it stands
+	// behind is named apart from the notices door - a published status is not a thing the chat is messaged about.
+	"StatusPublisher": {"PublishStatus"},
 	"ParkedQuestions": {"ParkedQuestions"},
 	// DialogHost arrives with change telegram-dialog-bridge, row 1.2: the question a worker wants its
 	// reader to answer is carried as a value the centre resolves. `AskDialog` is the asking and the answer;

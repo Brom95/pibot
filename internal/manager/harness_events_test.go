@@ -29,11 +29,22 @@ var testReaders = struct {
 	m  map[*Session]*agentpi.RunReader
 }{m: map[*Session]*agentpi.RunReader{}}
 
+// sessionStatusDoor is the test's stand-in for the door a published status stands behind: it hands what an
+// extension published to the centre that owns the session, the way noticeDoor does in a running daemon
+// (notice_door.go), so a test that speaks through the live reading measures the holding path too.
+type sessionStatusDoor struct {
+	s *Session
+}
+
+func (d sessionStatusDoor) PublishStatus(key, text string) error {
+	return d.s.Manager.PublishStatus(d.s.ConvID, key, text)
+}
+
 func (s *Session) feedHarnessEvent(ev map[string]any) {
 	testReaders.mu.Lock()
 	reader := testReaders.m[s]
 	if reader == nil {
-		reader = agentpi.NewRunReader()
+		reader = agentpi.NewRunReaderWithStatusDoor(sessionStatusDoor{s: s})
 		testReaders.m[s] = reader
 	}
 	testReaders.mu.Unlock()
@@ -42,26 +53,11 @@ func (s *Session) feedHarnessEvent(ev map[string]any) {
 	}
 }
 
-// feedHarnessEvents hands a run's worth of events over in the order a live agent said them.
-func (s *Session) feedHarnessEvents(evs ...map[string]any) {
-	for _, ev := range evs {
-		s.feedHarnessEvent(ev)
-	}
-}
-
 // feedNotice delivers one thing a live agent said about its work, in the generalized agent's words, without
 // any reading in between.
 func (s *Session) feedNotice(n agent.Notice) {
 	s.handleNotice(n)
 }
-
-// agentBegins and the rest are the short spellings tests of this package use when the notice is what the
-// test is about. A test that needs an ending builds it itself: the ending is the fact under measurement.
-func agentBegins() agent.Notice { return agent.Notice{Kind: agent.NoticeBegins} }
-
-func agentSettled() agent.Notice { return agent.Notice{Kind: agent.NoticeSettled} }
-
-func agentExitedNotice() agent.Notice { return agent.Notice{Kind: agent.NoticeExited} }
 
 // endingOfHarnessEvent reads one agent_end event through the same reading the live path uses, and hands back the
 // ending that reading says. A test about what this centre decides about an ending still starts from the event the
