@@ -2889,6 +2889,7 @@ func (b *Bot) statuslineMenuRows(enabled bool) []Row {
 		Row{Button{Text: Sentence(StatusLineElementSession), CallbackData: StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
 		Row{Button{Text: Sentence(StatusLineElementChange), CallbackData: StatuslineSubmenuActionCallback("change"), StylePrimary: true}},
 		Row{Button{Text: Sentence(StatusLineElementProgress), CallbackData: StatuslineSubmenuActionCallback("progress"), StylePrimary: true}},
+		Row{Button{Text: Sentence(StatusLineElementPublished), CallbackData: StatuslineSubmenuActionCallback("published"), StylePrimary: true}},
 		Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenDetail), StylePrimary: true}},
 	}
 	return rows

@@ -213,6 +213,10 @@ const (
 	// and both are offered in the settings menu exactly as the five that came before them.
 	StatusLineElementChange   Code = "status-line-element-change"
 	StatusLineElementProgress Code = "status-line-element-progress"
+	// StatusLineElementPublished is the row of the settings menu that switches the part an extension publishes.
+	// The name is the bridge's, not the publisher's: a reader looking for his own status line should not have to
+	// learn which extension wrote the text he reads.
+	StatusLineElementPublished Code = "status-line-element-published"
 	// StatusLineTasksProgress is the share of a change's tasks that are closed: the closed count, the
 	// total, and the word that says what the two numbers count. A bare "12/40" in a line that already carries
 	// token counts and a context percentage would read as one more number of an unknown kind.
@@ -453,6 +457,7 @@ var sentences = map[Code]string{
 	StatusLineElementSession:   "Session ▸",
 	StatusLineElementChange:    "Change ▸",
 	StatusLineElementProgress:  "Progress ▸",
+	StatusLineElementPublished: "Published status ▸",
 	StatusLineTasksProgress:    "%d/%d tasks",
 	StatusWorkChangeLine:       "Work stands on: %s",
 	StatusWorkStoreLine:        "It stands in the OpenSpec store %s.",
@@ -1042,6 +1047,7 @@ func StatusLineMenu(on bool) string {
 		Sentence(StatusLineElementSession),
 		Sentence(StatusLineElementChange),
 		Sentence(StatusLineElementProgress),
+		Sentence(StatusLineElementPublished),
 	}, "\n")
 }
 

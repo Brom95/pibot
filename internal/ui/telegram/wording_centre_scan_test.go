@@ -41,7 +41,7 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 // must actually carry a sentence, because Sentence answers an unknown code with an empty string and a
 // menu built from empty strings is a menu with blank buttons.
 func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
-	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, CadenceSubmenu, CadenceLabel, CadenceMenuHeader, CadenceEachBlock, CadenceWindows, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter, LostOneDelivery, LostSeveralDeliveries, LostDeliveryKindsLabel} {
+	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, CadenceSubmenu, CadenceLabel, CadenceMenuHeader, CadenceEachBlock, CadenceWindows, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineElementChange, StatusLineElementProgress, StatusLineElementPublished, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter, LostOneDelivery, LostSeveralDeliveries, LostDeliveryKindsLabel} {
 		if Sentence(code) == "" {
 			t.Fatalf("code %q carries no sentence", code)
 		}
@@ -68,7 +68,7 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 	// instead of something a caller has to remember. The two parts a project's work adds (change, progress)
 	// join the entries at the end, which is what agent-works-until-the-change-closes (10.1) pinned the order
 	// to on both sides of the seam: the five rows a reader already learned keep their places.
-	if got := StatusLineMenu(true); got != "Status line:\non\nState \u25b8\nProject \u25b8\nContext \u25b8\nTokens \u25b8\nSession \u25b8\nChange \u25b8\nProgress \u25b8" {
+	if got := StatusLineMenu(true); got != "Status line:\non\nState \u25b8\nProject \u25b8\nContext \u25b8\nTokens \u25b8\nSession \u25b8\nChange \u25b8\nProgress \u25b8\nPublished status \u25b8" {
 		t.Fatalf("the statusline menu reads %q, which is not the order a reader reads it in", got)
 	}
 	if got := Toggle(StatusLineEnabled, false); got != "Enabled: off" {

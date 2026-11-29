@@ -49,11 +49,16 @@ type ChatState struct {
 	// written before these elements existed holds no field for them, and an absent field is not a choice the
 	// reader made to hide something. A nil here means "this chat never chose", and the answer to that is the
 	// default every other element starts at.
-	StatusLineShowChange       *bool   `json:"statusLineShowChange"`
-	StatusLineShowProgress     *bool   `json:"statusLineShowProgress"`
-	StatusLinePositionChange   string  `json:"statusLinePositionChange"`
-	StatusLinePositionProgress string  `json:"statusLinePositionProgress"`
-	Cadence                    Cadence `json:"cadence"`
+	StatusLineShowChange   *bool `json:"statusLineShowChange"`
+	StatusLineShowProgress *bool `json:"statusLineShowProgress"`
+	StatusLinePositionChange   string `json:"statusLinePositionChange"`
+	StatusLinePositionProgress string `json:"statusLinePositionProgress"`
+	// The part a published status adds. Its visibility is a pointer for the same reason those two work
+	// elements are: a chat document written before this element existed holds no field for it, and an absent
+	// field is not a reader who asked for it to be hidden.
+	StatusLineShowPublished     *bool  `json:"statusLineShowPublished"`
+	StatusLinePositionPublished string `json:"statusLinePositionPublished"`
+	Cadence                     Cadence `json:"cadence"`
 	// HandoffSpentAt is when this bridge answered each order the agent side placed for a next session, keyed
 	// by the identity of the record entry it read (row 4.4 of bridge-doors-and-session-handoff, design decision 7).
 	// It rides the chat record rather than a cache file beside it: the fact is about this conversation, and a
@@ -259,6 +264,14 @@ func (c *ChatState) SettleElementDefaults() {
 			if c.StatusLinePositionProgress == "" {
 				c.StatusLinePositionProgress = string(StatusLineDefaultPosition)
 			}
+		case ElementPublished:
+			if c.StatusLineShowPublished == nil {
+				yes := StatusLineDefaultVisible
+				c.StatusLineShowPublished = &yes
+			}
+			if c.StatusLinePositionPublished == "" {
+				c.StatusLinePositionPublished = string(StatusLineDefaultPosition)
+			}
 		}
 	}
 }
@@ -354,6 +367,11 @@ func (c *ChatState) Visible(el StatusElement) bool {
 			return StatusLineDefaultVisible
 		}
 		return *c.StatusLineShowProgress
+	case ElementPublished:
+		if c.StatusLineShowPublished == nil {
+			return StatusLineDefaultVisible
+		}
+		return *c.StatusLineShowPublished
 	default:
 		return StatusLineDefaultVisible
 	}
@@ -379,6 +397,8 @@ func (c *ChatState) SetVisible(el StatusElement, visible bool) bool {
 		c.StatusLineShowChange = &visible
 	case ElementProgress:
 		c.StatusLineShowProgress = &visible
+	case ElementPublished:
+		c.StatusLineShowPublished = &visible
 	default:
 		return false
 	}
@@ -406,6 +426,8 @@ func (c *ChatState) Position(el StatusElement) StatusPosition {
 		stored = c.StatusLinePositionChange
 	case ElementProgress:
 		stored = c.StatusLinePositionProgress
+	case ElementPublished:
+		stored = c.StatusLinePositionPublished
 	default:
 		return StatusLineDefaultPosition
 	}
@@ -437,6 +459,8 @@ func (c *ChatState) SetPosition(el StatusElement, pos StatusPosition) bool {
 		c.StatusLinePositionChange = value
 	case ElementProgress:
 		c.StatusLinePositionProgress = value
+	case ElementPublished:
+		c.StatusLinePositionPublished = value
 	default:
 		return false
 	}

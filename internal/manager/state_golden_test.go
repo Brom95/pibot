@@ -63,6 +63,8 @@ const goldenStateDocument = `{
       "statusLineShowProgress": true,
       "statusLinePositionChange": "footer",
       "statusLinePositionProgress": "footer",
+      "statusLineShowPublished": true,
+      "statusLinePositionPublished": "footer",
       "cadence": "eachBlock"
     },
     "999999": {
@@ -83,6 +85,8 @@ const goldenStateDocument = `{
       "statusLineShowProgress": true,
       "statusLinePositionChange": "footer",
       "statusLinePositionProgress": "footer",
+      "statusLineShowPublished": true,
+      "statusLinePositionPublished": "footer",
       "cadence": "eachBlock"
     }
   }
@@ -112,6 +116,12 @@ var liveStateDocumentKeys = []string{
 	// request to hide something; the daemon writes the chosen defaults back on its next persist.
 	"chats.statusLineShowChange", "chats.statusLineShowProgress",
 	"chats.statusLinePositionChange", "chats.statusLinePositionProgress",
+	// The part a status an extension publishes joins the key set on 2026-11-29, by row 1.3 of
+	// the-status-an-extension-publishes-reaches-the-one-live-line: a reader's choice about it has to survive the
+	// restart of the daemon the way every other element's choice does. As with "cadence" and the two work
+	// elements, the running daemon writes the field into its own document on the next persist, so the key is the
+	// daemon's, not this test's invention.
+	"chats.statusLineShowPublished", "chats.statusLinePositionPublished",
 }
 
 // writeStateDocument drives the real writers: the setters persist on their own,
