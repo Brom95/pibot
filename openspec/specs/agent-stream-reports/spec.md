@@ -70,3 +70,14 @@ While an operation the system announced is still running, the system SHALL repea
 
 - **WHEN** the system repeats the announcement of an operation the reader is able to stop
 - **THEN** that repeat carries the control the reader uses to stop it
+
+### Requirement: A published status produces no report block
+
+The bridge SHALL NOT deliver a published status as a report block or as a message of its own. The ruling of
+2026-11-03 stands: an agent's status reaches the reader as one live line, not as messages arriving
+mid-stream.
+
+#### Scenario: Publishing a status drafts no message
+
+- **WHEN** an extension publishes a status while a run is in flight
+- **THEN** no message is drafted for that status and the status line carries it
