@@ -21,6 +21,12 @@ An extension that wants to tell the reader what it is doing already has a channe
 - `statusline-element-placement`: the elements a status line is made of gain the published status, with the same visibility and position controls the other elements have.
 - `agent-stream-reports`: the report block that carried a published status is no longer produced, in the same words the 2026-11-03 ruling uses.
 
+## Where the existing paths go
+
+The machine already carries status by several separate paths: the `setStatus` and `notify` records the agent side emits, the long-operation and continuing-wait reports, the session-handoff reports, the notice the integration extension makes at the settle boundary, and the run state the centre answers from its own journal. The reader's word of 2026-11-29 is that these are folded into one mechanism rather than left beside it: the common mechanism is built, every path the inventory names reaches it or is refused with a named reason, and no second status mechanism is started next to the first.
+
+The bridge ships its own integration extension - `pibot-agent`, unit `pibot-integration` (`index.ts`, `journal-core.js`, `unit-support-core.js`, `user-ask-core.js`) - and it is the door for the extension side of the relay: what an extension publishes and how it publishes it stands there, while the reading of it and the drawing of the line stay in the bridge's Go code.
+
 ## Impact
 
 - `internal/agent/pi/dialog.go` (`showOnlyMethods`), `internal/agent/pi/showonly.go` (the reader that decides what a show-only record becomes), `internal/ui/telegram/wording.go` (the declined wording), `internal/ui/telegram/bot.go` (the element loop), `internal/manager` (the element set and its per-chat settings).
