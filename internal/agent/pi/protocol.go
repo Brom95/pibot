@@ -738,7 +738,7 @@ func ClosingAskForUnexecutedCallNamed(name string) string {
 			// and offered tools._read, a call the harness does not have, and the run wrote the same call three times
 			// in one session. What a script can call is answered by the readings inside the script, so the ask points
 			// at them rather than inventing a form.
-			what = "the shape is how a codemode script addresses a tool, but this bridge knows no script that declares one of that inner name; what a script can call is answered from inside the script by searchTools, describeTool or ALL_TOOLS. Or write the final message the reader is waiting for."
+			what = "the shape is how a codemode script addresses a tool, but this bridge knows no script that declares one of that inner name, and it says nothing about what else a script can call. Or write the final message the reader is waiting for."
 		}
 	} else if codemodeCarriesToolName(name) {
 		what = "this run works in codemode only, and a tool of that name is reached from inside a codemode script, as tools." + name + "({ ... }); or write the final message the reader is waiting for."

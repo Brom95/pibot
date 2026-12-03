@@ -1,0 +1,50 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/agent/pi/nested_call_name_test.go"
+      ],
+      "notes": [
+        "The case is TestClosingAskForUndeclaredNestedNameOffersNoForm, and today its second half asserts strings.Contains(ask, \"searchTools\").",
+        "The forbidden list has to cover searchTools, describeTool, ALL_TOOLS and the workbench's own find_tool - the boundary names no program's finding vocabulary, not one program's less."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/agent/pi/protocol.go"
+      ],
+      "notes": [
+        "protocol.go:741 is the one line; the sentence is composed inside ClosingAskForUnexecutedCallNamed in the else branch of codemodeCarriesToolName(inner).",
+        "The other three branches keep their text: a name the bridge can vouch for still gets its script form (protocol.go:735, 743) and a name outside the shape keeps today's sentence."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-02",
+      "set_at": "2026-12-02T15:17:55Z",
+      "set_by": "the reader",
+      "reason": "His word of 2026-12-02 on the question whether the bridge's correction sentence follows the workbench's own: he answered \"pibot ничего не должен знать о том, что не является частью pibot и принадлежащего ему расширению\"."
+    },
+    "propose": {
+      "state": "approved",
+      "at": "2026-12-02",
+      "set_at": "2026-12-02T15:18:25Z",
+      "set_by": "the reader",
+      "reason": "His word of 2026-12-02, answering the question whether the bridge's sentence is changed now, in this repository: \"pibot ничего не должен знать о том, что не является частью pibot и принадлежащего ему расширению\"."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of propose: His word of 2026-12-02, answering the question whether the bridge's sentence is changed now, in this repository: \"pibot ничего не должен знать о том, что не является частью pibot и принадлежащего ему расширению\".",
+      "at": "2026-12-02",
+      "set_at": "2026-12-02T15:18:25Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a236ef-3129-70bd-8fe7-4ac4a5253318"
+    }
+  ]
+}

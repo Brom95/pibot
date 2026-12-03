@@ -194,7 +194,7 @@ given, so a test states the number and never sits through the production wait.
 
 ### Requirement: A name with the nested shape is answered with the form
 
-When the bridge tells the agent about a tool call it wrote as text and did not execute, and the name it read out of that text carries the shape of a nested tool - `tools` followed by one or more underscores and an inner name - the ask SHALL state that this session declares no top-level call of that name, and SHALL offer a script form only when that form is one the run's script declares. A name without that shape keeps today's sentence unchanged, the empty-name case keeps the form-only sentence, the reader's line does not change, and both the ask and that reader's line belong to the ending the run did not repair itself: where the in-run correction of a codemode-only run was asked, neither arrives.
+When the bridge tells the agent about a tool call it wrote as text and did not execute, and the name carries the nested shape - `tools` then underscores and an inner name - the ask SHALL state that this session declares no top-level call of that name, and SHALL offer a script form only when the run's script declares that form. Where it offers no form, the ask names no tool, reading or finding call of another program. A name outside the shape keeps today's sentence, and the reader's line does not change.
 
 #### Scenario: The agent writes a nested tool at the top level
 
@@ -213,13 +213,24 @@ When the bridge tells the agent about a tool call it wrote as text and did not e
 
 - **WHEN** the name read out of the text carries the nested shape but its inner name is not one the run's script
   declares, `tools_doctor` for one
-- **THEN** the ask says that no top-level call of that name exists and names the readings that list what the script
-  can call, and offers no call form it cannot vouch for
+- **THEN** the ask says that no top-level call of that name exists and offers no call form it cannot vouch for
+- **AND** the ask names no tool, reading or finding call of another program, because this bridge ships neither and
+  keeps no claim about what they answer
 
 #### Scenario: A name the bridge has no story about
 
 - **WHEN** the name read out of the text is not of that shape
 - **THEN** the ask is today's sentence, unchanged, and no form is claimed
+
+#### Scenario: The name is empty
+
+- **WHEN** the bridge reads no name out of the text at all
+- **THEN** the ask is the form-only sentence it gives today, unchanged
+
+#### Scenario: The run corrected its own written call
+
+- **WHEN** the ending carried the in-run correction of a codemode-only run
+- **THEN** neither the ask nor the reader's line arrives, as before this change
 
 ### Requirement: An argument in the wrong place is refused, not ignored
 

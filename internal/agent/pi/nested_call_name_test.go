@@ -31,7 +31,16 @@ func TestClosingAskForUndeclaredNestedNameOffersNoForm(t *testing.T) {
 	if strings.Contains(ask, "tools.doctor(") {
 		t.Errorf("the ask offers a call form for a name nothing declares: %s", ask)
 	}
-	if !strings.Contains(ask, "searchTools") {
-		t.Errorf("the ask for an inner name outside what a script declares does not name the readings that answer what a script can call. It reads: %s", ask)
+	// Row 1.1 of the-bridge-names-nothing-about-finding-a-tool, on the reader's word of 2026-12-02 that pibot
+	// must know nothing about what is not part of pibot and the extension belonging to it. The ask used to name the
+	// readings that answer what a script can call - searchTools, describeTool, ALL_TOOLS - none of which this
+	// repository ships or owns. It states the fact the bridge does know and stops there.
+	for _, foreign := range []string{"searchTools", "describeTool", "ALL_TOOLS", "find_tool"} {
+		if strings.Contains(ask, foreign) {
+			t.Errorf("the ask names %q, a reading or finding call of another program this bridge does not own. It reads: %s", foreign, ask)
+		}
+	}
+	if !strings.Contains(ask, "this bridge knows no script that declares one of that inner name") {
+		t.Errorf("the ask stops stating the one fact the bridge knows about the name: %s", ask)
 	}
 }
