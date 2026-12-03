@@ -41,7 +41,7 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 // must actually carry a sentence, because Sentence answers an unknown code with an empty string and a
 // menu built from empty strings is a menu with blank buttons.
 func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
-	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, CadenceSubmenu, CadenceLabel, CadenceMenuHeader, CadenceEachBlock, CadenceWindows, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineElementChange, StatusLineElementProgress, StatusLineElementPublished, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter, LostOneDelivery, LostSeveralDeliveries, LostDeliveryKindsLabel} {
+	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, CadenceSubmenu, CadenceLabel, CadenceMenuHeader, CadenceEachBlock, CadenceWindows15, CadenceWindows, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineElementChange, StatusLineElementProgress, StatusLineElementPublished, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter, LostOneDelivery, LostSeveralDeliveries, LostDeliveryKindsLabel} {
 		if Sentence(code) == "" {
 			t.Fatalf("code %q carries no sentence", code)
 		}
@@ -49,12 +49,18 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 	if got := DetailMenuHeader(DetailLevelOff, DetailLevelSummary, true, CadenceEachBlock); got != "Detail levels:\nThinking: off\nTool actions: summary\nStatus line: on\nDelivery: each block as its own message" {
 		t.Fatalf("the composed header reads %q, which is not what a reader reads today", got)
 	}
-	// The delivery submenu names both cadences in full and marks the one the chat holds, because a
-	// reader choosing between two words that differ by one letter chooses by accident.
-	if got := CadenceMenu(CadenceWindows); got != "Delivery of a run's stream:\neach block as its own message\nblocks gathered into 30-second windows \u2713" {
+	// The delivery submenu names every cadence the centre offers in full and marks the one the chat
+	// holds, because a reader choosing between two words that differ by one letter chooses by accident.
+	// The 15-second window joined that list on 2026-12-03 (the-chat-chooses-15-or-30-second-delivery-
+	// windows, row 2.2), so the block a reader reads carries three choices in the order the centre lists
+	// them.
+	if got := CadenceMenu(CadenceWindows); got != "Delivery of a run's stream:\neach block as its own message\nblocks gathered into 15-second windows\nblocks gathered into 30-second windows \u2713" {
 		t.Fatalf("the delivery submenu reads %q", got)
 	}
-	if got := CadenceMenu(CadenceEachBlock); got != "Delivery of a run's stream:\neach block as its own message \u2713\nblocks gathered into 30-second windows" {
+	if got := CadenceMenu(CadenceWindows15); got != "Delivery of a run's stream:\neach block as its own message\nblocks gathered into 15-second windows \u2713\nblocks gathered into 30-second windows" {
+		t.Fatalf("the delivery submenu does not mark the 15-second window the chat holds: %q", got)
+	}
+	if got := CadenceMenu(CadenceEachBlock); got != "Delivery of a run's stream:\neach block as its own message \u2713\nblocks gathered into 15-second windows\nblocks gathered into 30-second windows" {
 		t.Fatalf("the delivery submenu marks the wrong cadence: %q", got)
 	}
 	if got := DetailStreamHeader(DetailStreamToolActions, DetailLevelFull); got != "Tool actions detail: full" {

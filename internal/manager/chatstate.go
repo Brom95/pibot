@@ -108,9 +108,8 @@ func (c *ChatState) NoteHandoffSpent(entryID string, at time.Time) {
 }
 
 // Cadence names how the stream of a run reaches a chat: each finalised block as a message of its own,
-// or the blocks gathered into the 30-second windows the bridge grew first. The two names are also what
-// the settings menu sends, so they are a contract with the interface and not a detail of the package
-// that reads them.
+// or the blocks gathered into a window of 15 or of 30 seconds. The names are also what the settings menu
+// sends, so they are a contract with the interface and not a detail of the package that reads them.
 type Cadence string
 
 const (
@@ -118,9 +117,15 @@ const (
 	// block that follows it. This is what a chat gets when it chose nothing: the reader asked for the
 	// block, not for a window, and asked that a run be visible while it works.
 	CadenceEachBlock Cadence = "eachBlock"
+	// CadenceWindows15 gathers the interim blocks into 15-second windows. The reader asked for a
+	// second window length on 2026-12-03 and chose the shape himself - a third choice in the delivery
+	// submenu - so a window's length is a cadence a chat holds rather than a figure the bridge keeps.
+	CadenceWindows15 Cadence = "windows15"
 	// CadenceWindows gathers the interim blocks into 30-second windows, which is how the bridge
 	// delivered before the reader asked for the block to be the delivery unit. It stays reachable
-	// because a long run reads better in windows to some readers, and because it is the way back.
+	// because a long run reads better in windows to some readers, and because it is the way back. Its
+	// stored name is unchanged: a chat that chose it before a shorter window existed still means the
+	// 30 seconds it chose then.
 	CadenceWindows Cadence = "windows"
 )
 
@@ -130,14 +135,32 @@ const CadenceDefault Cadence = CadenceEachBlock
 
 // Cadences is the order a menu lists the cadences in.
 func Cadences() []Cadence {
-	return []Cadence{CadenceEachBlock, CadenceWindows}
+	return []Cadence{CadenceEachBlock, CadenceWindows15, CadenceWindows}
+}
+
+// Window answers in wall-clock terms what this cadence gathers before it sends: the length of the window,
+// and whether it gathers one at all. The delivery bridge reads the answer instead of keeping a figure of
+// its own (internal/ui/telegram/bot.go), so every window the centre lists - 15 seconds, 30 seconds, a
+// length not yet imagined - reaches the running chat through that one line, and the chat the reader chose
+// it for is the only one it moves.
+func (c Cadence) Window() (time.Duration, bool) {
+	switch c {
+	case CadenceWindows15:
+		return 15 * time.Second, true
+	case CadenceWindows:
+		return 30 * time.Second, true
+	default:
+		// CadenceEachBlock, and any name the centre does not know: the blocks are already messages of
+		// their own, so there is no window to hold a reply open for.
+		return 0, false
+	}
 }
 
 // ParseCadence resolves a name the menu sent. An unknown name is reported rather than absorbed into the
 // default, because a settings press that names no cadence is a bug worth seeing.
 func ParseCadence(name string) (Cadence, bool) {
 	switch Cadence(name) {
-	case CadenceEachBlock, CadenceWindows:
+	case CadenceEachBlock, CadenceWindows15, CadenceWindows:
 		return Cadence(name), true
 	default:
 		return "", false

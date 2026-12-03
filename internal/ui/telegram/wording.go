@@ -187,13 +187,15 @@ const (
 	StatusLineSubmenu Code = "status-line-submenu"
 	StatusLineLabel   Code = "status-line-label"
 	// CadenceSubmenu is the detail-menu button that opens the delivery settings, CadenceLabel names the
-	// setting without stating a choice, CadenceMenuHeader opens the submenu, and the last two name the
+	// setting without stating a choice, CadenceMenuHeader opens the submenu, and the last three name the
 	// choices themselves. The value a callback carries is the centre's; the word a button carries is
-	// this table's - the same difference the detail levels keep between the two.
+	// this table's - the same difference the detail levels keep between the two. Each window's sentence
+	// spells the length that window gathers with, because the reader is the one picking it.
 	CadenceSubmenu    Code = "delivery-submenu"
 	CadenceLabel      Code = "delivery-label"
 	CadenceMenuHeader Code = "delivery-header"
 	CadenceEachBlock  Code = "delivery-each-block"
+	CadenceWindows15  Code = "delivery-windows-15"
 	CadenceWindows    Code = "delivery-windows"
 	// BackToMenu returns to the menu a reader came from; BackShort returns one screen back. They are
 	// different buttons, so they get different words.
@@ -446,6 +448,7 @@ var sentences = map[Code]string{
 	CadenceLabel:               "Delivery",
 	CadenceMenuHeader:          "Delivery of a run's stream:",
 	CadenceEachBlock:           "each block as its own message",
+	CadenceWindows15:           "blocks gathered into 15-second windows",
 	CadenceWindows:             "blocks gathered into 30-second windows",
 	BackToMenu:                 "◀ Назад",
 	BackShort:                  "◀ Back",
@@ -1000,11 +1003,14 @@ func Marked(level Code) string {
 }
 
 // CadenceMenu is the block a reader reads at the top of the delivery submenu: the menu's own line, then
-// the two cadences in the order this interface lists them, with the one the chat holds marked. The
-// reader chooses between two whole sentences rather than between two words that differ by one letter.
+// every cadence the centre offers, in the order the centre lists them, with the one the chat holds marked.
+// The reader chooses between whole sentences rather than between words that differ by one letter, and the
+// list is the one the drawn rows walk - a window added in the centre appears in this text without a second
+// list having to remember it.
 func CadenceMenu(current Code) string {
 	lines := []string{Sentence(CadenceMenuHeader)}
-	for _, code := range []Code{CadenceEachBlock, CadenceWindows} {
+	for _, choice := range cadenceChoices() {
+		code := choice.code
 		if code == current {
 			lines = append(lines, Marked(code))
 			continue

@@ -851,7 +851,10 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 	}
 }
 
-// batchFlushInterval is the fixed batch window length in seconds for the safety-net.
+// batchFlushInterval is the standing window length in seconds this bridge falls back to for a chat whose
+// cadence gathers no window at all: a chat delivered block by block still has its live draft replayed and
+// its safety-net batch guarded, and those two have to be paced by some length. Every chat that chose a
+// window is paced by the length of its own cadence instead (Bot.chatDeliveryWindow).
 const batchFlushInterval = 30
 
 // typingRenewInterval is how long the typing indicator of a working run is left standing before the
@@ -938,17 +941,46 @@ func (b *Bot) keepTypingAlive(ctx context.Context) {
 // подключиться к нему?»). saveDraft would refuse the identical content, so the replay clears
 // the hash guard it compares against and sends the current content as it stands.
 func (b *Bot) replayLiveDrafts(ctx context.Context) {
-	interval := time.Duration(batchFlushInterval) * time.Second
 	type replayTarget struct {
 		chatID  int64
 		DraftID int64
 		Blocks  []map[string]any
+		quiet   time.Duration
 	}
+	// How long a chat has to have been quiet before its draft is replayed is the length of the window that
+	// chat chose, and that is the centre's answer about the cadence the chat holds. It is asked between the
+	// two times this pass takes its own lock: the drafts on screen first, the lengths second, the decision
+	// third - a door into the centre is not walked while the drafts are held.
+	type liveDraft struct {
+		chatID      int64
+		lastUpdated time.Time
+	}
+	var live []liveDraft
+	b.draftMu.Lock()
+	for chatID, ds := range b.drafts {
+		if ds == nil || len(ds.Blocks) == 0 {
+			continue
+		}
+		live = append(live, liveDraft{chatID: chatID, lastUpdated: ds.LastUpdated})
+	}
+	b.draftMu.Unlock()
+
+	windows := make(map[int64]time.Duration, len(live))
+	for _, draft := range live {
+		windows[draft.chatID] = b.chatDeliveryWindow(draft.chatID)
+	}
+
 	var targets []replayTarget
 	var settled []replayTarget
 	b.draftMu.Lock()
 	now := time.Now()
-	for chatID, ds := range b.drafts {
+	for _, draft := range live {
+		chatID := draft.chatID
+		interval, held := windows[chatID]
+		if !held {
+			continue
+		}
+		ds := b.drafts[chatID]
 		if ds == nil || len(ds.Blocks) == 0 {
 			continue
 		}
@@ -960,12 +992,12 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 			continue
 		}
 		if !b.chatHoldsAnOpenRun(chatID) {
-			settled = append(settled, replayTarget{chatID: chatID, DraftID: DraftID, Blocks: append([]map[string]any(nil), ds.Blocks...)})
+			settled = append(settled, replayTarget{chatID: chatID, DraftID: DraftID, Blocks: append([]map[string]any(nil), ds.Blocks...), quiet: interval})
 			continue
 		}
 		ds.LastDraftHash = ""
 		ds.LastUpdated = now
-		targets = append(targets, replayTarget{chatID: chatID, DraftID: DraftID, Blocks: append([]map[string]any(nil), ds.Blocks...)})
+		targets = append(targets, replayTarget{chatID: chatID, DraftID: DraftID, Blocks: append([]map[string]any(nil), ds.Blocks...), quiet: interval})
 	}
 	b.draftMu.Unlock()
 	for _, t := range targets {
@@ -976,7 +1008,7 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 		// A replay that succeeded left no trace in the journal, and row 12.4 of layered-module-architecture
 		// reads its live proof from that journal: without this line a heartbeat replay and a fresh stream
 		// update look identical there, and the row cannot be closed by anyone who only reads the log.
-		log.Printf("bot: draft replayed chat=%d draft_id=%d blocks=%d quiet=%ds", t.chatID, t.DraftID, len(t.Blocks), interval/time.Second)
+		log.Printf("bot: draft replayed chat=%d draft_id=%d blocks=%d quiet=%ds", t.chatID, t.DraftID, len(t.Blocks), t.quiet/time.Second)
 	}
 	// A draft of a chat with no run open is not the live view of anything. The run that opened it had reported
 	// its ending, and what such a draft carries afterwards is a block that arrived after that ending: measured
@@ -1009,31 +1041,44 @@ func (b *Bot) chatHoldsAnOpenRun(chatID int64) bool {
 	return b.runs.HasOpenRun(chatRef(chatID))
 }
 
-// emitBufferMessages sends a new separated buffer message every 30 seconds for
-// active runs, so the user sees progress even if the draft path is silent or
-// the chat is not private. The buffer message contains all accumulated interim
-// blocks from the current 30-second window, rendered with header and footer
+// emitBufferMessages sends a new separated buffer message when the window this
+// chat chose has run, for active runs, so the user sees progress even if the draft
+// path is silent or the chat is not private. The length of that window is the
+// cadence's own answer (chatDeliveryWindow): a chat in 15-second windows is held 15
+// seconds, a chat in 30-second windows 30. The buffer message contains all accumulated
+// interim blocks from the window that just closed, rendered with header and footer
 // statusline blocks, paragraph blocks prefixed with 💬, delivered via
 // sendRichMessage with notifications enabled; the buffer state is reset and the
 // draft stream is closed and restarted so a new buffer stream and new draft
 // start fresh.
 func (b *Bot) emitBufferMessages(ctx context.Context) {
 	now := time.Now()
+	type windowOpened struct {
+		chatID int64
+		at     time.Time
+	}
+	opened := make([]windowOpened, 0)
 	b.bufferMu.Lock()
-	toEmit := make([]int64, 0)
 	for id, bs := range b.bufferStates {
 		if bs == nil || bs.WindowStart.IsZero() || !b.deliveryWindows.Running(contract.ConversationIDFromInt64(id)) {
 			continue
 		}
-		if now.Sub(bs.WindowStart) >= time.Duration(batchFlushInterval)*time.Second {
-			toEmit = append(toEmit, id)
-		}
+		opened = append(opened, windowOpened{chatID: id, at: bs.WindowStart})
 	}
 	copies := make(map[int64]*BufferWindow, len(b.bufferStates))
 	for id, bs := range b.bufferStates {
 		copies[id] = bs
 	}
 	b.bufferMu.Unlock()
+
+	// How long each of those windows runs is the centre's answer about the cadence that chat holds, and a
+	// door into the centre is not walked while this bridge's accumulators are held.
+	toEmit := make([]int64, 0, len(opened))
+	for _, window := range opened {
+		if now.Sub(window.at) >= b.chatDeliveryWindow(window.chatID) {
+			toEmit = append(toEmit, window.chatID)
+		}
+	}
 
 	for _, id := range toEmit {
 		b.bufferMu.Lock()
@@ -1191,23 +1236,29 @@ func (b *Bot) closeAndRestartDraft(ctx context.Context, chatID int64) {
 	b.endDraftAndOpenNext(ctx, chatID, nil, true, b.chatWantsEachBlock(chatID))
 }
 
-// flushExpiredBatches checks every active batch and flushes those whose 30-second
-// window has elapsed since their first block arrived.
+// flushExpiredBatches checks every active batch and flushes those whose window has
+// elapsed since their first block arrived. The length of that window is the one the chat
+// chose (chatDeliveryWindow): the safety-net grouping keeps the shape the reader asked
+// for rather than a pace the bridge picked for every chat at once.
 func (b *Bot) flushExpiredBatches(ctx context.Context) {
 	now := time.Now()
+	started := make(map[int64]time.Time, len(b.batches))
 	b.batchMu.Lock()
-	chatIDs := make([]int64, 0, len(b.batches))
-	for id := range b.batches {
-		chatIDs = append(chatIDs, id)
-	}
-	toFlush := make([]int64, 0)
-	for _, id := range chatIDs {
-		bt := b.batches[id]
-		if bt != nil && now.Sub(bt.Start) >= time.Duration(batchFlushInterval)*time.Second {
-			toFlush = append(toFlush, id)
+	for id, bt := range b.batches {
+		if bt != nil {
+			started[id] = bt.Start
 		}
 	}
 	b.batchMu.Unlock()
+
+	// The window length is the centre's answer about each chat's cadence, asked after this bridge's own
+	// lock is let go.
+	toFlush := make([]int64, 0, len(started))
+	for id, at := range started {
+		if now.Sub(at) >= b.chatDeliveryWindow(id) {
+			toFlush = append(toFlush, id)
+		}
+	}
 
 	for _, id := range toFlush {
 		b.flushBatch(ctx, id)
@@ -1278,9 +1329,12 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	// Skip batch delivery while the live stream delivers: the draft was updated
 	// incrementally and StreamFinaliseHandler sends the final answer, so a batch
 	// message would duplicate content. The rule of when the stream still delivers is
-	// stated in Draft.StreamedRecently.
+	// stated in Draft.StreamedRecently, and the length it is measured over is the window
+	// this chat chose - asked before this bridge's own lock is taken, because the answer
+	// is the centre's about the cadence this chat holds.
+	window := b.chatDeliveryWindow(chatID)
 	b.draftMu.Lock()
-	streamed := b.drafts[chatID].StreamedRecently(time.Now(), time.Duration(batchFlushInterval)*time.Second)
+	streamed := b.drafts[chatID].StreamedRecently(time.Now(), window)
 	b.draftMu.Unlock()
 	if streamed {
 		return
@@ -2992,22 +3046,47 @@ func (b *Bot) cadenceCode(chatID int64) Code {
 			log.Printf("bot: cadence menu chat %d could not ask the centre which cadence this chat holds: %v", chatID, err)
 		}
 	}
-	if want == manager.CadenceWindows {
-		return CadenceWindows
+	return cadenceWord(want)
+}
+
+// cadenceChoice is one row of the delivery submenu: this interface's word for the choice and the value the
+// tap sends back to the centre.
+type cadenceChoice struct {
+	code Code
+	mode string
+}
+
+// cadenceChoices lists the submenu's rows in the order the centre lists its cadences. The menu and its
+// plain text walk this one list, so a window the centre adds - the 15-second window the reader asked for on
+// 2026-12-03 - is offered by the control and named in the submenu's own text without a second list having
+// to be told about it.
+func cadenceChoices() []cadenceChoice {
+	cadences := manager.Cadences()
+	choices := make([]cadenceChoice, 0, len(cadences))
+	for _, cadence := range cadences {
+		choices = append(choices, cadenceChoice{code: cadenceWord(cadence), mode: string(cadence)})
 	}
-	return CadenceEachBlock
+	return choices
+}
+
+// cadenceWord is this interface's wording entry for a cadence the centre holds. A cadence the wording
+// table names no word for reads as the cadence a chat gets when it chose nothing, which is the same way the
+// centre answers a cadence it cannot name.
+func cadenceWord(cadence manager.Cadence) Code {
+	switch cadence {
+	case manager.CadenceWindows15:
+		return CadenceWindows15
+	case manager.CadenceWindows:
+		return CadenceWindows
+	default:
+		return CadenceEachBlock
+	}
 }
 
 // cadenceMenuKeyboard is the delivery submenu: one row per cadence, each carrying the cadence the tap
 // puts the chat into, plus a back button to this same submenu.
 func (b *Bot) cadenceMenuRows(current Code) []Row {
-	options := []struct {
-		code Code
-		mode string
-	}{
-		{CadenceEachBlock, string(manager.CadenceEachBlock)},
-		{CadenceWindows, string(manager.CadenceWindows)},
-	}
+	options := cadenceChoices()
 	rows := make([]Row, 0, len(options)+1)
 	for _, option := range options {
 		text := MarkedControl(Sentence(option.code), option.code == current)
@@ -5070,11 +5149,12 @@ func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *Draft, canStop bo
 	return err
 }
 
-// chatWantsEachBlock answers how this chat wants the stream of its run delivered. A centre that answers
-// no cadence question at all gets the default the centre states for a chat that chose nothing, which is
-// each block as a message of its own: a bridge that answered "windows" to a missing door would be
-// answering a question nobody asked it.
-func (b *Bot) chatWantsEachBlock(chatID int64) bool {
+// chatCadence asks the centre which delivery cadence this chat holds. A centre that answers no cadence
+// question at all gets the default the centre states for a chat that chose nothing, which is each block as
+// a message of its own: a bridge that answered "windows" to a missing door would be answering a question
+// nobody asked it. Every window question this bridge asks - how long, and whether at all - starts here, so
+// the cadence a chat holds is read from one place.
+func (b *Bot) chatCadence(chatID int64) manager.Cadence {
 	want := manager.CadenceDefault
 	if b.cadence != nil {
 		if got, err := b.cadence.DeliveryCadence(chatRef(chatID)); err == nil {
@@ -5083,7 +5163,24 @@ func (b *Bot) chatWantsEachBlock(chatID int64) bool {
 			log.Printf("bot: delivery chat %d could not ask the centre which cadence this chat holds, so each block goes as its own message: %v", chatID, err)
 		}
 	}
-	return want == manager.CadenceEachBlock
+	return want
+}
+
+// chatWantsEachBlock answers how this chat wants the stream of its run delivered.
+func (b *Bot) chatWantsEachBlock(chatID int64) bool {
+	return b.chatCadence(chatID) == manager.CadenceEachBlock
+}
+
+// chatDeliveryWindow answers how long a window of this chat runs: the length of the window the cadence this
+// chat holds gathers with - 15 seconds for the window the reader asked for on 2026-12-03, 30 for the one the
+// bridge grew first. A cadence that gathers no window leaves this bridge's standing interval, because the
+// live-draft replay and the batch's guard against duplicating the stream still have to be paced for a chat
+// that chose per-block delivery, and that pace is the one it has always had.
+func (b *Bot) chatDeliveryWindow(chatID int64) time.Duration {
+	if window, gathers := b.chatCadence(chatID).Window(); gathers {
+		return window
+	}
+	return time.Duration(batchFlushInterval) * time.Second
 }
 
 // deliverOpenDraft turns the chat's live draft into a real message, sent without notification, and
