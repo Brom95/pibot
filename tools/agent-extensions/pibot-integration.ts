@@ -36,6 +36,33 @@ import {
 // What the accepted ask leaves in the journal, and what the reader can point an agent at afterwards.
 const SELF_RESTART_LOG = "self-restart:";
 
+/**
+ * What pi's own context for a session says that this unit reads: the run mode pi states on every context it hands
+ * (ExtensionContext.mode at dist/core/extensions/types.d.ts:242, ExtensionMode = tui | rpc | json | print at :237),
+ * and the one shutdown request the armed host restart makes at the settle boundary.
+ */
+export type SessionContext = { mode?: string; shutdown?: () => void };
+
+/**
+ * The two sessions pi draws on the reader's terminal (docs/extensions.md:1171). There this process's error stream
+ * is the terminal pi is drawing on - pi rebinds standard output onto the raw stderr writer (dist/core/output-guard.js,
+ * takeOverStdout) - so a journal line written there arrives inside the area the reader is typing into. An rpc or json
+ * session hands the same stream to the daemon that logs every line of it (internal/agent/pi/client.go:184-240).
+ */
+const READER_TERMINAL_MODES = ["tui", "print"];
+
+/**
+ * The journal writer of one session: a line reaches the process error stream only where a reader of that stream logs
+ * it. Where the session is the reader's own terminal, the record entry and the answer of the tool call carry the same
+ * facts, and nothing is written over his drawing (row 2.2 of the-agent-extensions-stop-writing-into-the-readers-terminal).
+ * A mode this unit is not given is no reason to silence a journal a machine reads (design decision 4).
+ */
+export function journalForSession(deps: Deps, ctx?: SessionContext): (line: string) => void {
+	const mode = ctx && typeof ctx.mode === "string" ? ctx.mode : "";
+	const reachesAReader = !READER_TERMINAL_MODES.includes(mode);
+	return (line: string) => { if (reachesAReader) deps.log(line); };
+}
+
 type Dialogs = {
 	select: (title: string, options: string[], opts?: Record<string, unknown>) => Promise<string | undefined | null>;
 	confirm: (title: string, detail?: string) => Promise<boolean | undefined | null>;
@@ -457,19 +484,20 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 				reason: { type: "string", description: "Optional. Why this belongs to a session that does not exist yet (up to " + HANDOFF_REASON_BOUND + " characters). It travels with the ask for whoever reads the record; nothing branches on it." },
 			},
 		},
-		async execute(_id: string, params: Record<string, unknown>) {
+		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: SessionContext) {
+			const journal = journalForSession(deps, ctx);
 			const raw = params && typeof params.command === "string" ? params.command : "";
 			const command = raw.replace(/\s+/g, " ").trim();
 			const reason = String((params && params.reason) || "").replace(/\s+/g, " ").trim().slice(0, HANDOFF_REASON_BOUND);
 			if (handoff.armed) {
-				deps.log(HANDOFF_LOG + " refused: this session already armed an order, so a second command was not taken");
+				journal(HANDOFF_LOG + " refused: this session already armed an order, so a second command was not taken");
 				return textResult(
 					"next_session: refused, and nothing new was armed. This session already armed one order, and the command standing for it is: \u00ab" + handoff.command + "\u00bb An armed order is one next session of this conversation, written once at this run's ending - a second ask would replace that command in silence, and a run that changed its mind deserves to read what it would have replaced. This tool neither overwrites nor queues: finish this run, and the order stands as it was armed. What a spent order means for the session that already carried one is the bridge's reading, not something this process can undo.",
 					{ refused: true, armed: false, alreadyArmed: true, standingCommand: handoff.command },
 				);
 			}
 			if (command === "") {
-				deps.log(HANDOFF_LOG + " refused: no command was given, so there is nothing to hand to a later session");
+				journal(HANDOFF_LOG + " refused: no command was given, so there is nothing to hand to a later session");
 				return textResult(
 					"next_session: refused, and nothing was armed. The ask exists to hand a piece of work to a session that does not exist yet, and `command` was " + (raw === "" ? "absent" : "blank") + " - with no command there is nothing for that session to begin with. Send the instruction in your own words, up to " + HANDOFF_COMMAND_BOUND + " runes. `reason` stays optional.",
 					{ refused: true, armed: false },
@@ -477,7 +505,7 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 			}
 			if ([...command].length > HANDOFF_COMMAND_BOUND) {
 				const runes = [...command].length;
-				deps.log(HANDOFF_LOG + " refused: the command is " + runes + " runes, over the bound of " + HANDOFF_COMMAND_BOUND);
+				journal(HANDOFF_LOG + " refused: the command is " + runes + " runes, over the bound of " + HANDOFF_COMMAND_BOUND);
 				return textResult(
 					"next_session: refused, and nothing was armed. The command is " + runes + " runes, over the bound this tool holds (" + HANDOFF_COMMAND_BOUND + "), and it is carried whole rather than cut: a command trimmed by a tool is not the command its author wrote. Write it shorter, or name the file and the change you mean.",
 					{ refused: true, armed: false, commandRunes: runes, bound: HANDOFF_COMMAND_BOUND },
@@ -487,7 +515,7 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 			handoff.command = command;
 			handoff.reason = reason;
 			handoff.at = deps.now();
-			deps.log(HANDOFF_LOG + " armed: the next session of this conversation is asked for, the command is " + [...command].length + " runes" + (reason === "" ? "" : ", the reason given: " + reason) + "; the act is the bridge's, at this run's ending");
+			journal(HANDOFF_LOG + " armed: the next session of this conversation is asked for, the command is " + [...command].length + " runes" + (reason === "" ? "" : ", the reason given: " + reason) + "; the act is the bridge's, at this run's ending");
 			return textResult(
 				"next_session: armed. Nothing is opened by this call and nothing ends: the ask is this session's, and the act that carries it out is the bridge's - at this run's ending it ends the host of this conversation and raises a fresh session of it, whose first prompt is the command below, tagged as the bridge's own words. That moment is after this run ends, never during it, and this run keeps going: you are not being asked to stop, and the work you name will not be done by you now.\n" +
 					"The command, carried whole: \u00ab" + command + "\u00bb" + (reason === "" ? "" : "\nWhy it belongs to a later session: " + reason) + "\n" +
@@ -537,7 +565,8 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 				note: { type: "string", description: "Optional: the reader's ask in his own words, in one sentence. It is written into the marker and into the journal line so the restart has a reason attached that outlives this process; nothing branches on it, and leaving it out changes nothing about what the call does." },
 			},
 		},
-		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
+		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: SessionContext) {
+			const journal = journalForSession(deps, ctx);
 			const where = deps.restartMarkerFile();
 			const windowMs = deps.selfRestartWindowMs;
 			const now = deps.now();
@@ -549,7 +578,7 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 			if (marker && typeof marker.at === "number" && now - marker.at < windowMs) {
 				const since = now - marker.at;
 				const clearsAt = marker.at + windowMs;
-				deps.log(SELF_RESTART_LOG + " refused: the accepted ask of this project directory is " + clockWords(since) + " old and the window is " + clockWords(windowMs) + "; the next ask runs after " + new Date(clearsAt).toISOString());
+				journal(SELF_RESTART_LOG + " refused: the accepted ask of this project directory is " + clockWords(since) + " old and the window is " + clockWords(windowMs) + "; the next ask runs after " + new Date(clearsAt).toISOString());
 				return textResult(
 					"restart_host: refused, and no process ended. The last accepted ask for this project directory is " + clockWords(since) + " old, and the window this machine holds is " + clockWords(windowMs) + ": the next ask runs after " + new Date(clearsAt).toISOString() + ". The marker is " + where + "; it lives outside this process because the process that restarted is the one that must not restart again, and it is keyed to the project directory, so a second session working in the same directory shares the same window.\n" +
 						"What you may do: finish the turn and tell the reader the reload is waiting on the window; or ask again once it clears. What this tool never does is reach the service - a change to the bridge's own Go code is the reader's restart command, because that restart takes the bridge and every other chat with it.",
@@ -557,7 +586,7 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 				);
 			}
 			if (!ctx || typeof ctx.shutdown !== "function") {
-				deps.log(SELF_RESTART_LOG + " refused: this harness hands the extension no shutdown request, so no process could be ended and no marker was written");
+				journal(SELF_RESTART_LOG + " refused: this harness hands the extension no shutdown request, so no process could be ended and no marker was written");
 				return textResult(
 					"restart_host: refused, and nothing was written or ended. This harness gives the extension no shutdown request to make (`ctx.shutdown` is absent), so there is no way for this process to end itself politely - which is the only way this tool ends a host. In a terminal session of pi the same act is Ctrl+C or the reader's /quit; under the bridge, ask again from a session pi runs for the chat.",
 					{ refused: true, ended: false, markerWritten: false },
@@ -566,14 +595,14 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 			deps.writeJson(where, { at: now, windowMs: windowMs, note: note });
 			const written = deps.readJson(where);
 			if (!written || written.at !== now) {
-				deps.log(SELF_RESTART_LOG + " refused: the window marker at " + where + " did not read back, so the guard would not hold and no process ended");
+				journal(SELF_RESTART_LOG + " refused: the window marker at " + where + " did not read back, so the guard would not hold and no process ended");
 				return textResult(
 					"restart_host: refused, and no process ended. The window marker for this project directory could not be written and read back at " + where + ", and the window is the only machine-side guard this act has: an unguarded restart is one a run could repeat until the machine stops. Nothing armed, nothing ended.",
 					{ refused: true, ended: false, markerWritten: false, marker: where },
 				);
 			}
 			host.armed = true;
-			deps.log(SELF_RESTART_LOG + " armed: the host ends at this run's settle, the marker is " + where + " at " + new Date(now).toISOString() + ", window " + clockWords(windowMs) + (note === "" ? "" : ", the ask named: " + note) + ", so the next ask for this project directory runs after " + new Date(now + windowMs).toISOString());
+			journal(SELF_RESTART_LOG + " armed: the host ends at this run's settle, the marker is " + where + " at " + new Date(now).toISOString() + ", window " + clockWords(windowMs) + (note === "" ? "" : ", the ask named: " + note) + ", so the next ask for this project directory runs after " + new Date(now + windowMs).toISOString());
 			return textResult(
 				"restart_host: armed, nothing has ended yet. At this run's settle boundary pi will be asked to shut down - one request, made by the extension that armed it - so the answer you are writing reaches the reader before the process goes, and the session is not left marked running. The marker is at " + where + ", and the next ask for this project directory runs after " + new Date(now + windowMs).toISOString() + ".\n" +
 					"Before this turn ends, in English: say that this session's host is ending and why, and that a change to the bridge's Go code is still his restart command; ask nothing of him, because a question open when the host ends is closed as a refusal; end what matters now - commits, closed task rows - because the fresh process reads the code that is installed now, and the session record with it.",
@@ -592,14 +621,15 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
  * response, and the answer is the message that comes after it.
  */
 export function hostSettledGuard(deps: Deps, host: HostRestartState) {
-	return async function onSettled(_event: unknown, ctx: any): Promise<unknown> {
+	return async function onSettled(_event: unknown, ctx: SessionContext): Promise<unknown> {
+		const journal = journalForSession(deps, ctx);
 		if (!host.armed || host.requested) return undefined;
 		if (!ctx || typeof ctx.shutdown !== "function") {
-			deps.log(SELF_RESTART_LOG + " the run settled with the ask armed, but this harness hands the extension no shutdown request: nothing ends");
+			journal(SELF_RESTART_LOG + " the run settled with the ask armed, but this harness hands the extension no shutdown request: nothing ends");
 			return undefined;
 		}
 		host.requested = true;
-		deps.log(SELF_RESTART_LOG + " the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it");
+		journal(SELF_RESTART_LOG + " the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it");
 		ctx.shutdown();
 		return undefined;
 	};
@@ -733,13 +763,13 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// keeps. pi hands this boundary the run's own messages (docs/extensions.md: event.messages are the
 		// messages of that low-level run), so the measurement is made while the words are still here, and the
 		// entry that carries it outlives the process that writes it.
-		pi.on("agent_end", async (event: any) => {
-			stateRunEnding(pi, deps, (event && event.messages) || []);
+		pi.on("agent_end", async (event: any, ctx: SessionContext) => {
+			stateRunEnding(pi, deps, (event && event.messages) || [], ctx);
 			// Row 3.2 of bridge-tools-and-session-handoff (decision 3): the order a run armed is written here and
 			// nowhere else - at the boundary pi hands the run's own messages, beside the statement of the ending.
 			// Written from the tool call it would sit before this run's messages in the record, and the bridge
 			// reads an order by where it stands after the run it belongs to.
-			stateSessionHandoff(pi, deps, handoff);
+			stateSessionHandoff(pi, deps, handoff, ctx);
 		});
 	}
 }
@@ -900,10 +930,16 @@ export function runEndingStatement(deps: Deps, messages: any[]): RunEndingStatem
  * that cannot be written is named rather than dropped, because the bridge's next question is whether an order
  * stands for this conversation at all.
  */
-function stateSessionHandoff(pi: PiHost, deps: Deps, handoff: HandoffState) {
+/**
+ * The ctx is pi's own context for the session, handed to every event handler (ExtensionHandler at
+ * dist/core/extensions/types.d.ts:1232). Its mode is what says whether a reader of this process's error stream
+ * exists at all; row 2.2 of that change is the row that reads it. It is named with a leading underscore until then.
+ */
+function stateSessionHandoff(pi: PiHost, deps: Deps, handoff: HandoffState, ctx?: SessionContext) {
+	const journal = journalForSession(deps, ctx);
 	if (!handoff.armed) return;
 	if (typeof pi.appendEntry !== "function") {
-		deps.log(HANDOFF_LOG + " not written: this harness gives the extension no appendEntry, so the order this run armed stands in no record a later process can read");
+		journal(HANDOFF_LOG + " not written: this harness gives the extension no appendEntry, so the order this run armed stands in no record a later process can read");
 		return;
 	}
 	const order = { command: handoff.command, reason: handoff.reason, at: handoff.at === null ? deps.now() : handoff.at };
@@ -911,15 +947,16 @@ function stateSessionHandoff(pi: PiHost, deps: Deps, handoff: HandoffState) {
 		pi.appendEntry(HANDOFF_ENTRY_TYPE, order);
 	}
 	catch (e: unknown) {
-		deps.log(HANDOFF_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
+		journal(HANDOFF_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
 		return;
 	}
-	deps.log(HANDOFF_LOG + " written: one " + HANDOFF_ENTRY_TYPE + " entry carrying a " + [...order.command].length + "-rune command at " + new Date(order.at).toISOString() + ", appended at this run's ending where the bridge reads it");
+	journal(HANDOFF_LOG + " written: one " + HANDOFF_ENTRY_TYPE + " entry carrying a " + [...order.command].length + "-rune command at " + new Date(order.at).toISOString() + ", appended at this run's ending where the bridge reads it");
 }
 
-function stateRunEnding(pi: PiHost, deps: Deps, messages: any[]) {
+function stateRunEnding(pi: PiHost, deps: Deps, messages: any[], ctx?: SessionContext) {
+	const journal = journalForSession(deps, ctx);
 	if (typeof pi.appendEntry !== "function") {
-		deps.log(RUN_ENDING_LOG + " not written: this harness gives the extension no appendEntry, so nothing states this run's ending in the agent's own record, and a bridge that later finds this process gone has only the fact of the exit to decide from");
+		journal(RUN_ENDING_LOG + " not written: this harness gives the extension no appendEntry, so nothing states this run's ending in the agent's own record, and a bridge that later finds this process gone has only the fact of the exit to decide from");
 		return;
 	}
 	let statement: RunEndingStatement;
@@ -927,15 +964,15 @@ function stateRunEnding(pi: PiHost, deps: Deps, messages: any[]) {
 		statement = runEndingStatement(deps, messages);
 	}
 	catch (e: unknown) {
-		deps.log(RUN_ENDING_LOG + " not written: measuring this run's ending failed - " + (e instanceof Error ? e.message : String(e)) + ", and no statement was made about it");
+		journal(RUN_ENDING_LOG + " not written: measuring this run's ending failed - " + (e instanceof Error ? e.message : String(e)) + ", and no statement was made about it");
 		return;
 	}
 	try {
 		pi.appendEntry(RUN_ENDING_ENTRY_TYPE, statement);
 	}
 	catch (e: unknown) {
-		deps.log(RUN_ENDING_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
+		journal(RUN_ENDING_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
 		return;
 	}
-	deps.log(RUN_ENDING_LOG + " stated: kind=" + statement.kind + " answer=" + statement.wroteAnswer + " runes=" + statement.answerRunes + " stop=" + statement.stopReason + " restartAsked=" + statement.restartAsked + " - written into the agent's own record as a " + RUN_ENDING_ENTRY_TYPE + " entry, where a later process can read it");
+	journal(RUN_ENDING_LOG + " stated: kind=" + statement.kind + " answer=" + statement.wroteAnswer + " runes=" + statement.answerRunes + " stop=" + statement.stopReason + " restartAsked=" + statement.restartAsked + " - written into the agent's own record as a " + RUN_ENDING_ENTRY_TYPE + " entry, where a later process can read it");
 }

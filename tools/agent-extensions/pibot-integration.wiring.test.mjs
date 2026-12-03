@@ -539,3 +539,77 @@ test("a statement that cannot be written is said out loud and costs nothing else
 	assert.match(blindLogged, /run-ending: .*no .*appendEntry/, "and the missing tool is named, so a bridge that decides the ending alone can say why: " + blindLogged);
 });
 
+// Change the-agent-extensions-stop-writing-into-the-readers-terminal, row 1.1: the same boundary of one run,
+// seen from the two sessions it has to tell apart. The line these cases look for is the unit's own sentence at
+// pibot-integration.ts:940. A session the bridge launched hands its streams to a reader that logs every line
+// (internal/agent/pi/client.go:184-240, and the process is launched with --mode rpc at :277); a session the
+// reader is looking at has no such reader, and pi 1.8.0 rebinds standard output onto the raw stderr writer
+// (dist/core/output-guard.js, takeOverStdout), so the same line is drawn over the reader's input field.
+test("a session the bridge launched keeps its journal line for the reader of the stream (1.1)", async () => {
+	const f = restartHarness();
+	const handlers = {};
+	const appended = [];
+	activate({
+		registerTool: () => undefined,
+		on: (name, fn) => { handlers[name] = fn; },
+		appendEntry: (customType, data) => { appended.push({ customType: customType, data: data }); },
+	}, f.deps);
+	await handlers.agent_end({ type: "agent_end", messages: [] }, { cwd: "/tmp", mode: "rpc" });
+	const lines = f.lines.filter((l) => l.startsWith("run-ending:"));
+	assert.equal(lines.length, 1, "a run whose session hands its streams to the daemon that logs them owes that daemon one line: " + f.lines.join(" | "));
+	assert.match(lines[0], /^run-ending: (stated|not written):/, "and it is the family that reading exists for: " + lines[0]);
+	assert.equal(appended.length, 1, "and the statement of the ending stands in the record beside it: " + JSON.stringify(appended.map((e) => e.customType)));
+	console.log("JOURNAL LINE mode=rpc line=" + lines[0].slice(0, 72));
+});
+
+test("a session the reader is looking at is left its own streams (1.1)", async () => {
+	const f = restartHarness();
+	const handlers = {};
+	const appended = [];
+	activate({
+		registerTool: () => undefined,
+		on: (name, fn) => { handlers[name] = fn; },
+		appendEntry: (customType, data) => { appended.push({ customType: customType, data: data }); },
+	}, f.deps);
+	await handlers.agent_end({ type: "agent_end", messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "An answer the reader is reading." }] }] }, { cwd: "/tmp", mode: "tui" });
+	const lines = f.lines.filter((l) => l.startsWith("run-ending:"));
+	assert.equal(lines.length, 0, "nothing of this unit's journal is written into the streams of the session the reader is looking at: " + f.lines.join(" | "));
+	assert.equal(appended.length, 1, "and the fact that line stated is carried by the entry the session keeps: " + JSON.stringify(appended.map((e) => e.customType)));
+	console.log("JOURNAL LINE mode=tui linesWritten=" + f.lines.length + " entries=" + appended.map((e) => e.customType).join(","));
+});
+
+// Row 2.2 of the-agent-extensions-stop-writing-into-the-readers-terminal: the same rule for the lines a tool call
+// writes, not only for the ones the run's ending writes. The refusal texts these cases assert are the ones the
+// reader already reads as the answer of his call (pibot-integration.ts:552-580, 465-490), which is why the journal
+// copy of them is what may be held back from a terminal.
+test("a tool refusal of the reader's own terminal is carried by its answer and not by his streams (2.2)", async () => {
+	const f = restartHarness();
+	const restart = tool(f, "restart_host");
+	const handOff = tool(f, "next_session");
+	const first = await restart.execute("r1", { note: "reload the extension" }, undefined, undefined, { shutdown: () => { f.shuts++; }, mode: "tui" });
+	assert.equal(f.shuts, 0, "the ask arms an act this run never performs: " + text(first).slice(0, 120));
+	const second = await restart.execute("r2", { note: "again" }, undefined, undefined, { shutdown: () => { f.shuts++; }, mode: "tui" });
+	assert.match(text(second), /refused/, "and the second ask inside the window is refused: " + text(second).slice(0, 180));
+	const asked = await handOff.execute("h1", { command: "Report what the session before you changed." }, undefined, undefined, { mode: "tui" });
+	assert.equal(asked.details.armed, true, "the hand-off ask still arms: " + JSON.stringify(asked.details));
+	const lines = f.lines.filter((l) => l.startsWith("self-restart:") || l.startsWith("hand-off:"));
+	assert.equal(lines.length, 0, "while none of it is written into the streams of the session the reader is looking at: " + lines.join(" | "));
+	console.log("TOOL LINES mode=tui linesWritten=" + f.lines.length);
+});
+
+test("the same refusals of a session whose streams the daemon logs still reach that journal (2.2)", async () => {
+	const f = restartHarness();
+	const restart = tool(f, "restart_host");
+	const handOff = tool(f, "next_session");
+	const rpcCtx = { shutdown: () => { f.shuts++; }, mode: "rpc" };
+	await restart.execute("r1", {}, undefined, undefined, rpcCtx);
+	const second = await restart.execute("r2", {}, undefined, undefined, rpcCtx);
+	assert.match(text(second), /refused/, "the window refusal is the same refusal: " + text(second).slice(0, 160));
+	await handOff.execute("h1", { command: "Report what the session before you changed." }, undefined, undefined, rpcCtx);
+	const restartLines = f.lines.filter((l) => l.startsWith("self-restart:"));
+	const handOffLines = f.lines.filter((l) => l.startsWith("hand-off:"));
+	assert.equal(restartLines.length, 2, "the daemon keeps both restart lines of that session - armed and refused: " + f.lines.join(" | "));
+	assert.equal(handOffLines.length, 1, "and the hand-off line it armed: " + f.lines.join(" | "));
+	console.log("TOOL LINES mode=rpc selfRestart=" + restartLines.length + " handOff=" + handOffLines.length);
+});
+

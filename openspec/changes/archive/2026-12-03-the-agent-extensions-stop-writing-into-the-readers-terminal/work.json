@@ -1,0 +1,84 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs",
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "Today the writer is `log: (line: string) => { console.error(line); }` at tools/agent-extensions/pibot-integration.ts:346, and the stamping hook `pi.on(\"agent_end\", async (event) => ...)` at :736-741 ignores the ctx pi hands every handler (`ExtensionHandler` at pi 1.8.0 dist/core/extensions/types.d.ts:1232, `mode: ExtensionMode` at :242).",
+        "Why a console line lands in the reader's input area: pi 1.8.0 `dist/core/output-guard.js` `takeOverStdout` rebinds `process.stdout.write` to the raw stderr writer. The reader reported a `run ending ...` line in his input field on 2026-12-03.",
+        "The fixture line is copied from the unit's own sentence at :940 (`run-ending: stated: kind=... answer=... runes=... stop=... restartAsked=...`), not written from memory.",
+        "The wiring file already asserts the appended entries at :279, :325, :383 (`pibot:run-ending`, `pibot:session-handoff`); the new cases keep those assertions and add a capture of what reached the process error stream."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.wiring.test.mjs"
+      ],
+      "notes": [
+        "The red is taken against the unmodified unit: the writer at :346 has not moved, so no older commit is needed to re-take it.",
+        "The rpc case is the guard that pins the bridge's copy of the line; it is expected to pass before the writer changes and after it."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "The two mode reads answer different questions: :722 maps the codemode setting through `unit-support-core.js:81-85` (`on` to `plain-tools`, else `codemode-only`) and that answer defers tools at :693-694. The journal destination needs the run mode, `ctx.mode`, which pi hands every handler (`ExtensionHandler` at dist/core/extensions/types.d.ts:1232, `ExtensionMode = tui | rpc | json | print` at :237).",
+        "The stamping hook at :736-741 is `pi.on(\"agent_end\", async (event) => ...)` - it takes no ctx today; `agent_settled` at :731 already takes one."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "The writer is `deps.log` (`defaultDeps` at :346 writes `console.error`), and the wiring tests inject their own `log` to capture lines - so the mode test has to stand between the stamping call and `deps.log`, not inside `defaultDeps` alone, or an injected capture would decide the destination.",
+        "design.md decision 4: an unread mode keeps today's behaviour, so a harness-less test host still writes. The families and the wording of the lines stay word for word (decision 5)."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/agent/pi/stderr_journal_test.go",
+        "internal/manager/selfrestart_exit_test.go",
+        "internal/manager/selfrestart_end_test.go"
+      ],
+      "notes": [
+        "The three cases that stand for the daemon reading the agent process's error stream are `TestTheAgentProcessOwnErrorStreamReachesTheDaemonJournalWhileItStillLives`, `TestTheQuietProcessAddsNothingToTheJournal`, `TestTheTailOfTheErrorStreamRidesInTheAnswerThatReportsTheProcessGone` (internal/agent/pi/stderr_journal_test.go). This change writes no Go code; the row is the integration check that the daemon's copy is intact.",
+        "Measured today: the manager tests count the bridge's own labels - `countLines(logs, \"self-restart exit chat=4322\")` at internal/manager/selfrestart_exit_test.go:88,110,137 - not the unit's `self-restart:` lines, so they stand for the restart and wake-up behaviour and are run unchanged."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/install.sh"
+      ],
+      "notes": [
+        "The installer's own header states why the layout is not cosmetics: pi takes every top-level .ts/.js of the directory it discovers extensions in as an extension of its own, so each unit lives in its own directory with its own entry point, named by the manifest.",
+        "Measured today: `~/.pi/agent/packages/pibot-agent/units/pibot-integration/index.ts` is byte-identical to `tools/agent-extensions/pibot-integration.ts` - sha256 be1aee62bd25e6014b80bdf87a5f256fcdedfb29edf413b1f2117042dc574baa - so the installed copy is the one this change modifies, and the change is not live on the machine until this row runs."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T17:55:21Z",
+      "set_by": "the reader",
+      "reason": "He read the measured report of 2026-12-03 - pi's takeOverStdout rebinds standard output onto stderr; pibot-integration.ts:346 writes its journal with console.error; the run-ending / self-restart / hand-off families at 465-940; client.go:184-240 reads that stream into the daemon log - and answered: \"открывай\"."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: He read the measured report of 2026-12-03 - pi's takeOverStdout rebinds standard output onto stderr; pibot-integration.ts:346 writes its journal with console.error; the run-ending / self-restart / hand-off families at 465-940; client.go:184-240 reads that stream into the daemon log - and answered: \"открывай\".",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T17:55:21Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23c6a-3206-76fa-bf3e-5ceab5615748"
+    }
+  ]
+}
