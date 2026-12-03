@@ -174,16 +174,22 @@ func StatusElements() []StatusElement {
 	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress, ElementPublished}
 }
 
-// ParseStatusElement resolves a name a menu or a command sent. An unknown name is
-// reported rather than answered with a default: a settings press that names no element
-// is a bug worth seeing, not one to absorb.
+// ParseStatusElement resolves a name a menu or a command sent, out of the canonical order
+// StatusElements lists: the name a row carries and the name a setting resolves are one name,
+// so an element cannot join the list a reader is shown and stay unreachable to the door that
+// keeps his choice. An unknown name is reported rather than answered with a default: a
+// settings press that names no element is a bug worth seeing, not one to absorb.
+// The resolver reads the canonical list rather than spelling its own, because a second list is
+// where that gap opens - measured 2026-12-03 on a reader's press of Published status -> off,
+// refused with "the parts it holds are state, project, context, tokens, session, change,
+// progress, published" while the resolver refused the last of the names it had just printed.
 func ParseStatusElement(name string) (StatusElement, bool) {
-	switch StatusElement(name) {
-	case ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress:
-		return StatusElement(name), true
-	default:
-		return "", false
+	for _, held := range StatusElements() {
+		if held == StatusElement(name) {
+			return held, true
+		}
 	}
+	return "", false
 }
 
 // StatusPosition is where an element sits relative to the run's streamed output.

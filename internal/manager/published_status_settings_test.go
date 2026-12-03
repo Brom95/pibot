@@ -3,6 +3,7 @@
 package manager
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -72,5 +73,61 @@ func TestAChatDocumentWrittenBeforeThisElementExistedLeavesThePublishedElementVi
 	}
 	if got := back.Position(ElementPublished); got != StatusLineDefaultPosition {
 		t.Fatalf("the published element sits at %q, want the default every element starts at", got)
+	}
+}
+
+// TestEveryElementTheSettingsListResolvesFromTheNameTheirOwnMenuSends is the guard for the class the
+// published element fell into: the name a menu row carries and the name a setting resolves are one name,
+// so an element cannot join the list a reader is shown and stay unreachable to the door that keeps his
+// choice.
+func TestEveryElementTheSettingsListResolvesFromTheNameTheirOwnMenuSends(t *testing.T) {
+	for _, held := range StatusElements() {
+		got, ok := ParseStatusElement(string(held))
+		if !ok {
+			t.Errorf("%q is listed among the elements a status line is made of and refused as a name a press may carry: the row is shown to the reader and the choice he makes on it reaches nothing", held)
+			continue
+		}
+		if got != held {
+			t.Errorf("the name %q resolved to %q", held, got)
+		}
+	}
+}
+
+// TestAPressOnThePublishedElementReachesTheCentreDoorAndStands is the reader's own path measured end to
+// end: the menu sends the element name, the centre's door resolves it, and the choice is read back after a
+// restart. Written after a reader pressed Published status -> off twice and the element stayed in his line.
+func TestAPressOnThePublishedElementReachesTheCentreDoorAndStands(t *testing.T) {
+	centre, store := statuslineTestCentre(t, 118)
+	ctx := context.Background()
+	conv := statuslineConv(118)
+
+	if err := centre.SetStatusElementVisibility(ctx, conv, string(ElementPublished), false); err != nil {
+		t.Fatalf("the centre refused a press naming the element it itself lists: %v", err)
+	}
+	if err := centre.SetStatusElementPosition(ctx, conv, string(ElementPublished), string(PositionHeader)); err != nil {
+		t.Fatalf("the centre refused to move the element it itself lists: %v", err)
+	}
+
+	restarted := NewCentre(NewBindings(), mustDetailStore(t), &recordingReporter{}).WithChatState(NewStateStore(store.Path()))
+	restarted.Bindings().Replace(mustReloadChats(t, store))
+	got, err := restarted.StatusSettings(ctx, conv)
+	if err != nil {
+		t.Fatalf("the restarted centre refused StatusSettings: %v", err)
+	}
+	var seen bool
+	for _, element := range got.Elements {
+		if element.Name != string(ElementPublished) {
+			continue
+		}
+		seen = true
+		if element.Visible {
+			t.Errorf("the reader hid the published element and the settings answer it as shown: %+v", element)
+		}
+		if element.Position != string(PositionHeader) {
+			t.Errorf("the reader put the published element in the header and it reads at %q: %+v", element.Position, element)
+		}
+	}
+	if !seen {
+		t.Errorf("the settings answer carries no published element at all: %+v", got.Elements)
 	}
 }
