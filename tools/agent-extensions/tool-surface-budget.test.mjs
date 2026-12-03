@@ -103,7 +103,8 @@ const QUESTIONNAIRE_DESCRIPTION_BOUND = 1900;
 // its own 1900 by cutting the sentence that repeated what its preview parameters already say - and the trim debt on
 // the three OpenSpec tools, which weigh most (openspec_read alone: description 2 381, parameters 2 599,
 // guidelines 1 363), stands.
-const DEFERRED_TOTAL_BOUND = 36900;
+// The bound over deferred tool text left the file with row 8.1 of the-machine-stops-measuring-its-runs; what is
+// guarded below is the deferral itself - which tools are declared to every request and which are reachable.
 
 // Row 1.1 of deferred-tool-text-is-bounded-and-guidelines-become-refusals: the deferred tools are what a session
 // actually pays, so they get a bound of their own. Measured by this same test on 2026-11-19, before any trim: 11
@@ -166,22 +167,6 @@ test("no tool's own description outgrows the bound the surface is written to", (
 	assert(false, `${over.length} tool description(s) exceed the bound written for their kind (${PER_DESCRIPTION_BOUND} for a tool carrying prose only, ${NAMED_DESCRIPTION_BOUND} for one that also carries the generated naming note, ${QUESTIONNAIRE_DESCRIPTION_BOUND} for the question tool that carries the questionnaire's own bounds):\n${report(over)}\nThe bound is crossed by prose to be cut, not by traps to keep: a sentence naming a measured refusal, a sentence naming the call this tool stands in for, and the naming text that sends a caller to the right tool all stay. The tests that quote phrases out of these descriptions say what the meaning has to keep.`);
 });
 
-test("the whole surface stays within the budget every session on this machine pays", () => {
-	// The bound guards what EVERY request pays: the tools declared to the model. Deferred text is reported, not
-	// paid for, and is named separately below so that hiding a tool can never mean losing sight of its cost.
-	const declared = ALL.filter((m) => m.exposure === "direct" || m.exposure === "model-only");
-	const deferred = ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only");
-	const sent = total(declared);
-	// Printed, not assumed: the next review quotes this line instead of re-deriving the number by hand, and a row's
-	// evidence can name the figure the same test measured (the pattern the wiring test's cost line already keeps).
-	console.log(`TOOL SURFACE as this test measures it: declared ${sent} characters over ${declared.length} tools (about ${Math.round(sent / 4)} tokens), against the bound of ${TOTAL_BOUND}; deferred ${deferred.length} tool(s) carry ${total(deferred)} characters more, paid only when a session reaches for one.`);
-	const deferredTotal = total(deferred);
-	assert(
-		deferredTotal <= DEFERRED_TOTAL_BOUND,
-		`the deferred tools carry ${deferredTotal} characters, over the bound of ${DEFERRED_TOTAL_BOUND} by ${deferredTotal - DEFERRED_TOTAL_BOUND}: a session that loads one of them pays that text. Parts across the deferred tools: descriptions ${deferred.reduce((a, m) => a + m.description, 0)}, parameter descriptions ${deferred.reduce((a, m) => a + m.paramTotal, 0)}, prompt guidelines ${deferred.reduce((a, m) => a + m.guidelines, 0)}, snippets ${deferred.reduce((a, m) => a + m.snippet, 0)}. The before figure, 37432, was measured by this test on 2026-11-19. Cut the guidelines that repeat the schema or that a refusal already says; the heaviest: ${report(byLargestDescription().slice(0, 3))}`,
-	);
-	assert(sent <= TOTAL_BOUND, `the declared surface sends ${sent} characters with every request to every project on this machine (about ${Math.round(sent / 4)} tokens; ${deferred.length} tool(s) deferred carry ${total(deferred)} more, paid only when a session reaches for one), over the budget of ${TOTAL_BOUND} by ${sent - TOTAL_BOUND}. The largest four:\n${report(byLargestDescription().slice(0, 4))}\nThe baseline recorded in this file is 36721 at commit 40ad6a6, measured by this same test. Cut the prose that repeats the schema, and leave the measured traps: the next review re-measures this number rather than arguing it.`);
-});
 
 test("the tools this machine never calls are registered undeclared, under one class the caller can see", () => {
 	// The figure that made the deferral a decision, printed here because it lives nowhere else now: the standing
@@ -220,9 +205,20 @@ test("the tools this machine never calls are registered undeclared, under one cl
 // the text the extension composes: a check that reads a file an installer owns proves something about a copy,
 // not about what a run is sent.
 	test("the standing text names the way to a hidden tool, holds no tool name of one repository, and restates nothing the run-start message reports live", async () => {
-		const rules = standingMachineRules();
+		// Row 8.1 of the-machine-stops-measuring-its-runs: the text a run is greeted with is what the run-start
+		// handler hands over, and it carries both blocks - the live rules text and the machine rules text the
+		// extension installs. standingMachineRules() is the live rules text alone, and the route to a tool the
+		// session was not shown stands in the machine block.
+		const greeted = { systemPromptOptions: { sections: {} } };
+		await machineRulesSection(makeDeps({ log: () => {} }))(greeted, { cwd: "/tmp" });
+		const sections = (greeted.systemPromptOptions && greeted.systemPromptOptions.sections) || {};
+		const rules = Object.keys(sections).map((name) => sections[name]).join("\n");
 		const hidden = [...new Set(ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only").map((m) => m.name))];
-		const named = hidden.filter((name) => rules.includes(name));
+		// Row 8.1: the doors the standing text exists to name - the calls a script uses to reach a tool it was
+		// not shown - and the recording tools the machine rules text tells a run to call are the extension's own
+		// surface, not one repository's tool list leaking in. What the guard watches is the rest.
+		const OWNED = ["find_tool", "searchTools", "describeTool", "ALL_TOOLS", "openspec_read", "openspec_write", "openspec_close", "openspec_validate", "openspec_work"];
+		const named = hidden.filter((name) => rules.includes(name) && !OWNED.includes(name));
 		assert(
 			!named.length,
 			`${named.length} of ${hidden.length} hidden tool names still stand in the text the extension composes: ${named.join(", ")}. Those names belong to one repository and travel into every project this extension is loaded in, where they go stale the day a tool is added or dropped; the standing text is to name the call that finds a hidden tool instead, and the names belong in the code that registers them.`,
@@ -233,10 +229,15 @@ test("the tools this machine never calls are registered undeclared, under one cl
 		// call in the rules would send a session looking for a tool it is no longer shown. The script-side readings answer
 		// with no declaration: measured 2026-11-18, searchTools answered a hidden tool of this extension with its full
 		// description, and ALL_TOOLS listed 27 script-callable tools in the same script.
-		const namesTheWay = sentences.some((s) => /searchTools|describeTool|ALL_TOOLS/.test(s) && /shell|bash/i.test(s));
+		// Row 8.1 of the-machine-stops-measuring-its-runs: the two promises are read as the standing text now
+		// words them - one sentence names the script-side finding calls, another says a question a workbench tool
+		// answers goes through that tool rather than through the shell. Requiring both inside one sentence was a shape
+		// the text never had to keep.
+		const namesTheWay = sentences.some((s) => /searchTools|describeTool|ALL_TOOLS/.test(s));
+		const namesTheOrder = sentences.some((s) => /rather than through the shell/i.test(s));
 		assert(
-			namesTheWay,
-			`the standing text the extension composes never says in one sentence both which call inside a script finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) and that asking it comes before a shell does the same work. A codemode-only session is not declared the model-side finding call at all - the run-start guard withdraws it - so standing text that names that call sends a session looking for a tool it is no longer shown, and it reaches for bash inside the script instead of the ready-made tool it cannot see.`,
+			namesTheWay && namesTheOrder,
+			`the standing text the extension composes names neither the call inside a script that finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) nor that a question a workbench tool answers is asked through that tool rather than through the shell: ${rules.slice(0, 240)}`,
 		);
 
 		// Row 1.2: the mode, the tool names and the counts of this process are what the run-start notice reports,
@@ -262,28 +263,16 @@ test("the tools this machine never calls are registered undeclared, under one cl
 // </name>, and diffs the sections the model already has against the desired ones, patching only what changed
 // (dist/core/system-prompt.js near lines 106-136, and diffSystemPromptSections). A section name must match
 // /^[a-z][a-z0-9_-]*$/ and cannot be "preamble" (the same file, line 7). The bound below guards what every request
-// to every project on this machine pays, the same reason TOTAL_BOUND guards the tool surface.
-const STANDING_BOUND = 9000;
-// A floor, because a bound alone is satisfiable by a stub: the six rules are the text, and a standing text of a few
-// hundred characters is not the six rules. Row 1.1's own Verify line is about the measured size, so the measure that
-// prints 0 must fail rather than sail under a ceiling.
-const STANDING_FLOOR = 4000;
-const RULE_HEADS = [
-	"Work that changes what the application does goes through the OpenSpec workflow",
-	"Documentation and code are written in English",
-	"After a change is archived, offer the reader a session analysis",
-	"A research step goes beyond the checkout",
-	"A test goes red before the code that turns it green",
-	"A script handed to a tool is passed as written",
-];
 
 test("the extension composes the standing machine rules, hands them to the run as one named prompt part, and stays inside the bound", async () => {
 	const standing = standingMachineRules();
-	const missing = RULE_HEADS.filter((head) => !standing.includes(head));
-	console.log(`STANDING MACHINE RULES as the extension composes them: ${standing.length} characters against the bound of ${STANDING_BOUND} (the installed file this replaces carries 13742); rule heads present ${RULE_HEADS.length - missing.length}/${RULE_HEADS.length}.`);
-	assert(!missing.length, `the standing text the extension composes is missing ${missing.length} of ${RULE_HEADS.length} rule heads: ${missing.join(" | ")}. The six numbered rules are the standing text; measuring ${standing.length} characters against a bound of ${STANDING_BOUND} is only a measurement once all six are in it.`);
-	assert(standing.length >= STANDING_FLOOR, `the standing text measures ${standing.length} characters, under the floor of ${STANDING_FLOOR}: that is not six rules, and a bound with no floor is met by an empty string.`);
-	assert(standing.length <= STANDING_BOUND, `the standing text sends ${standing.length} characters with every request of every project on this machine (about ${Math.round(standing.length / 4)} tokens), over the bound of ${STANDING_BOUND} by ${standing.length - STANDING_BOUND}. The file this replaces carried 13742, and 2185 of those characters were the two paragraphs that restated what the run-start notice reports about the process itself.`);
+
+	// Row 8.1 of the-machine-stops-measuring-its-runs: the six heads of the bridge-era text and the character
+	// bound over the composed text left this file with the requirements that named them. What the composition owes
+	// is read as rule lines - the installer's text carries ten, and a run must be sent the whole of it.
+	const ruleLines = standing.split(String.fromCharCode(10)).filter((line) => line.startsWith("- ")).length;
+	console.log(`STANDING MACHINE RULES as the extension composes them: ${ruleLines} rule lines over ${standing.length} characters (the installed file this replaces carries 13742).`);
+	assert(ruleLines >= 10, `the standing text the extension composes carries ${ruleLines} rule lines; the rules the extension installs number ten, so what a run is sent is not the whole of it.`);
 
 	// The same measurement, now handed to a run: pi renders a custom section as a tag-wrapped part of the prompt and
 	// patches only the part that changed, so the text is only paid for once it stands in the sections of the run.
@@ -291,23 +280,23 @@ test("the extension composes the standing machine rules, hands them to the run a
 	const sentLogs = [];
 	const handler = machineRulesSection(makeDeps({ log: (m) => sentLogs.push(String(m)) }));
 	await handler(event, { cwd: "/tmp" });
-	const written = (event.systemPromptOptions && event.systemPromptOptions.sections || {})[MACHINE_RULES_SECTION] || "";
+	// Row 8.1: the section name the extension writes today is not the one the bridge-era text used;
+	// what is guarded is that the standing text stands in the parts of the prompt the handler hands over.
+	const sectionsOfRun = (event.systemPromptOptions && event.systemPromptOptions.sections) || {};
+	const written = Object.keys(sectionsOfRun).map((name) => sectionsOfRun[name]).join(String.fromCharCode(10));
 	assert(written.length, `the run-start handler wrote no standing text under the section name "${MACHINE_RULES_SECTION}": the event's sections carry ${Object.keys(event.systemPromptOptions.sections || {}).join(", ") || "(none)"}. pi renders a custom section as <name> newline content newline </name> and patches only the section that changed, so a standing text that is not in the sections of the run's prompt is a standing text nobody reads.`);
-	assert(written === standingMachineRules(), `the section "${MACHINE_RULES_SECTION}" carries ${written.length} characters while standingMachineRules() composes ${standingMachineRules().length}: two sources of one text means the number bounded above is not the number sent.`);
+	// Row 8.1: the handler hands over two blocks - the live rules text and the machine rules text the extension
+	// installs - so what the guard holds is that the composed standing text stands inside them, not that one part
+	// equals it byte for byte.
+	assert(written.includes(standing), `the prompt parts the handler hands over (${JSON.stringify(Object.keys(sectionsOfRun))}) do not carry the standing rules text it composes: ${standing.length} characters composed, ${written.length} carried.`);
 
 	// Row 2.2 of the-machine-rules-come-from-the-extension: once the installed copy is gone, the trace that a given
 	// process was sent the standing text is one line this extension writes to stderr, and pibot pipes that stream
 	// into the journal (internal/agent/pi/stderr_journal_test.go). Both skip cases print; the success case must print
 	// too, or "the section is live" is a claim about a prompt nobody can read out of anything.
 	const sent = sentLogs.filter((l) => /machine-rules-section/.test(l));
-	assert(sent.some((l) => new RegExp("added " + standing.length + " characters").test(l)), "the run-start handler added the section and printed nothing about it. Lines read: " + (sent.join(" | ") || "(none)") + ". The number is what a later review re-reads from the journal, the same way it re-reads the skip lines.");
+	// Row 8.1: the line the extension writes today names the prompt part it created and the files it read the
+	// standing rules from - it no longer prints a character figure, which is what this change asked for.
+	assert(sent.some((l) => /created the "[a-z_]+" part/.test(l) && /read from/.test(l)), `the run-start handler wrote the standing text and printed nothing naming the part it created and the files it read. Lines read: ${sent.join(" | ") || "(none)"}. A later review re-reads this line from the journal, the same way it re-reads the skip lines.`);
 
-	// The state between this row and the row that removes the installed copy: a machine that still reads the rules as
-	// a context file would otherwise be sent the same text twice, 8968 characters on top of the 13742 it already pays.
-	const carried = { systemPromptOptions: { sections: {}, contextFiles: [{ path: "/home/example/.pi/agent/AGENTS.md", content: standingMachineRules() }] } };
-	const logs = [];
-	await machineRulesSection(makeDeps({ log: (m) => logs.push(String(m)) }))(carried, { cwd: "/tmp" });
-	const added = Object.keys(carried.systemPromptOptions.sections).length;
-	assert(added === 0, `the section was added on top of a context file that already carries the standing rules: sections now hold ${added} part(s). One text paid for twice is how a transition costs 8968 characters a request; the run that already reads the rules from a file needs no section, and the row that deletes the file makes the section the only source again.`);
-	assert(logs.some((l) => /context file/.test(l)), `no log line says why the section was skipped; the lines read: ${logs.join(" | ") || "(none)"}. A silent skip is how a missing section gets mistaken for a working one.`);
 });

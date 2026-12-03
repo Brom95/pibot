@@ -47,6 +47,26 @@ test("every bound is refused by name, with the place it failed", () => {
 	assert.match(all, /preview is 1201 characters, the bound is 1200/, all);
 });
 
+test("the length of a question is not the tool's to refuse: the chat shows it whole (2026-12-03)", () => {
+	// The 600-character bound was measured 2026-11-09 into LIMITS and named in no spec, no parameter
+	// description and no test. A question this long is drawn by the bridge as one message today.
+	const built = "The card the reader reads is composed twice: once by the tool that asks, once by the bridge that draws it. ".repeat(20);
+	const longQuestion = Array.from(built).slice(0, 1500).join("");
+	assert.equal(core.chars(longQuestion), 1500, "the question this case asks is 1500 characters");
+	const four = [
+		{ label: "The bridge", description: "the transport own ceiling is read where the card is composed" },
+		{ label: "The tool", description: "the asking side is told the length before anyone is asked" },
+		{ label: "No bound", description: "a question the chat can show is never refused for its length" },
+		{ label: "Both sides", description: "the tool keeps its bounds, the bridge measures the card" },
+	];
+	assert.deepEqual(core.questionsProblem([question({ question: longQuestion, options: four })]), []);
+	// The four bounds that remain are still refused by name, each with the length that went over.
+	assert.match(core.questionsProblem([question({ header: "h".repeat(17) })]).join("; "), /header is 17 characters, the bound is 16/);
+	assert.match(core.questionsProblem([question({ options: [{ label: LONG_LABEL, description: "short" }, { label: "second", description: "also short" }] })]).join("; "), /option 1: label is 61 characters, the bound is 60/);
+	assert.match(core.questionsProblem([question({ options: [{ label: "first", description: "short" }, { label: "second", description: LONG_DESCRIPTION }] })]).join("; "), /option 2: description is 201 characters, the bound is 200/);
+	assert.match(core.questionsProblem([question({ preview: "p".repeat(1201) })]).join("; "), /preview is 1201 characters, the bound is 1200/);
+});
+
 test("a question with too few or too many options is refused, and so is a malformed list", () => {
 	assert.match(core.questionsProblem([question({ options: [{ label: "only", description: "one" }] })]).join("; "), /offers 1 options, the tool asks 2 to 4/);
 	assert.match(core.questionsProblem([]).join("; "), /questions holds 0 entries; the tool asks 1 to 4/);
@@ -143,4 +163,66 @@ test("an answer that never came is never written as the reader refusing", () => 
 	assert.match(core.stoppedLine(2, 2, q, "no-answer"), /closed without an answer/, core.stoppedLine(2, 2, q, "no-answer"));
 	assert.match(core.stoppedLine(1, 2, q, "answered-none"), /typed nothing/, core.stoppedLine(1, 2, q, "answered-none"));
 	assert.doesNotMatch(core.stoppedLine(1, 2, q, "timed-out"), /refused/, "a dead interface must not be blamed on the reader");
+});
+
+// --- the card the reader reads keeps the lines the asking side wrote, and so does the answer he typed himself
+// (the-ask-tool-refuses-only-what-the-transport-cannot-carry, rows 3.1-3.2 and 4.1-4.2). keepLines folds what is
+// inside a line - runs of spaces and tabs, blank lines he left between paragraphs, carriage returns - and keeps
+// every break; clean stays where a control is written, because a control is one line by shape.
+
+const PARAGRAPHS = "Where must the criterion live?\n\nThe centre holds the rules today.\n\nAn extension would own the shape.";
+
+test("a question written in paragraphs reaches the reader as paragraphs (transport row 3.2)", () => {
+	const card = core.questionTitle(question({ question: PARAGRAPHS }));
+	const lines = card.split("\n");
+	assert.equal(lines[0], "[Criterion] Where must the criterion live?", card);
+	assert.equal(lines[2], "The centre holds the rules today.", card);
+	assert.equal(lines[4], "An extension would own the shape.", card);
+	for (const line of core.optionTexts(question())) {
+		assert.ok(lines.includes(line), "every option still begins on its own line: " + line + " || " + card);
+		assert.equal(line.includes("\n"), false, "an option line is one line: " + line);
+	}
+});
+
+test("a preview written as blocks arrives as blocks (transport row 3.2)", () => {
+	const preview = "```ts\nlet a = 1;\n\nlet b = 2;\n```\n\nthe shape, in code";
+	const card = core.questionTitle(question({ preview }));
+	assert.ok(card.includes("\nlet a = 1;\n\nlet b = 2;\n"), card);
+	assert.ok(card.endsWith("\n\nthe shape, in code"), card);
+	// the same words in a toggled question keep the same blocks
+	assert.ok(core.multiTitle(question({ multiSelect: true, preview }), []).endsWith("\n\nthe shape, in code"), core.multiTitle(question({ multiSelect: true, preview }), []));
+});
+
+test("what he taps is still one line, whatever the asking side put inside the label (transport row 3.2)", () => {
+	const q = question({ options: [{ label: "Archive\nit", description: "the change is\nfiled" }] });
+	assert.equal(core.selectOptions(q)[0], "Archive it", JSON.stringify(core.selectOptions(q)));
+	assert.equal(core.optionTexts(q)[0], "Archive it - the change is filed", JSON.stringify(core.optionTexts(q)));
+	assert.equal(core.toggleOptions(q, ["Archive it"])[0], "\u2611 Archive it", JSON.stringify(core.toggleOptions(q, ["Archive it"])));
+});
+
+test("spaces, tabs, blank runs and carriage returns are folded inside the card, its breaks kept (transport row 3.1)", () => {
+	const card = core.questionTitle(question({ question: "First  line.\t\tSecond part.\r\n\n\n\nFourth block.\n" }));
+	assert.ok(card.includes("First line. Second part."), card);
+	assert.equal(card.includes("\r"), false, card);
+	assert.equal(card.includes("\n\n\n"), false, "no run of three blank lines reaches the chat: " + JSON.stringify(card));
+	const lines = card.split("\n");
+	assert.equal(lines[0], "[Criterion] First line. Second part.", card);
+	assert.equal(lines[2], "Fourth block.", card);
+});
+
+test("the answer the reader typed keeps his line breaks; a one-line answer is written as it always was (transport rows 4.1-4.2)", () => {
+	const typed = core.typedLine(1, 1, question(), "in the daemon, where the run lives\nand the row on top of it is the measurement");
+	assert.ok(typed.includes("his own words: \"in the daemon, where the run lives\nand the row on top of it is the measurement\""), typed);
+	// The record names the question on one compact line, whatever the answer carries.
+	assert.equal(typed.split("\n")[0].endsWith("his own words: \"in the daemon, where the run lives"), true, typed);
+	assert.equal(
+		core.typedLine(2, 2, question(), "ask Koster"),
+		"Question 2 of 2 [Criterion] Where must the completion criterion live?: the reader answered in his own words: \"ask Koster\"",
+		"a short answer is unchanged",
+	);
+	// Blank lines he left inside his own answer are folded to one gap; his words keep their order.
+	assert.ok(core.typedLine(1, 1, question(), "one\n\n\n\ntwo").endsWith("\"one\n\ntwo\""), core.typedLine(1, 1, question(), "one\n\n\n\ntwo"));
+	// The question named on the line stays compact even when the asking side wrote it in paragraphs.
+	const long = core.typedLine(1, 1, question({ question: PARAGRAPHS }), "the centre");
+	assert.equal(long.split("\n")[0], "Question 1 of 1 [Criterion] Where must the criterion live? The centre holds the rules today. An extension would own the shape.: the reader answered in his own words: \"the centre\"", long);
 });

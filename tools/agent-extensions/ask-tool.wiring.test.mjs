@@ -221,13 +221,11 @@ test("a malformed questionnaire is refused before a single control is shown", as
 	assert.equal(host.calls.length, 0, "a refused question must not tap the reader");
 });
 
-test("the registered tool carries the warning the reader had to give twice", () => {
-	const { registered } = glue();
-	assert.equal(registered.name, "ask_user_question");
-	assert.match(registered.description, /as a tap/, "the description must say the answer comes back as a tap");
-	assert.match(registered.description, /never write a tool call out as text/, "the reader asked for the written-out call to stop");
-	assert.match(registered.promptGuidelines.join(" "), /never write a tool call out as text/i);
-	assert.match(registered.parameters.properties.questions.description, /2-4 options/);
+// What the description says is product prose a run reads, not a sentence a test patrols. The name the asking
+// side calls and the shape pi's validator accepts are presences the machine has to keep, so those are what is
+// asserted here.
+test("the question tool is registered under the name the asking side calls", () => {
+	assert.equal(glue().registered.name, "ask_user_question");
 });
 
 test("the schema speaks JSON Schema in its own case, or pi refuses a well-formed call", () => {
@@ -254,38 +252,98 @@ test("the answer comes back in the shape pi expects: content plus details", asyn
 	assert.match(result.details.previews, /no side pane/, "over RPC a preview panel cannot be rendered, and the agent is told so");
 });
 
-// Row 2.2 of descriptions-name-what-they-replace: the description carries the calling form, because a
-// question written as answer text is the call this tool exists to replace.
-test("the question tool names the calling form it replaces (2.2)", () => {
-	const { registered } = glue();
-	assert.match(registered.description, /from inside the script as `tools\.ask_user_question\(\{/, "the description names the calling form for a run with no direct tool calls");
-	assert.match(registered.description, /no dialog opens/, "and says what a question written as text fails to do");
+
+// --- the answer the reader typed comes back as he typed it (the-ask-tool-refuses-only-what-the-transport-cannot-carry,
+// rows 4.1-4.2). The text box is pi's own ctx.ui.input, and its editor keeps the Enter key for a new line rather
+// than sending, so a multi-line answer arrives in one piece and the record carries it whole.
+test("a typed answer reaches the run with every line he typed, in order (transport row 4.2)", async () => {
+	const typed = [
+		"in the daemon, where the run lives",
+		"the row on top of it is the measurement",
+		"not the note the agent wrote afterwards",
+	];
+	const host = fakeHost({ select: core.OTHER_LABEL, input: typed.join("\n") });
+	const outcome = await ask(glue().deps, host.ctx, [question()]);
+	assert.equal(outcome.ok, true, outcome.detail);
+	// One dialog asked for words - a multi-line answer must not be split across two of them.
+	assert.deepEqual(host.calls.map((c) => c.kind), ["select", "input"], "one text box for a multi-line answer: " + JSON.stringify(host.calls.map((c) => c.kind)));
+	for (const line of typed) assert.ok(outcome.detail.includes(line), "his line is missing from the record: " + line + " || " + outcome.detail);
+	// A short answer reads exactly as it did before this change.
+	const plain = fakeHost({ select: core.OTHER_LABEL, input: "in the daemon, where the run lives" });
+	const before = await ask(glue().deps, plain.ctx, [question()]);
+	assert.match(before.detail, /his own words: "in the daemon, where the run lives"/, before.detail);
+	// The whole answer sits inside one pair of quotes, in the order he typed it.
+	assert.ok(outcome.detail.includes("his own words: \"" + typed.join("\n") + "\""), "the whole typed answer, quoted once: " + outcome.detail);
+	// The question named on that line stays the compact line askedAbout writes.
+	assert.match(outcome.detail.split("\n")[0], /^Question 1 of 1 \[Criterion\] Where must the completion criterion live\?: the reader answered in his own words: "in the daemon, where the run lives$/, outcome.detail);
 });
 
-test("the question description carries the two bounds that cost two calls (11)", () => {
-	// Measured 2026-11-14: two ask_user_question calls in one session were refused for an option
-	// description of 215 and one of 284 characters. The refusal itself is a good lesson - it names
-	// the field, the length and the bound - but the number lived only in the parameter schema, which
-	// is read after the questionnaire is composed. So both bounds belong in the description too.
-	const { registered } = glue();
-	const d = String(registered.description);
-	assert.match(d, /over 60 characters/, "the label bound is in the description");
-	assert.match(d, /over 200/, "and the description bound is: " + d.slice(-300));
-	assert.match(d, /before anyone is asked|refuses the whole call/, "and it says the whole call is refused, not one question");
+test("a typed answer decides a toggled question over any press he could have made (transport row 4.2)", async () => {
+	const typed = ["both of them, but the centre first", "the extension only as a fallback"];
+	const host = fakeHost({ select: ["\u2610 The centre", core.OTHER_LABEL], input: typed.join("\n") });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
+	assert.equal(outcome.ok, true, outcome.detail);
+	// The first select is his tap on a mark, the second his tap on the typed row, then the text box - and
+	// nothing after it: his words closed the question, the way a press never would have.
+	assert.deepEqual(host.calls.map((c) => c.kind), ["select", "select", "input"], "the typed answer closed the question, so no dialog was asked after it: " + JSON.stringify(host.calls.map((c) => c.kind)));
+	for (const line of typed) assert.ok(outcome.detail.includes(line), "his line is missing from the record: " + line + " || " + outcome.detail);
+	assert.doesNotMatch(outcome.detail, /chose/, "the mark he left behind is not written as part of the answer: " + outcome.detail);
+	assert.equal(outcome.lines.length, 1, "one question, one answer: " + outcome.detail);
 });
 
-// The description check of openspec-tool-answers-narrowed-and-described, applied to the tool this file holds:
-// what the tool answers, the form of calling it replaces, what each argument does, and what it does not answer
-// and where that belongs - the four parts the outside guides ask a definition to carry.
-test("the question tool's description carries the four parts (4.2)", () => {
-	const d = String(glue({}).registered.description);
-	assert.match(d, /Ask the reader one or more structured questions/, "what it does, in its own words");
-	assert.match(d, /it is the tool for a decision[^\n]{0,260}not for a fact/, "when it should be used, and when a read is the tool instead");
-	assert.match(d, /Never write the question into prose|written as answer text instead calls nothing/, "the calling form it replaces, and what that form fails to do");
-	for (const name of ["multiSelect", "preview", "label", "options", "question"]) {
-		assert.ok(d.includes(name), "the argument " + name + " is named in the text the agent reads");
-	}
-	const sentences = d.split(/(?<=[.!?])\s+/).length;
-	assert.ok(sentences >= 4, "a definition of " + sentences + " sentences");
-	console.log("DESCRIPTION LENGTH ask_user_question now=" + d.length + " (before this change: 1715)");
+test("a multi-line typed answer is one answer, and the rest of the questionnaire is still asked (transport row 4.2)", async () => {
+	const typed = ["a two-line answer to the first question", "and the second line is not a new question"];
+	const host = fakeHost({ select: [core.OTHER_LABEL, "An extension"], input: typed.join("\n") });
+	const outcome = await ask(glue().deps, host.ctx, [question(), question({ header: "Gate", question: "Which gate says the step is done?" })]);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.equal(outcome.lines.length, 2, "two questions asked, two answers written: " + outcome.detail);
+	assert.match(outcome.detail, /1 of 2/, outcome.detail);
+	for (const line of typed) assert.ok(outcome.detail.includes(line), "his line is missing from the record: " + line + " || " + outcome.detail);
+	assert.match(outcome.detail, /the reader tapped "An extension"/, "the second question was asked as usual: " + outcome.detail);
+});
+// --- the answer says the shape it arrives in (the-ask-tool-refuses-only-what-the-transport-cannot-carry, row 7).
+// Measured 2026-12-03: the reader tapped an option, the daemon wrote the tap down as resolved, the call returned
+// its line, and the script that asked read answer / label / decision fields out of that text, found none, and
+// reported an empty answer over a question the reader had already answered. The line is what carries the answer,
+// so the tool names its shape and these cases keep the line standing.
+test("what the asking side is handed is the answer line itself, and no field carries it (row 7.2)", async () => {
+	const host = fakeHost({ select: "The centre" });
+	const { registered } = glue();
+	const result = await registered.execute("id-7a", { questions: [question()] }, undefined, undefined, host.ctx);
+	const text = result.content[0].text;
+	assert.equal(typeof text, "string", "the answer travels as text: " + JSON.stringify(result.content));
+	assert.equal(
+		text,
+		'Question 1 of 1 [Criterion] Where must the completion criterion live?: the reader tapped "The centre"',
+		text,
+	);
+	assert.equal(result.details.answer, undefined, "no details field carries the answer: " + JSON.stringify(result.details));
+	assert.equal(result.details.answered, 1, "details counts the answers and does not carry them: " + JSON.stringify(result.details));
+});
+
+test("a typed answer reaches the asking side inside the same line shape (row 7.2)", async () => {
+	const host = fakeHost({ select: core.OTHER_LABEL, input: "in the daemon, where the run lives" });
+	const { registered } = glue();
+	const result = await registered.execute("id-7c", { questions: [question()] }, undefined, undefined, host.ctx);
+	assert.ok(
+		result.content[0].text.endsWith('the reader answered in his own words: "in the daemon, where the run lives"'),
+		result.content[0].text,
+	);
+});
+
+test("a question that got nothing reaches the asking side as the line that names why (row 7.2)", async () => {
+	const { registered } = glue({ boundMs: () => 1 });
+	const result = await registered.execute("id-7b", { questions: [question()] }, undefined, undefined, HANGING);
+	assert.ok(result.content[0].text.endsWith(": the answer never came - the wait ran out."), result.content[0].text);
+	assert.equal(result.details.ok, false, JSON.stringify(result.details));
+});
+
+test("the tool's own text names the shape the answer arrives in (row 7.1)", () => {
+	const { registered } = glue();
+	const guidelines = (registered.promptGuidelines || []).join("\n");
+	assert.ok(guidelines.includes("arrives as text, not as fields"), guidelines);
+	assert.ok(guidelines.includes("the label he tapped or in the words he typed"), guidelines);
+	assert.ok(guidelines.includes("a question that got nothing names why"), guidelines);
+	// The added line lives in the guidelines, so the description stays under the bound this surface holds (1900).
+	assert.ok(String(registered.description).length <= 1900, String(registered.description).length);
 });

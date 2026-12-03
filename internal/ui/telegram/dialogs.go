@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/brom/pibot/internal/telegram"
 )
@@ -71,6 +72,20 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	// wording table owns.
 	if header := Sentence(QuestionHeader); header != "" {
 		text = header + "\n\n" + text
+	}
+	// The card is composed here and drawn as one message with its controls attached, so the budget the
+	// transport declares is measured here, before anything is drawn. A question the reader would see
+	// cut in half is refused out loud instead: no message goes out, no control is offered, the redraw
+	// memory is left where it is, and the asking side is released on the handle the centre issued - a
+	// run left standing behind a question nobody will ever answer is the worse failure. The two numbers
+	// go where the daemon keeps its own account, because the response frame the asking side reads
+	// carries a refusal and no slot for a reason.
+	if card := utf8.RuneCountInString(text); card > telegram.MessageTextMaxLen {
+		log.Printf("pibot: question chat=%d token=%q is not drawn: its card is %d characters and one message carries %d", chatID, token, card, telegram.MessageTextMaxLen)
+		if b.dialogs != nil {
+			b.dialogs.RefuseQuestionAnswer(chatRef(chatID), token)
+		}
+		return
 	}
 	keyboard := BuildInlineKeyboard(rows)
 	// A question that comes back in the shape of the one the reader closed with a tap belongs on the message it

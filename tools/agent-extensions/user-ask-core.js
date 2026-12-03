@@ -17,7 +17,6 @@ const LIMITS = {
 	optionsMin: 2,
 	optionsMax: 4,
 	headerChars: 16,
-	questionChars: 600,
 	labelChars: 60,
 	descriptionChars: 200,
 	previewChars: 1200,
@@ -52,6 +51,19 @@ function clean(value) {
 	return String(value === undefined || value === null ? "" : value).replace(/\s+/g, " ").trim();
 }
 
+// keepLines keeps the line structure the asking side wrote: the ends are trimmed, spaces and tabs inside a
+// line are folded, a run of more than one blank line is folded to one, carriage returns are dropped, and every
+// line break survives. clean() folds those breaks too, which is right for what a reader taps - a control is one
+// line - and wrong for what a reader reads: a question written in paragraphs arrived as one long line, and a
+// preview written as markdown arrived as a block of nothing but spaces (measured 2026-12-03).
+function keepLines(value) {
+	const lines = String(value === undefined || value === null ? "" : value)
+		.replace(/\r\n?/g, "\n")
+		.split("\n")
+		.map((line) => line.replace(/[\t\v\f ]+/g, " ").trim());
+	return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
+}
+
 function headerPart(question) {
 	const head = clean(question && question.header);
 	return head === "" ? "" : "[" + head + "] ";
@@ -65,10 +77,10 @@ function optionTexts(question) {
 
 // What the reader reads: the question, every option spelled out, and the preview under it.
 function questionTitle(question) {
-	const lines = [headerPart(question) + clean(question.question)];
+	const lines = [headerPart(question) + keepLines(question.question)];
 	const body = optionTexts(question);
 	if (body.length > 0) lines.push("", ...body);
-	const preview = clean(question.preview);
+	const preview = keepLines(question.preview);
 	if (preview !== "") lines.push("", preview);
 	return lines.join("\n");
 }
@@ -125,11 +137,11 @@ function tappedChosen(question, chosen, tapped) {
 // out, and - only when he tapped done too early - why the question came back.
 function multiTitle(question, chosen, note) {
 	const kept = Array.isArray(chosen) ? chosen.filter((x) => clean(x) !== "").length : 0;
-	const lines = [headerPart(question) + clean(question.question)];
+	const lines = [headerPart(question) + keepLines(question.question)];
 	lines.push(kept === 0 ? "Choose any number of these, then tap \"" + DONE_LABEL + "\"." : kept + " chosen - tap an option to change it, then tap \"" + DONE_LABEL + "\".");
 	const body = optionTexts(question);
 	if (body.length > 0) lines.push("", ...body);
-	const preview = clean(question.preview);
+	const preview = keepLines(question.preview);
 	if (preview !== "") lines.push("", preview);
 	if (clean(note) !== "") lines.push("", clean(note));
 	return lines.join("\n");
@@ -144,7 +156,8 @@ function answerLine(position, total, question, chosen) {
 }
 
 function typedLine(position, total, question, typed) {
-	return askedAbout(position, total, question) + ": the reader answered in his own words: \"" + clean(typed) + "\"";
+	// The words the reader typed are his own text, carried as he wrote them.
+	return askedAbout(position, total, question) + ": the reader answered in his own words: \"" + keepLines(typed) + "\"";
 }
 
 function multiAnswerLine(position, total, question, chosen, declined) {
@@ -212,7 +225,6 @@ function questionsProblem(questions) {
 			return;
 		}
 		if (clean(question.question) === "") problems.push(where + ": question must be a non-empty string");
-		if (chars(question.question) > LIMITS.questionChars) problems.push(where + ": question is " + chars(question.question) + " characters, the bound is " + LIMITS.questionChars);
 		if (chars(question.header) > LIMITS.headerChars) problems.push(where + ": header is " + chars(question.header) + " characters, the bound is " + LIMITS.headerChars);
 		if (question.multiSelect !== undefined && typeof question.multiSelect !== "boolean") problems.push(where + ": multiSelect must be true or absent");
 		if (chars(question.preview) > LIMITS.previewChars) problems.push(where + ": preview is " + chars(question.preview) + " characters, the bound is " + LIMITS.previewChars);
@@ -253,6 +265,7 @@ module.exports = {
 	armsWait,
 	chars,
 	clean,
+	keepLines,
 	questionsProblem,
 	questionTitle,
 	selectOptions,

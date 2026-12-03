@@ -37,9 +37,12 @@ adds a silent line saying the request was never executed (measured 2026-11-10: t
 4. **Keep labels short and put the weight in the description.** An option is an object with both fields, written
    as typed: `options: [{ label: "Archive it", description: "the change is filed and stops being worked" }]` - never a
    bare string, and never `text` in place of `label`, which is what two refused calls cost a run before this line
-   existed. Labels are capped by the asking tool (60 characters). The daemon repeats every option as a numbered line
-   in the message body in full and unchanged, so a clipped label never costs an answer - the tap is resolved by
-   position.
+   existed. Labels are capped by the asking tool (60 characters), as are the header (16), the option description
+   (200) and the preview (1200); the question text carries no bound of the tool's own. What the reader is shown -
+   the question, its header and the numbered options - is drawn as one message, and a card over what one message
+   holds comes back refused with its length named, nobody asked halfway. The daemon repeats every option as a
+   numbered line in the message body in full and unchanged, so a clipped label never costs an answer - the tap is
+   resolved by position.
 5. **Do not number your own options.** The daemon numbers the body lines itself and a tap means a
    position. Double numbering is cosmetic, but a reader who counts lines can count the wrong one.
 6. **A suggested option must be written into the option text.** The asking-side transport carries no
@@ -47,9 +50,14 @@ adds a silent line saying the request was never executed (measured 2026-11-10: t
    was told about never arrives as a mark - write it in the words of the option if the Master should see it.
 7. **Option text is text.** Markup characters and control characters inside an option stay plain text and
    never become part of a callback key. Do not build meaning out of markup; build it out of words.
-8. **Do not promise a deadline.** A live question stays open until it is answered, refused, or the run of
-   the process that asked it ends. Ask when you can wait, and never ask on the last step of work you cannot
-   resume.
+8. **Name the wait the question needs, or state that it is indefinite.** A live question stays open until
+   it is answered, refused, or the run of the process that asked it ends - but the step that made the call is
+   bounded, and a script with no stop time of its own is given 120 s (`DEFAULT_SHELL_BOUND_SECONDS = 120`,
+   pi-workbench/units/workbench/kernel.js). A reader answering by tapping can take longer than that, so the script
+   that calls the question tool names its own bound on its first line - `// @options: {"timeout_ms": 86400000}`, a
+   day - or says plainly that the wait is indefinite. Measured 2026-12-01: one question of this run was answered
+   after 116 s, four seconds inside the default bound of the step that asked it. Ask when you can wait, and never
+   ask on the last step of work you cannot resume.
 9. **Call the question, do not write it.** Markup is not a call: the calling form of this run is the one
    section above names, and a question that arrives as text never reaches the reader.
 10. **One sentence, one thought - in the question and in every option.** The reader reads a question once, in
@@ -62,6 +70,15 @@ adds a silent line saying the request was never executed (measured 2026-11-10: t
     "I just did not understand your question" - and the run lost its turn to the wording, not to the work.
 
 ## After the answer
+
+The call hands back **text**, and its shape is fixed: one line per question, in the order the questions were
+asked. A tapped option reads `Question 1 of 2 [Criterion] Where must the criterion live?: the reader tapped
+"The centre"`; typed words read `... : the reader answered in his own words: "<his lines, with his line breaks>"`;
+a question that got nothing reads `... : the answer never came - the wait ran out`. There is no `answer`,
+`label` or `decision` field on the value, so a script that reaches for one reads nothing and carries an empty
+answer back to the run. Measured 2026-12-03: the Master tapped an option, the daemon logged the tap as resolved,
+the call returned its line, and the script that asked looked for fields it had invented - the run reported an
+empty answer over a question the reader had already answered.
 
 Read the answer as the option the centre stored, not as the label that was displayed. When a proof of the
 round trip matters, measure it in the daemon journal - the message id of the question, the callback payload
