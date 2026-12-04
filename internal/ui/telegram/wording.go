@@ -497,12 +497,16 @@ var sentences = map[Code]string{
 	RestartNoDoor:              "Restart not issued: this bridge cannot reach a service restart.",
 	RestartUnreportable:        "Restart not issued: this bridge cannot report how the restart request ended.",
 	RestartFailed:              "Restart not issued: ",
-	RebootIssued:               "♻️ Перезапускаю сразу. Ран, который шёл, обрезан; всё, что он успел написать, придёт.",
-	RebootAlreadyUnderway:      "♻️ Перезапуск уже идёт — второй раз я его не начинаю.",
-	PositionLabel:              "Position",
-	PositionHeader:             "header",
-	PositionFooter:             "footer",
-	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
+	// Row 6.10, measured over the journal of the runs these lines were said in (2026-11-01 to 2026-12-04):
+	// the promise «inые успел написать, придёт» stood over runs whose journal
+	// answered 400 RICH_MESSAGE_TEXT_TOO_LONG, a payload split into parts and closings with
+	// outcome=nothing-to-send, so the promise left and the reader's own controls came in its place.
+	RebootIssued:          "♻️ Перезапускаю сразу; ран, который шёл, обрезан. /reboot повторит этот запрос, /restart поднимет сервис на пересобранном бинарнике.",
+	RebootAlreadyUnderway: "♻️ Перезапуск уже идёт — второй раз я его не начинаю. /reboot повторит, когда сервис вернётся.",
+	PositionLabel:         "Position",
+	PositionHeader:        "header",
+	PositionFooter:        "footer",
+	PositionButtonHeader:  "Header", PositionButtonFooter: "Footer",
 	MenuNewSession:               "🚀 New session",
 	MenuProjects:                 "🗂 Projects",
 	MenuLastSession:              "🕐 Last working session",
@@ -558,16 +562,26 @@ var sentences = map[Code]string{
 	// moment the host ends, so the chat is not left holding nothing while its agent process is gone; the
 	// second is said at the wake-up, and names who woke the agent and whose ask it was - a run that starts
 	// with no reader message has to say why it exists.
-	ReportSelfRestartEnded:        "🔁 Хост этой сессии завершился по твоей заявке. Следующее сообщение прочитает уже свежий процесс.",
-	ReportSelfRestartWakeUp:       "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
-	ReportSelfRestartWakeUpAgo:    "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
-	ReportSelfRestartWakeOwed:     "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
+	//
+	// Row 6.10 took out of these three lines everything the journal of the same runs did not show kept: the
+	// owed line sent the reader to the journal for two facts the message could carry itself (the journal line
+	// beside it names them literally), so the control now rides the value the centre hands this line; and the
+	// claim that the agent goes on working without waiting for a message was answered by the reader's own two
+	// messages of 2026-11-20 - «ты перезапустился, но не запустил себя сам» -
+	// so each line states the fact it was emitted for and names the control this bridge really answers.
+	ReportSelfRestartEnded:        "🔁 Хост этой сессии завершился по твоей заявке. Следующее твоё сообщение прочитает свежий процесс; если он не поднялся — /reboot вернёт сервис.",
+	ReportSelfRestartWakeUp:       "🔁 Я проснулся сам: мост разбудил меня твоей заявкой. /stop — прервать этот ран.",
+	ReportSelfRestartWakeUpAgo:    "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же. /stop — прервать этот ран.",
+	ReportSelfRestartWakeOwed:     "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Вернуть сервис: " + ControlSlot,
 	ReportSelfRestartWakeBlocked:  "🔁 Пробуждение по твоей заявке не открыло сессию. Контрол, которым можно вернуть сервис: " + ControlSlot + ".",
 	ReportSessionHandoffOpened:    "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
 	ReportSessionHandoffContinued: "🔁 Прогон приказал продолжить эту работу: свежий процесс читает ту же запись сессии, что приказала смену.",
 	ReportSessionHandoffRefused:   "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
-	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран",
+	// The line ends where a value begins: Failure() concatenates without a separator of its own, and the
+	// reading of 2026-12-04 showed the reader one word made of two sentences - «Бинарник не
+	// пересобранthe binary was not rebuilt».
+	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран: ",
 	StopRunAcknowledged:      "🛑 Останавливаю. Агент принял остановку.",
 	StopRunUnacknowledged:    "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
 	StopRunNothingInFlight:   "🛑 Останавливать нечего: в этом чате нет моего рана.",

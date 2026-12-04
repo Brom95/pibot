@@ -124,7 +124,11 @@ func TestTheRebootNoticeCarriesOnlyWhatTheReaderCanActOn(t *testing.T) {
 		{"the host that ended at the run's settle", ReportLine(contract.ReportInfo{Kind: contract.ReportSelfRestartHostEnded})},
 		{"the wake-up", ReportLine(contract.ReportInfo{Kind: contract.ReportSelfRestartWakeUp})},
 		{"the wake-up with the age of the ask", ReportLine(contract.ReportInfo{Kind: contract.ReportSelfRestartWakeUp, Elapsed: 5 * time.Minute})},
-		{"the wake-up still owed", ReportLine(contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: 5 * time.Minute})},
+		// Row 6.10 moved the control from the journal into the value the centre hands this report
+		// (internal/manager/selfwake.go emitSelfWakeOwedReport), so the rendering below carries the control the
+		// centre really names: the record the installer writes, or the fallback selfWakeUnitNames gives a
+		// deployment whose unit predates the record.
+		{"the wake-up still owed", ReportLine(contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: 5 * time.Minute, Control: terminalControl})},
 		{"the wake-up that could not open a session", ReportLine(contract.ReportInfo{Kind: contract.ReportSelfRestartWakeBlocked, Control: terminalControl})},
 	}
 

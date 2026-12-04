@@ -277,7 +277,10 @@ func (m *Manager) settleSelfWake(conv contract.ConversationID, delivered bool) {
 		conv, wake.At.Format(time.RFC3339), time.Since(wake.At).Round(time.Second), unit, control)
 	// The wait belongs where the reader looks: the conversation. Row 3.2, measured as 6m51s of standing in
 	// front of a wake-up that had already been spent at the moment it was handed over.
-	m.emitSelfWakeOwedReport(conv, wake)
+	// The same two names the journal line above carries travel to the conversation as a value:
+	// row 6.10 measured a reader who was sent to the journal for the control while the message could
+	// carry it. The centre names the data it read from the unit record; the sentence stays the interface's.
+	m.emitSelfWakeOwedReport(conv, wake, control)
 	m.noteSelfWake(conv, wake)
 }
 
@@ -547,9 +550,9 @@ func (m *Manager) emitSelfWakeReport(conv contract.ConversationID, wake owedSelf
 // emitSelfWakeOwedReport says in the conversation that a wake-up is still owed, with the age of the ask beside
 // it. The interface words the interval, exactly as it words the age of a wake-up that arrived: this package spells
 // no sentence.
-func (m *Manager) emitSelfWakeOwedReport(conv contract.ConversationID, wake owedSelfWake) {
+func (m *Manager) emitSelfWakeOwedReport(conv contract.ConversationID, wake owedSelfWake, control string) {
 	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
-		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: time.Since(wake.At)}}, "")
+		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: time.Since(wake.At), Control: control}}, "")
 }
 
 // emitSelfWakeBlockedReport says in the conversation that the wake-up could not open its session at all,

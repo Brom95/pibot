@@ -106,11 +106,19 @@
     },
     "6.10": {
       "files": [
-        "internal/ui/telegram/wording.go"
+        "internal/ui/telegram/wording.go",
+        "internal/manager/selfwake.go",
+        "internal/ui/telegram/selfrestart_wording_test.go",
+        "internal/ui/telegram/selfrestart_owed_wording_test.go",
+        "internal/ui/telegram/selfrestart_relay_test.go"
       ],
       "notes": [
         "The sentences are English by then (row 6.13 landed before this one only in wording, not in order - this row rewrites the English text 6.13 produced, or is worked after 6.13).",
-        "The wording tests of the change `the-self-restart-wake-up-opens-its-session` must keep their verdict with the new text."
+        "The wording tests of the change `the-self-restart-wake-up-opens-its-session` must keep their verdict with the new text.",
+        "The owed line's control travels as a value: emitSelfWakeOwedReport now takes it from selfWakeUnitNames, which never answers empty - a unit that predates the record gets the fallback wording that names /reboot.",
+        "RebootBinaryNotRebuilt ends in a space because Failure() concatenates Sentence(code) + reason with no separator of its own; the other refusal phrases in this table already carry their own separator (RestartFailed, FailedStatuslineOption).",
+        "Row 6.13 moves these sentences to English; the ban lists TestTheRebootNoticeCarriesOnlyWhatTheReaderCanActOn holds are already English, so the guard is the gate that rewrite has to pass.",
+        "Live wording lands with the rebuilt binary: pibot.service ran the artifact dated 09:12 while this row was worked."
       ]
     },
     "6.11": {

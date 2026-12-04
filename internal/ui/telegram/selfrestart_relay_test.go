@@ -42,7 +42,9 @@ func TestTheChatIsToldItsHostEndedByItsOwnAskAndThatTheAgentWasWokenByIt(t *test
 	if !strings.Contains(said, "Хост этой сессии завершился по твоей заявке") {
 		t.Fatalf("the chat was not told its host ended by the ask it made: %q", said)
 	}
-	if !strings.Contains(said, "Сообщение прочитает уже свежий процесс") && !strings.Contains(said, "сообщение прочитает уже свежий процесс") {
+	// Row 6.10 reworded the ending line - it names the control the reader has when the fresh process
+	// does not come - and this assertion holds the fact the line states, not the phrase it was worded in.
+	if !strings.Contains(strings.ToLower(said), "прочитает свежий процесс") {
 		t.Fatalf("the ending line did not say what reads the next message: %q", said)
 	}
 	if !strings.Contains(said, "Я проснулся сам") {
