@@ -1,16 +1,5 @@
 {
-  "goal": {
-    "state": "active",
-    "reason": "armed by his approval of explore: the reader's word of 2026-12-04 06:05:42 (journal id=988564708) named the work - move the project completely to English, fix the escaping in some system messages and their double delivery, strip the reboot message of its extra and outdated advice; the explore reading was put in front of him with its numbers (540 Cyrillic lines in 126 go files, the two rich-block escaping sites, the doubled sends at 06:07:41 and 06:09:06, the doubled self-restart journal line), and his word of 2026-12-04 'Продолжай' carries it on. His own word 'полностью' answers the language question he was asked: the bridge's reader-facing sentences go English with the rest of the project; the agent's answers to him in this session stay natural Russian by the machine's standing rule.",
-    "at": "2026-12-04",
-    "set_at": "2026-12-04T06:23:30Z",
-    "set_by": "the reader",
-    "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf",
-    "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
-  },
+  "goal": null,
   "tasks": {
     "6.1": {
       "files": [
@@ -273,5 +262,16 @@
       "set_by": "the reader",
       "reason": "the reader's word of 2026-12-04 06:05:42 (journal id=988564708) named the work - move the project completely to English, fix the escaping in some system messages and their double delivery, strip the reboot message of its extra and outdated advice; the explore reading was put in front of him with its numbers (540 Cyrillic lines in 126 go files, the two rich-block escaping sites, the doubled sends at 06:07:41 and 06:09:06, the doubled self-restart journal line), and his word of 2026-12-04 'Продолжай' carries it on. His own word 'полностью' answers the language question he was asked: the bridge's reader-facing sentences go English with the rest of the project; the agent's answers to him in this session stay natural Russian by the machine's standing rule."
     }
-  }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: the reader's word of 2026-12-04 06:05:42 (journal id=988564708) named the work - move the project completely to English, fix the escaping in some system messages and their double delivery, strip the reboot message of its extra and outdated advice; the explore reading was put in front of him with its numbers (540 Cyrillic lines in 126 go files, the two rich-block escaping sites, the doubled sends at 06:07:41 and 06:09:06, the doubled self-restart journal line), and his word of 2026-12-04 'Продолжай' carries it on. His own word 'полностью' answers the language question he was asked: the bridge's reader-facing sentences go English with the rest of the project; the agent's answers to him in this session stay natural Russian by the machine's standing rule.",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T06:23:30Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf"
+    }
+  ]
 }
