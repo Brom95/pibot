@@ -78,7 +78,7 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	// behind a run that never opened. A parked message leaves the status idle and the park holding one prompt,
 	// so these two readings together are the whole promise, not a restatement of one of them.
 	go func() {
-		_ = m.SendPrompt(context.Background(), chat, "/tmp", "Продолжай, пишу тебе как раз of телеграм", nil, nil)
+		_ = m.SendPrompt(context.Background(), chat, "/tmp", "Continue, I am writing you from telegram", nil, nil)
 	}()
 	waitForStatus(t, s, "running", "the message written after a handled command must travel to the agent, not park behind a run the agent never started")
 	s.mu.Lock()

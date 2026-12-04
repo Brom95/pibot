@@ -27,7 +27,7 @@ func TestATelegramUpdateIsOneJournalRecord(t *testing.T) {
 			ID:   8,
 			Chat: telegram.TelegramChat{ID: 42, Type: "group"},
 			Date: 2,
-			Text: "посмотри журнал",
+			Text: "look at the journal",
 		},
 	})
 

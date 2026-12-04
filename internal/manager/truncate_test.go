@@ -16,7 +16,7 @@ func TestTruncateContentKeepsRunesAndAddsItsSignOutsideTheBudget(t *testing.T) {
 		{"plain", 5, "plain"},
 		{"abcdefghij", 8, "abcdefgh…"},
 		{"abcdefg  	", 7, "abcdefg…"},
-		{"привет мир", 7, "привет…"},
+		{"héllo wörld", 7, "héllo w…"},
 		{"😀😀😀😀", 3, "😀😀😀…"},
 		{"", 3, ""},
 		{"abc", 0, "abc"},
@@ -47,7 +47,7 @@ func TestTruncateTotalReservesRoomForItsSignInsideTheBudget(t *testing.T) {
 		{"abcdefghij", 8, "abcde..."},
 		{"abcdefghij", 3, "abc"},
 		{"abcdefghij", 2, "ab"},
-		{"привет мир", 8, "приве..."},
+		{"héllo wörld", 8, "héllo..."},
 		{"", 5, ""},
 		{"abc", 0, "abc"},
 	}
@@ -62,7 +62,7 @@ func TestTruncateTotalReservesRoomForItsSignInsideTheBudget(t *testing.T) {
 	}{
 		{"abcdefghij", 8},
 		{"abcdefghij", 4},
-		{"привет мир", 6},
+		{"héllo wörld", 6},
 	} {
 		if got := TruncateTotal(c.in, c.max, "..."); len([]rune(got)) > c.max {
 			t.Errorf("TruncateTotal(%q, %d) = %q, which is %d runes and breaks its own budget", c.in, c.max, got, len([]rune(got)))

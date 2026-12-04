@@ -9,7 +9,7 @@ package manager
 // shut down now", then "pi stderr pid=2196729 ended; its error stream tail follows"). By then the marker's window
 // had closed, so selfRestartAsk answered "nothing is owed": no "self-restart exit chat=" line in the journal
 // (journal find over 12:04 onward: six matched lines, none of them an exit line), no wake-up driven, and
-// the conversation heard nothing for nineteen minutes until its reader wrote "Но работа не продолжилась" at
+// the conversation heard nothing for nineteen minutes until its reader wrote "But the work did not go on" at
 // 12:24. The window is a bound on how often a host may ask to end itself; it was never a test of whether the host
 // that asked is the host that just died. That question has a direct answer: an ask armed after this host began
 // belongs to this host.

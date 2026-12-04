@@ -20,7 +20,7 @@ func TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt(t *testing.T) {
 	b := &Bot{tg: ft, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}}
 	wireAllPorts(b, agentStub)
 
-	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "накопленный черновик тишины"})
+	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "the draft the silence accumulated"})
 	if got := len(b.batches[42].Blocks); got != 1 {
 		t.Fatalf("the batch this test stands on holds %d blocks, want one buffered block", got)
 	}
@@ -29,8 +29,8 @@ func TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt(t *testing.T) {
 		Kind:         contract.QuestionAsked,
 		Conversation: contract.ConversationID("42"),
 		AnswerToken:  "7",
-		Text:         "Как назвать выбор?",
-		Options:      []string{"контролами", "текстом"},
+		Text:         "How should the choice be worded?",
+		Options:      []string{"by controls", "as text"},
 	})
 
 	b.batchMu.Lock()
@@ -48,7 +48,7 @@ func TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt(t *testing.T) {
 	}
 	asked := false
 	for _, said := range ft.sentTexts {
-		if strings.Contains(said, "Как назвать выбор?") {
+		if strings.Contains(said, "How should the choice be worded?") {
 			asked = true
 		}
 	}

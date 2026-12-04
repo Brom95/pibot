@@ -628,7 +628,7 @@ The interface SHALL show a chat's run in the one draft message that grows with i
 
 #### Scenario: A window copy is history, not a second live view
 - **WHEN** the window copy is judged against the live draft
-- **THEN** the open working text belongs to the draft and the closed copy belongs to the chat's scrollback: a draft edited in place is not a history a reader can scroll back through. The Master ruled this shape on 2026-11-03, reversing the first version of this requirement — «Стриминг оставь как есть, но в истории должны оставаться все мысли и инструменты. Их можно присылать 30 секундными сообщениями со свернутыми блоками.» — after measuring that the suppressed copy had removed the record: whole messages carried tools and no thinking (13:36:56 tools=7 thinking=0, 13:39 tools=1 thinking=0) while the same run streamed 20 thinking blocks into the draft
+- **THEN** the open working text belongs to the draft and the closed copy belongs to the chat's scrollback: a draft edited in place is not a history a reader can scroll back through. The Master ruled this shape on 2026-11-03, reversing the first version of this requirement — keep the streaming as it is, but the history must keep every thought and every tool of the run, and they may arrive as 30-second messages with collapsed blocks — after measuring that the suppressed copy had removed the record: whole messages carried tools and no thinking (13:36:56 tools=7 thinking=0, 13:39 tools=1 thinking=0) while the same run streamed 20 thinking blocks into the draft
 
 #### Scenario: No draft means the blocks still travel
 - **WHEN** no draft is live for the chat and an accumulation window expires with interim blocks in it

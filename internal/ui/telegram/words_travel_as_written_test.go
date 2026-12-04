@@ -17,7 +17,7 @@ import (
 func TestTheReadersWordsTravelToTheAgentSideAsHeWroteThem(t *testing.T) {
 	b, _, h := replyBridgeOf(t)
 	ctx := context.Background()
-	written := "Проверь, что делает это расширение, и ответь коротко."
+	written := "Check what this extension does and answer briefly."
 	update := telegram.TelegramUpdate{
 		UpdateID: 71,
 		Message: &telegram.TelegramMessage{

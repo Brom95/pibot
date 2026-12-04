@@ -32,7 +32,7 @@ func runningChatWithSteer(t *testing.T, chat int64) (*Manager, *Session) {
 	answer := &sendAnswer{Success: true, Disposition: agent.DispositionQueued}
 	_, send := steerRecorder(answer, nil)
 	m.sendSteerFn = send
-	if err := m.SendPrompt(context.Background(), chat, "/tmp", "подожди с отчётом, сначала диф", nil, nil); err != nil {
+	if err := m.SendPrompt(context.Background(), chat, "/tmp", "hold off on the report, the diff first", nil, nil); err != nil {
 		t.Fatalf("the steered text returned an error: %v", err)
 	}
 	return m, s

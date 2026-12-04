@@ -15,8 +15,8 @@ func sampleSession(t *testing.T) string {
 	records := []string{
 		`{"type":"session","cwd":"/tmp/proj","ts":"2026-10-23T16:35:59.000Z"}`,
 		`{"type":"model_change","model":"unsloth/x"}`,
-		`{"type":"message","id":"a1","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"[reader] Тестовое сообщение"}]}}`,
-		`{"type":"message","id":"a2","timestamp":"2026-10-23T17:12:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Привет!"}]}}`,
+		`{"type":"message","id":"a1","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"[reader] Test message"}]}}`,
+		`{"type":"message","id":"a2","timestamp":"2026-10-23T17:12:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Hi!"}]}}`,
 	}
 	return strings.Join(records, "\n") + "\n"
 }
@@ -60,7 +60,7 @@ func TestParseSessionMeta(t *testing.T) {
 	if cwd != "/tmp/proj" {
 		t.Errorf("cwd = %q, want /tmp/proj", cwd)
 	}
-	if firstUserMsg != "Тестовое сообщение" {
+	if firstUserMsg != "Test message" {
 		t.Errorf("firstUserMsg = %q, want first user text without the reader marker", firstUserMsg)
 	}
 	want := time.Date(2026, 10, 23, 17, 12, 4, 0, time.UTC)
@@ -72,7 +72,7 @@ func TestParseSessionMeta(t *testing.T) {
 func TestParseSessionMetaFirstUserMessageSkipsSystem(t *testing.T) {
 	records := []string{
 		`{"type":"message","timestamp":"2026-01-01T00:00:00Z","message":{"role":"system","content":[{"type":"text","text":"sys"}]}}`,
-		`{"type":"message","timestamp":"2026-01-01T00:00:01Z","message":{"role":"user","content":[{"type":"text","text":"второй вопрос"}]}}`,
+		`{"type":"message","timestamp":"2026-01-01T00:00:01Z","message":{"role":"user","content":[{"type":"text","text":"the second question"}]}}`,
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.jsonl")
@@ -82,7 +82,7 @@ func TestParseSessionMetaFirstUserMessageSkipsSystem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseSessionMeta: %v", err)
 	}
-	if firstUserMsg != "второй вопрос" {
+	if firstUserMsg != "the second question" {
 		t.Errorf("firstUserMsg = %q, want the first *user* message", firstUserMsg)
 	}
 }

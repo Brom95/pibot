@@ -11,16 +11,16 @@ func TestToTelegramBold(t *testing.T) {
 }
 
 func TestToTelegramBoldSingleAsterisk(t *testing.T) {
-	got := ToTelegram("Это *жирный* текст")
-	if got != "Это *жирный* текст" {
-		t.Fatalf("got %q, want %q", got, "Это *жирный* текст")
+	got := ToTelegram("Note *emphasised* note")
+	if got != "Note *emphasised* note" {
+		t.Fatalf("got %q, want %q", got, "Note *emphasised* note")
 	}
 }
 
 func TestToTelegramBoldDoubleAsterisk(t *testing.T) {
-	got := ToTelegram("Это **жирный** текст")
-	if got != "Это *жирный* текст" {
-		t.Fatalf("got %q, want %q", got, "Это *жирный* текст")
+	got := ToTelegram("Note **emphasised** note")
+	if got != "Note *emphasised* note" {
+		t.Fatalf("got %q, want %q", got, "Note *emphasised* note")
 	}
 }
 

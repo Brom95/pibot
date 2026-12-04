@@ -18,14 +18,14 @@ func TestSessionLabel(t *testing.T) {
 		{
 			name: "with first message this year",
 			e: agent.SessionMeta{
-				FirstPrompt:  "[reader] Тестовое сообщение о очень длинном описании сессии",
+				FirstPrompt:  "[reader] Test message about a very long description of the session",
 				LastActiveAt: base,
 			},
 		},
 		{
 			name: "the session a live conversation is on gets the busy marker",
 			e: agent.SessionMeta{
-				FirstPrompt:  "Привет",
+				FirstPrompt:  "Hi",
 				LastActiveAt: base,
 				Current:      true,
 			},
@@ -84,22 +84,22 @@ func TestSessionTimeLabelYearBoundaries(t *testing.T) {
 func TestSessionLabelShowsTheAgentsOwnName(t *testing.T) {
 	base := time.Date(2026, 10, 24, 6, 50, 37, 0, time.UTC)
 
-	unnamed := agent.SessionMeta{FirstPrompt: "[reader] первый вопрос", LastActiveAt: base}
-	if label := sessionLabel(unnamed); !strings.Contains(label, "первый вопрос") {
+	unnamed := agent.SessionMeta{FirstPrompt: "[reader] the first question", LastActiveAt: base}
+	if label := sessionLabel(unnamed); !strings.Contains(label, "the first question") {
 		t.Fatalf("label for an unnamed session = %q, want the first message while there is no name", label)
 	}
 
-	named := agent.SessionMeta{Name: "Refactor auth module", FirstPrompt: "первый вопрос", LastActiveAt: base}
+	named := agent.SessionMeta{Name: "Refactor auth module", FirstPrompt: "the first question", LastActiveAt: base}
 	label := sessionLabel(named)
 	if !strings.Contains(label, "Refactor auth module") {
 		t.Fatalf("label for a named session = %q, want the name the agent carries", label)
 	}
-	if strings.Contains(label, "первый вопрос") {
+	if strings.Contains(label, "the first question") {
 		t.Fatalf("label = %q, want the name to stand in place of the first message, not beside it", label)
 	}
 
 	// A name longer than the label cap still has to fit the button's 64-rune limit.
-	long := agent.SessionMeta{Name: strings.Repeat("и", 80), LastActiveAt: base}
+	long := agent.SessionMeta{Name: strings.Repeat("é", 80), LastActiveAt: base}
 	if n := len([]rune(sessionLabel(long))); n > 64 {
 		t.Fatalf("label for a long name has %d runes, want <= 64: %q", n, sessionLabel(long))
 	}

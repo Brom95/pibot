@@ -177,7 +177,7 @@ func TestAStopNoticeNamesWhichOfTheFourStopsHappened(t *testing.T) {
 		{contract.RunStopRefused, "refused to stop", "the agent said no"},
 	}
 	for _, tc := range cases {
-		h := &stubAgent{cutOutcome: tc.outcome, cutReason: "я не могу это бросить"}
+		h := &stubAgent{cutOutcome: tc.outcome, cutReason: "I cannot drop this"}
 		b, ft := emergencyBridge(t, h)
 
 		dispatchChat(b, "/stop")
@@ -192,7 +192,7 @@ func TestAStopNoticeNamesWhichOfTheFourStopsHappened(t *testing.T) {
 		if tc.outcome == contract.RunStopRefused {
 			// The agent's own reason travels into the line unchanged: showing what the agent said is not
 			// this interface improving on it.
-			if !strings.Contains(line, "я не могу это бросить") {
+			if !strings.Contains(line, "I cannot drop this") {
 				t.Fatalf("a refusal reached the chat without the reason the agent gave: %q", line)
 			}
 		}
@@ -214,7 +214,7 @@ func TestAStopNoticeSaysWhatBecameOfWhatTheReaderHadAlreadySeen(t *testing.T) {
 	bKept, ftKept := emergencyBridge(t, kept)
 	// A draft the reader had already read: the held answer is what he saw streaming and what a stop would
 	// otherwise throw away, since any message this bridge sends closes a draft.
-	bKept.drafts = map[int64]*Draft{42: {DraftID: "d42", HeldAnswer: "💬 половина ответа, которую читатель уже видел"}}
+	bKept.drafts = map[int64]*Draft{42: {DraftID: "d42", HeldAnswer: "💬 half of the answer the reader had already seen"}}
 
 	dispatchChat(bKept, "/stop")
 
@@ -230,7 +230,7 @@ func TestAStopNoticeSaysWhatBecameOfWhatTheReaderHadAlreadySeen(t *testing.T) {
 	dispatchChat(bEmpty, "/stop")
 
 	line = strings.Join(unchanged(ftEmpty), " | ")
-	if strings.Contains(line, "черновик") {
+	if strings.Contains(line, "draft") {
 		t.Fatalf("a chat with nothing in its draft was told a draft became a message: %q", line)
 	}
 }

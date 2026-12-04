@@ -35,17 +35,17 @@ func TestCheckCallbackKeyRefusesAKeyTelegramWillNotDeliver(t *testing.T) {
 
 	}
 
-	cyrillic := strings.Repeat("х", 40)
+	multiByte := strings.Repeat("é", 40)
 
-	if len([]byte(cyrillic)) <= CallbackDataMaxBytes {
+	if len([]byte(multiByte)) <= CallbackDataMaxBytes {
 
 		t.Fatalf("the test no longer builds a key short in runes and long in bytes")
 
 	}
 
-	if err := CheckCallbackKey(cyrillic); err == nil {
+	if err := CheckCallbackKey(multiByte); err == nil {
 
-		t.Fatalf("a key of %d runes and %d bytes was accepted, the limit is in bytes", len([]rune(cyrillic)), len([]byte(cyrillic)))
+		t.Fatalf("a key of %d runes and %d bytes was accepted, the limit is in bytes", len([]rune(multiByte)), len([]byte(multiByte)))
 
 	}
 

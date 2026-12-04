@@ -246,7 +246,7 @@ type Drain struct {
 	begun   bool
 
 	// issuedWaitable is what was unsettled at the instant this centre asked its door for a restart, and
-	// waitScope is that snapshot carried into the drain that follows. 6.9 is the reason both exist: the
+	// waitScope is that snapshot as the drain that follows inherits it. 6.9 is the reason both exist: the
 	// live journal shows a restart issued "with nothing in flight" and a drain that then spent its whole
 	// window on a record which appeared only because of that issue - the delivery of the announcement of
 	// the restart itself. A drain that waits for its own announcement is waiting on a wait it made, so a

@@ -92,7 +92,7 @@ func TestAWokenSessionWhoseRecordWasCutMidActionStillHearsTheRebootSentence(t *t
 func TestAWokenSessionThatAlreadyWroteItsReportIsNotAskedForOne(t *testing.T) {
 	m, _ := aChatRememberedWithARecord(t, 10,
 		userTurn("clean up the branch"),
-		assistantTurn("stop", "Готово, мой властелин."),
+		assistantTurn("stop", "Everything is done."),
 	)
 	door := wireTheAgentDoor(m)
 	wakeRememberedSession(t, m, 10)
@@ -122,7 +122,7 @@ func TestAReportThatArrivedIsNotAskedForByTheNextStart(t *testing.T) {
 	// delivery path, with nothing new booked anywhere by this row.
 	appendTurns(t, record,
 		userTurn(agentpi.ClosingAsk),
-		assistantTurn("stop", "Ветку подчистил, всё по месту."),
+		assistantTurn("stop", "Branch tidied, everything in place."),
 	)
 
 	next := aCentreOverTheSameRecords(t, 11, record)

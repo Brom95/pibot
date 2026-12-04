@@ -22,19 +22,19 @@ func TestShutdownNamesThePromptsItsQueuesStillHold(t *testing.T) {
 
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(55), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background()}
-	s.queue.Park(agent.Prompt{Text: "первое сообщение\nвторой абзац"})
+	s.queue.Park(agent.Prompt{Text: "first message\nsecond paragraph"})
 	s.queue.Park(agent.Prompt{Text: "/search-config"})
 	m.sessions[convOf(55)] = s
 
 	m.CloseAll(context.Background())
 
 	out := logged.String()
-	for _, want := range []string{"shutdown chat 55", "2 prompt(s)", "первое сообщение", "/search-config"} {
+	for _, want := range []string{"shutdown chat 55", "2 prompt(s)", "first message", "/search-config"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("a shutdown that drops a queued prompt did not name %q in the journal.\nlogged: %s", want, out)
 		}
 	}
-	if strings.Contains(out, "второй абзац") {
+	if strings.Contains(out, "second paragraph") {
 		t.Fatalf("the line carried a prompt across more than one line and buried what follows it in the journal.\nlogged: %s", out)
 	}
 }
@@ -62,13 +62,13 @@ func TestShutdownNamesAQueueItCouldNotRead(t *testing.T) {
 // TestFirstLineOfKeepsOneLineInsideTheBudget pins the helper both prompt log lines share: a prompt the reader
 // wrote as several paragraphs reaches the journal as its first line, shortened, never as a paragraph.
 func TestFirstLineOfKeepsOneLineInsideTheBudget(t *testing.T) {
-	if got := firstLineOf("первая строка\nвторая строка", 80); got != "первая строка" {
+	if got := firstLineOf("first line\nsecond line", 80); got != "first line" {
 		t.Fatalf("a multi-line prompt reached the log as %q, want only its first line", got)
 	}
 	if got := firstLineOf("carriage\rreturn", 80); got != "carriage" {
 		t.Fatalf("a prompt with a carriage return reached the log as %q, want only its first line", got)
 	}
-	long := strings.Repeat("а", 200)
+	long := strings.Repeat("é", 200) // 200 characters outside ASCII, 400 bytes
 	got := firstLineOf(long, 80)
 	if r := []rune(got); len(r) > 81 || !strings.HasSuffix(got, "…") {
 		t.Fatalf("a long prompt reached the log unshortened: %d runes, ending %q", len(r), got[len([]rune(got))-1:])

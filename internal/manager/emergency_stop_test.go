@@ -186,7 +186,7 @@ func TestACutLeavesTheRunningLabelToTheRunsOwnEnd(t *testing.T) {
 			map[string]any{
 				"role":       "assistant",
 				"stopReason": "stop",
-				"content":    []any{map[string]any{"type": "text", "text": "Останавливаюсь."}},
+				"content":    []any{map[string]any{"type": "text", "text": "I am stopping."}},
 			},
 		},
 	})

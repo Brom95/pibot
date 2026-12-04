@@ -163,7 +163,7 @@ func TestCollidingAgentCommandNamesStayDistinct(t *testing.T) {
 // TestLongAgentCommandDescriptionIsShortenedWhole: Telegram counts 1-256
 // characters, and a byte slice can cut a multi-byte character in half.
 func TestLongAgentCommandDescriptionIsShortenedWhole(t *testing.T) {
-	long := strings.Repeat("полезное ", 60) + "𝔐" // Cyrillic plus an astral character
+	long := strings.Repeat("descriçi ", 60) + "𝔐" // characters outside ASCII plus an astral character
 	ft := &fakeTransport{}
 	b := menuBot(t, ft, agent.CommandSpec{Name: "verbose", Description: long, Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/verbose/extensions/verbose.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {

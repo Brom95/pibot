@@ -30,10 +30,10 @@ const replyChat = int64(42)
 func readerWritesTwice(t *testing.T, b *Bot, h *stubAgent, ctx context.Context) {
 	t.Helper()
 	b.handleUpdate(ctx, &telegram.TelegramUpdate{UpdateID: 901, Message: &telegram.TelegramMessage{
-		ID: 41, Chat: telegram.TelegramChat{ID: replyChat, Type: "private"}, Date: 3, Text: "разбери слой доставки",
+		ID: 41, Chat: telegram.TelegramChat{ID: replyChat, Type: "private"}, Date: 3, Text: "work the delivery layer",
 	}})
 	b.handleUpdate(ctx, &telegram.TelegramUpdate{UpdateID: 902, Message: &telegram.TelegramMessage{
-		ID: 52, Chat: telegram.TelegramChat{ID: replyChat, Type: "private"}, Date: 4, Text: "и захвати тесты",
+		ID: 52, Chat: telegram.TelegramChat{ID: replyChat, Type: "private"}, Date: 4, Text: "and take the tests",
 	}})
 	if len(h.promptCalls) != 2 {
 		t.Fatalf("the reader's two messages never reached the agent side, so the reply target below measures nothing: %+v", h.promptCalls)
@@ -60,14 +60,14 @@ func TestTheAnswerCarriesAReplyToTheReadersNewestMessage(t *testing.T) {
 	readerWritesTwice(t, b, h, ctx)
 
 	b.StreamStartHandler(ctx, replyChat)
-	b.StreamFinaliseHandler(ctx, replyChat, "готово: слой разобран", "end_turn")
+	b.StreamFinaliseHandler(ctx, replyChat, "done: the layer is examined", "end_turn")
 
 	answerIdx := -1
 	for i := range ft.finalizes {
 		if ft.finalizes[i].disableNotif {
 			continue
 		}
-		if !strings.Contains(messageTextOf(ft.finalizes[i].rm), "готово: слой разобран") {
+		if !strings.Contains(messageTextOf(ft.finalizes[i].rm), "done: the layer is examined") {
 			continue
 		}
 		answerIdx = i
@@ -91,9 +91,9 @@ func TestInterimBlocksCarryNoReplyToTheReader(t *testing.T) {
 	readerWritesTwice(t, b, h, ctx)
 
 	b.StreamStartHandler(ctx, replyChat)
-	b.StreamUpdateHandler(ctx, replyChat, streamBlockForTag("thinking", "смотрим, где живёт доставка"))
+	b.StreamUpdateHandler(ctx, replyChat, streamBlockForTag("thinking", "looking at where delivery lives"))
 	b.StreamUpdateHandler(ctx, replyChat, streamBlockForTag("preformatted", "bash: go test ./internal/ui/telegram"))
-	b.StreamFinaliseHandler(ctx, replyChat, "готово: слой разобран", "end_turn")
+	b.StreamFinaliseHandler(ctx, replyChat, "done: the layer is examined", "end_turn")
 
 	for i := range ft.drafts {
 		if ft.drafts[i].replyTo != 0 {
@@ -103,7 +103,7 @@ func TestInterimBlocksCarryNoReplyToTheReader(t *testing.T) {
 	answered := 0
 	for i := range ft.finalizes {
 		text := messageTextOf(ft.finalizes[i].rm)
-		if strings.Contains(text, "готово: слой разобран") {
+		if strings.Contains(text, "done: the layer is examined") {
 			answered++
 			continue
 		}
@@ -131,11 +131,11 @@ func TestARefusedAnswerSendGivesUpTheReply(t *testing.T) {
 
 	refusal := errors.New("telegram call failed: method=sendRichMessage status=400 description=Bad Request: message to reply not found")
 	ft.richSendErrs = []error{refusal, nil}
-	b.sendAnswerBlocks(ctx, replyChat, "ответ готов", true)
+	b.sendAnswerBlocks(ctx, replyChat, "the answer is ready", true)
 
 	withAnswer := []int{}
 	for i := range ft.finalizes {
-		if strings.Contains(messageTextOf(ft.finalizes[i].rm), "ответ готов") {
+		if strings.Contains(messageTextOf(ft.finalizes[i].rm), "the answer is ready") {
 			withAnswer = append(withAnswer, i)
 		}
 	}

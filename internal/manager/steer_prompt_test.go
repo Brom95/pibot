@@ -45,7 +45,7 @@ func TestAReadersTextReachesTheRunThatIsAlreadyGoing(t *testing.T) {
 	frames, send := steerRecorder(answer, nil)
 	m.sendSteerFn = send
 
-	const text = "подожди с отчётом, сначала покажи диф"
+	const text = "hold off on the report, show the diff first"
 	if err := m.SendPrompt(context.Background(), 51, "/tmp", text, nil, nil); err != nil {
 		t.Fatalf("the steered text returned an error: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestASteerTheKernelDidNotQueueStandsInThePark(t *testing.T) {
 	frames, send := steerRecorder(answer, nil)
 	m.sendSteerFn = send
 
-	if err := m.SendPrompt(context.Background(), 52, "/tmp", "измени план", nil, nil); err != nil {
+	if err := m.SendPrompt(context.Background(), 52, "/tmp", "change the plan", nil, nil); err != nil {
 		t.Fatalf("the parked text returned an error: %v", err)
 	}
 	if len(*frames) != 1 {
@@ -130,7 +130,7 @@ func TestASteerThatNeverAnswersParksTheTextAndLeavesTheClientAlone(t *testing.T)
 	s.live = true
 	m.sessions[convOf(53)] = s
 
-	if err := m.SendPrompt(context.Background(), 53, "/tmp", "тишина из-за молчания агента", nil, nil); err != nil {
+	if err := m.SendPrompt(context.Background(), 53, "/tmp", "silence because the agent is quiet", nil, nil); err != nil {
 		t.Fatalf("the parked text returned an error: %v", err)
 	}
 	s.mu.Lock()
@@ -195,7 +195,7 @@ func TestAChatWithNoRunGoingStillStartsItsRun(t *testing.T) {
 		return &sendAnswer{Success: true, Disposition: agent.DispositionStarted}, nil
 	}
 
-	if err := m.SendPrompt(context.Background(), 55, "/tmp", "собери отчёт", nil, nil); err != nil {
+	if err := m.SendPrompt(context.Background(), 55, "/tmp", "put the report together", nil, nil); err != nil {
 		t.Fatalf("the prompt returned an error: %v", err)
 	}
 	if len(*steerFrames) != 0 {
@@ -228,7 +228,7 @@ func TestARunEndingLetsGoOfTheClaimThatTheTextJoined(t *testing.T) {
 	s.promptArrival = ArrivalJoined
 	s.mu.Unlock()
 
-	s.feedHarnessEvent(runEndEvent("Готово."))
+	s.feedHarnessEvent(runEndEvent("Done."))
 
 	if got := m.LastPromptArrival(56); got != ArrivalNone {
 		t.Fatalf("the chat answers %v about its reader's last text after its run ended, want ArrivalNone", got)

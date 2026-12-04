@@ -2169,8 +2169,8 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	defer m.OutputBus().Unsubscribe(b.streamCh)
 	ctx := context.Background()
 
-	m.EmitRunStart(convOf(100), "1", "Привет", "")
-	m.EmitRunBlock(convOf(100), "1", &contract.Block{Kind: contract.BlockHeading, Text: "Ответ"}, "")
+	m.EmitRunStart(convOf(100), "1", "Hello", "")
+	m.EmitRunBlock(convOf(100), "1", &contract.Block{Kind: contract.BlockHeading, Text: "The answer"}, "")
 	m.EmitRunEnd(convOf(100), "1", "Final answer.", "stop", "", "")
 
 	// The real chain must deliver: interim heading (silent) + final answer (notify). The
@@ -2386,7 +2386,7 @@ func TestBlockBuilders(t *testing.T) {
 		t.Errorf("thinking details must be open in the run stream (the Master's ruling of 2026-11-03): %v", bq)
 	}
 
-	headline, ok := StreamBlock("heading", "Инструменты", richTextLimit)
+	headline, ok := StreamBlock("heading", "Tools", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock heading returned not ok")
 	}
@@ -2396,18 +2396,18 @@ func TestBlockBuilders(t *testing.T) {
 	if _, has := headline["size"]; has {
 		t.Errorf("section anchor must not carry a size field: %v", headline)
 	}
-	if text, ok := headline["text"].(string); !ok || !strings.HasPrefix(text, "\U0001F516 Инструменты") {
+	if text, ok := headline["text"].(string); !ok || !strings.HasPrefix(text, "\U0001F516 Tools") {
 		t.Errorf("section anchor text = %v, want it to start with the bookmark marker followed by the anchor text", headline["text"])
 	}
 }
 
 func TestStreamBlockForTagHeading(t *testing.T) {
-	block := streamBlockForTag("heading", "Инструменты")
-	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Инструменты" {
+	block := streamBlockForTag("heading", "Tools")
+	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Tools" {
 		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
 	}
 	tag, text := StreamTagForBlock(block)
-	if tag != "heading" || text != "Инструменты" {
+	if tag != "heading" || text != "Tools" {
 		t.Fatalf("streamTagForBlock heading = %q, %q, want heading", tag, text)
 	}
 }
@@ -2548,7 +2548,7 @@ func TestStreamFinaliseAnswerBoldLabelLinesAreNotLists(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
-	b.StreamFinaliseHandler(ctx, 100, "Вот «Привет, мир» на *трёх новых языков*:\n\n*PHP:*\n```php\n<?php\necho \"Привет, мир\";\n?>\n```", "stop")
+	b.StreamFinaliseHandler(ctx, 100, "Here is «Hello, world» in *three new languages*:\n\n*PHP:*\n```php\n<?php\necho \"Hello, world\";\n?>\n```", "stop")
 
 	if len(ft.finalizes) != 1 {
 		t.Fatalf("expected 1 persist, got %d", len(ft.finalizes))
@@ -2571,7 +2571,7 @@ func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
-	b.StreamFinaliseHandler(ctx, 100, "Done! Привет, мир!", "stop")
+	b.StreamFinaliseHandler(ctx, 100, "Done! Hello, world!", "stop")
 
 	if len(ft.finalizes) != 1 {
 		t.Fatalf("expected 1 persist, got %d", len(ft.finalizes))
@@ -2584,8 +2584,8 @@ func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 	if !ok {
 		t.Fatalf("answer paragraph text=%v, want plain string", answerBlocks[0]["text"])
 	}
-	if got != "💬 Done! \u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!" {
-		t.Fatalf("answer paragraph text=%q, want unescaped %q", got, "💬 Done! \u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!")
+	if got != "💬 Done! Hello, world!" {
+		t.Fatalf("answer paragraph text=%q, want unescaped %q", got, "💬 Done! Hello, world!")
 	}
 }
 

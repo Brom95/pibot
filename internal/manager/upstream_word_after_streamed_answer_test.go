@@ -15,7 +15,7 @@ import (
 // streamOneAnswerParagraph drives the downstream half the way pi drives it: deltas, then the marker
 // that ends the block.
 func streamOneAnswerParagraph(s *Session) {
-	for _, d := range []string{"готово: ", "слои разобраны"} {
+	for _, d := range []string{"ready: ", "the layers examined"} {
 		s.feedHarnessEvent(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_delta", "contentIndex": float64(0), "delta": d}})
 	}
 	s.feedHarnessEvent(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_end", "contentIndex": float64(0)}})
@@ -53,7 +53,7 @@ func TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne(t *testing.T) {
 	_, s, out := askTestSession(t, asks)
 	s.Status = "running"
 	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
-	s.feedHarnessEvent(assistantEnd("end_turn", "отчёт: ран доведён до конца"))
+	s.feedHarnessEvent(assistantEnd("end_turn", "the report: this run carried to its end"))
 	waitRunClosing(t, out, true, "a run that brought its report must close itself")
 	if asks.count() != 0 {
 		t.Fatalf("an agent that wrote its report was told it ended without one: %v", asks.all())

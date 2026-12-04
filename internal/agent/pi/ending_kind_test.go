@@ -53,7 +53,7 @@ func TestTheEndingThatWroteNoWordsKeepsItsOwnKindAndItsOwnAsk(t *testing.T) {
 // TestAnEndingThatWroteOrErroredCarriesNoClosingKind keeps the gate where rows 12.9 and 12.13 put it: an
 // ending that wrote words, or ended on an error, is not a closing-ask case at all.
 func TestAnEndingThatWroteOrErroredCarriesNoClosingKind(t *testing.T) {
-	wrote := "Готово, мой властелин.\n<tool_call>\n<function=tools__bash>\n<parameter=command>\nls\n</parameter>\n</function>\n</tool_call>"
+	wrote := "Everything is done.\n<tool_call>\n<function=tools__bash>\n<parameter=command>\nls\n</parameter>\n</function>\n</tool_call>"
 	if kind := EndingKind("stop", "", wrote); kind != "" {
 		t.Fatalf("EndingKind gave %q to a run that wrote its answer: the ask would be sent to a run that finished", kind)
 	}

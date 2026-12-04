@@ -71,7 +71,7 @@ func TestStatusLineFooterUnchangedWhenTheChatHasNothingInFlight(t *testing.T) {
 
 	blocks := richBlocks(ft.drafts[len(ft.drafts)-1].rm)
 	footer := blockText(blocks[len(blocks)-1])
-	if strings.Contains(footer, "передано в ран") || strings.Contains(footer, "ждёт своей очереди") {
+	if strings.Contains(footer, "carried into the run") || strings.Contains(footer, "waiting for its turn") {
 		t.Fatalf("the footer speaks about a reader message that is not in flight: %q", footer)
 	}
 	if !strings.Contains(footer, "⏳") {
@@ -96,7 +96,7 @@ func TestArrivalWordNeverCreatesAFooter(t *testing.T) {
 	if n := countBlocksOfType(blocks, "footer"); n != 0 {
 		t.Fatalf("the reader's arrival word created a footer the chat never positioned (%d footer block(s)): %v", n, blocks)
 	}
-	if header := blockText(blocks[0]); strings.Contains(header, "передано в ран") {
+	if header := blockText(blocks[0]); strings.Contains(header, "carried into the run") {
 		t.Fatalf("the arrival word was carried into the header, which is the reader's placement of the configured elements: %q", header)
 	}
 }
@@ -112,7 +112,7 @@ func TestArrivalWordTravelsOnEveryMessageOfTheRunWithoutANewOne(t *testing.T) {
 
 	draftsBefore := len(ft.drafts)
 	messagesBefore := len(ft.sentTexts) + len(ft.plainSends) + len(ft.finalizes)
-	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "работаю над следующим шагом"))
+	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "working on the next step"))
 
 	if len(ft.drafts) <= draftsBefore {
 		t.Fatalf("the run's second update produced no draft push (%d before, %d after), so the footer's word is not re-laid out", draftsBefore, len(ft.drafts))

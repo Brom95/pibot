@@ -40,7 +40,7 @@ func TestASteeredReadersMessageRefillsTheAskBudget(t *testing.T) {
 	joined := &sendAnswer{Success: true, Disposition: agent.DispositionQueued}
 	m, s, frames := spentBudgetSteeringSession(t, asks, joined, nil)
 
-	if err := m.SendPrompt(context.Background(), 42, "/tmp", "покажи сначала диф, потом отчёт", nil, nil); err != nil {
+	if err := m.SendPrompt(context.Background(), 42, "/tmp", "show the diff first, then the report", nil, nil); err != nil {
 		t.Fatalf("the steered text returned an error: %v", err)
 	}
 	if len(*frames) != 1 {
@@ -62,7 +62,7 @@ func TestAParkedReadersMessageRefillsTheAskBudget(t *testing.T) {
 	refused := &sendAnswer{Success: false, Error: "the kernel took no steer", Refusal: agent.RefusalAgentRefused}
 	m, s, frames := spentBudgetSteeringSession(t, asks, refused, nil)
 
-	if err := m.SendPrompt(context.Background(), 42, "/tmp", "подожди с отчётом", nil, nil); err != nil {
+	if err := m.SendPrompt(context.Background(), 42, "/tmp", "hold off on the report", nil, nil); err != nil {
 		t.Fatalf("the parked text returned an error: %v", err)
 	}
 	if len(*frames) != 1 {

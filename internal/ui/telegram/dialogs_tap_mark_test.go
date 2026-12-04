@@ -68,11 +68,11 @@ func (h *tapHarness) RefuseDialog(_ int64, token string) bool {
 
 // The question message as this interface delivers it: its own heading, the asking side words carried
 // unchanged, and every choice repeated as a numbered line a reader can read whole.
-const tappedQuestionText = "❓ Вопрос:\n\nКак назвать выбор?\n1) контролами\n2) текстом"
+const tappedQuestionText = "❓ Question:\n\nHow should the choice be worded?\n1) by controls\n2) as text"
 
 func tappedCallback(t *testing.T, index int) *telegram.TelegramCallbackQuery {
 	t.Helper()
-	rows, err := QuestionRows("7", []string{"контролами", "текстом"}, "", Sentence(Cancel))
+	rows, err := QuestionRows("7", []string{"by controls", "as text"}, "", Sentence(Cancel))
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("the interface could not build the controls these tests tap on: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestATappedAnswerLeavesAWordOnTheQuestionMessage(t *testing.T) {
 		t.Fatalf("the question message was edited %d times, want one edit that carries the accepted answer: %v", len(ft.editedTexts), ft.editedTexts)
 	}
 	mark := ft.editedTexts[0]
-	if !strings.Contains(mark, "Как назвать выбор?") {
+	if !strings.Contains(mark, "How should the choice be worded?") {
 		t.Fatalf("the edit dropped the words of the question: %q", mark)
 	}
 	if !strings.Contains(mark, Sentence(QuestionTaken)) {
@@ -135,13 +135,13 @@ func TestATappedAnswerLeavesAWordOnTheQuestionMessage(t *testing.T) {
 	if !strings.Contains(line, Sentence(QuestionTaken)) {
 		t.Fatalf("the added line never said the answer was taken: %q", line)
 	}
-	if !strings.Contains(line, "текстом") {
+	if !strings.Contains(line, "as text") {
 		t.Fatalf("the added line does not name the option the reader tapped: %q", line)
 	}
-	if strings.Contains(line, "контролами") {
+	if strings.Contains(line, "by controls") {
 		t.Fatalf("the added line names an option the reader did not tap: %q", line)
 	}
-	if !strings.Contains(mark, "1) контролами") {
+	if !strings.Contains(mark, "1) by controls") {
 		t.Fatalf("the edit dropped the question the reader was asked: %q", mark)
 	}
 }

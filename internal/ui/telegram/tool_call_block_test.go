@@ -189,7 +189,7 @@ func TestOpenCallSaysItIsRunningAndCarriesItsArguments(t *testing.T) {
 	if !strings.Contains(summary, "⏳") {
 		t.Errorf("an open call's line does not carry the icon of a call that is running: %q", summary)
 	}
-	if strings.Contains(summary, "✅") || strings.Contains(summary, "❌") || strings.Contains(summary, "готово") {
+	if strings.Contains(summary, "✅") || strings.Contains(summary, "❌") || strings.Contains(summary, "done") {
 		t.Errorf("an open call is reported as a finished step: %q", summary)
 	}
 	body := blockTextOf(blk)
@@ -421,7 +421,7 @@ func TestUnnamedCallIsStillRefused(t *testing.T) {
 
 // TestCallLineSetsTheStateApartFromTheName is the reader's first correction after the live run of
 // 2026-11-10: with a bare space between them the collapsed line read as one phrase, the state sounding
-// like part of the tool's name («bash ⏳ выполняется»). He chose brackets from the three forms offered,
+// like part of the tool's name: the state word stood right after the icon, with nothing between them. He chose brackets from the three forms offered,
 // so the state arrives in brackets on both states of the call.
 func TestCallLineSetsTheStateApartFromTheName(t *testing.T) {
 	open := summaryOf(t, openCallBlock(t, "bash", "bash\ncommand = echo probe", "call_name_open"))

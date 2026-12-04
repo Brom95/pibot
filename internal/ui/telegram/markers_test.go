@@ -140,7 +140,7 @@ func backdateBufferWindow(b *Bot, chatID int64) {
 // paragraph marked with the bookmark, not a heading block. Red today:
 // StreamBlock("heading", …, richTextLimit) returns {"type":"heading","size":2}.
 func TestSectionAnchorIsMarkedParagraph(t *testing.T) {
-	blk, ok := StreamBlock("heading", "Инструменты", richTextLimit)
+	blk, ok := StreamBlock("heading", "Tools", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock heading returned not ok")
 	}
@@ -151,8 +151,8 @@ func TestSectionAnchorIsMarkedParagraph(t *testing.T) {
 		t.Errorf("anchor paragraph must not carry a size field: %v", blk)
 	}
 	text := blockRichText(blk)
-	if !strings.HasPrefix(text, "🔖 Инструменты") {
-		t.Errorf("anchor text = %q, want it to start with %q", text, "🔖 Инструменты")
+	if !strings.HasPrefix(text, "🔖 Tools") {
+		t.Errorf("anchor text = %q, want it to start with %q", text, "🔖 Tools")
 	}
 	if strings.HasPrefix(text, "💬") {
 		t.Errorf("section anchor %q must not carry the prose marker", text)
@@ -168,7 +168,7 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 55)
-	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("heading", "Инструменты"))
+	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("heading", "Tools"))
 	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("thinking", "let me think"))
 	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("preformatted", "read /a: read /a"))
 	b.StreamUpdateHandler(ctx, 55, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "a **bold** note"})
@@ -232,12 +232,12 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 // TestStreamBlockForTagKeepsHeadingKind: the block KIND of an anchor stays
 // contract.BlockHeading even though it now renders as a marked paragraph.
 func TestStreamBlockForTagKeepsHeadingKind(t *testing.T) {
-	block := streamBlockForTag("heading", "Инструменты")
-	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Инструменты" {
+	block := streamBlockForTag("heading", "Tools")
+	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Tools" {
 		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
 	}
 	tag, text := StreamTagForBlock(block)
-	if tag != "heading" || text != "Инструменты" {
+	if tag != "heading" || text != "Tools" {
 		t.Fatalf("streamTagForBlock heading = %q, %q, want the heading tag and the unmarked text", tag, text)
 	}
 }
@@ -463,7 +463,7 @@ func TestBufferCarriesInterimKindsAndNoProse(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 62)
-	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("heading", "Инструменты"))
+	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("heading", "Tools"))
 	b.StreamUpdateHandler(ctx, 62, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "prose the draft already delivered"})
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("thinking", "quiet reasoning"))
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("preformatted", "read /a: read /a"))

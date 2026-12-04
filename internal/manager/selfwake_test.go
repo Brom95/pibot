@@ -82,7 +82,7 @@ func TestTheExitOfASelfRestartedHostSaysOneLineAndOwesItsWakeUp(t *testing.T) {
 	// The ask was accepted, and the host lived another minute and a half before its run settled and it ended:
 	// 19:26:32 accepted, 19:27:54 ended in the live act. A marker inside its window is what makes an exit a
 	// restart, and a marker outside it is tested by TestAnAskWhoseWindowClosedIsNotAMissingWakeUp.
-	writeSelfRestartMarker(t, s.Dir, time.Now().Add(-90*time.Second), 10*time.Minute, "Тап читателя: «сделай возможность перезапуска с wake up message»")
+	writeSelfRestartMarker(t, s.Dir, time.Now().Add(-90*time.Second), 10*time.Minute, "Reader's tap: 'make a restart that keeps the context and the chat'")
 
 	m.onProcessExit(s)
 
@@ -120,7 +120,7 @@ func TestTheExitOfASelfRestartedHostSaysOneLineAndOwesItsWakeUp(t *testing.T) {
 	if !held {
 		t.Fatal("the conversation ended by an accepted ask and owes nothing to its next process")
 	}
-	if !strings.Contains(wake.Ask, "wake up message") {
+	if !strings.Contains(wake.Ask, "keeps the context and the chat") {
 		t.Fatalf("the ask that travels to the next process is %q, want the reader's own words as the marker held them", wake.Ask)
 	}
 }
@@ -192,14 +192,14 @@ func TestAWokenSessionThatOwesItsOwnWakeUpIsWokenWithTheAsk(t *testing.T) {
 	m, _ := aChatRememberedWithARecord(t, 24, userTurn("the work that was left"), assistantTurn("stop", "the report that closed it"))
 	door := wireTheAgentDoor(m)
 
-	m.noteSelfWake(convOf(24), owedSelfWake{Ask: "Тап читателя: «чтобы ты мог сам себя разбудить после перезагрузки»", At: time.Now().Add(-90 * time.Second)})
+	m.noteSelfWake(convOf(24), owedSelfWake{Ask: "Reader's tap: 'so that you can wake yourself up after a reboot'", At: time.Now().Add(-90 * time.Second)})
 	wakeRememberedSession(t, m, 24)
 
 	spoken := door.only(t, "the wake-up of a session that owes its own restart")
 	if spoken.Purpose != agent.PurposeSelfWake {
 		t.Fatalf("the agent was woken with purpose=%q, want the self-wake purpose that says who ended the host and why", spoken.Purpose)
 	}
-	if !strings.Contains(spoken.Reason, "сам себя разбудить после перезагрузки") {
+	if !strings.Contains(spoken.Reason, "wake yourself up after a reboot") {
 		t.Fatalf("the reader's ask did not travel into the wake-up prompt: %q", spoken.Reason)
 	}
 	if countLines(logs, "self-restart wake-up of chat=24 spent at its session wake-up") != 1 {
@@ -230,11 +230,11 @@ func TestTheSelfWakeDriveWakesTheAgentOnceWithTheAskAndSaysOneLine(t *testing.T)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	m.noteSelfWake(convOf(25), owedSelfWake{Ask: "Тап читателя: «продолжай»", At: time.Now().Add(-2 * time.Minute)})
+	m.noteSelfWake(convOf(25), owedSelfWake{Ask: "Reader's tap: 'keep going'", At: time.Now().Add(-2 * time.Minute)})
 	m.driveSelfWake(25)
 
 	spoken := door.only(t, "the drive the exit starts")
-	if spoken.Purpose != agent.PurposeSelfWake || !strings.Contains(spoken.Reason, "«продолжай»") {
+	if spoken.Purpose != agent.PurposeSelfWake || !strings.Contains(spoken.Reason, "keep going") {
 		t.Fatalf("the woken agent was handed purpose=%q reason=%q, want the self-wake purpose carrying the ask it was owed", spoken.Purpose, spoken.Reason)
 	}
 
@@ -289,7 +289,7 @@ func TestTheWakeUpDebtSurvivesABridgeThatDiedBeforeDrivingIt(t *testing.T) {
 	// - which is exactly the window in which a service restart would land.
 	first, record := aChatRememberedWithARecord(t, 26, userTurn("the work that was left"), assistantTurn("stop", "the report that closed it"))
 	dir := filepath.Dir(record)
-	first.noteSelfWake(convOf(26), owedSelfWake{Ask: "Тап читателя: «сам себя разбудить после перезагрузки»", At: time.Now().Add(-3 * time.Minute), Dir: dir})
+	first.noteSelfWake(convOf(26), owedSelfWake{Ask: "Reader's tap: 'wake yourself up after a reboot'", At: time.Now().Add(-3 * time.Minute), Dir: dir})
 	if _, ok := readSelfWakeRecord(dir); !ok {
 		t.Fatalf("the debt of that exit was never written next to the marker at %s: %q", selfRestartWakeFile(dir), logs.String())
 	}
@@ -301,7 +301,7 @@ func TestTheWakeUpDebtSurvivesABridgeThatDiedBeforeDrivingIt(t *testing.T) {
 	wakeRememberedSession(t, second, 26)
 
 	spoken := door.only(t, "the first wake-up of a session whose debt was written by a bridge that died")
-	if spoken.Purpose != agent.PurposeSelfWake || !strings.Contains(spoken.Reason, "сам себя разбудить после перезагрузки") {
+	if spoken.Purpose != agent.PurposeSelfWake || !strings.Contains(spoken.Reason, "wake yourself up after a reboot") {
 		t.Fatalf("the bridge that inherited the debt woke the agent with purpose=%q reason=%q, want the self-wake purpose carrying the ask the record holds", spoken.Purpose, spoken.Reason)
 	}
 	if countLines(logs, "is owed from the record of a bridge that did not live to drive it") != 1 {
@@ -320,7 +320,7 @@ func TestASpentWakeUpIsNotOwedAgainToAFreshProcessInTheSameWindow(t *testing.T) 
 	first, record := aChatRememberedWithARecord(t, 27, userTurn("the work that was left"), assistantTurn("stop", "the report that closed it"))
 	dir := filepath.Dir(record)
 	wireTheAgentDoor(first)
-	first.noteSelfWake(convOf(27), owedSelfWake{Ask: "Тап читателя: «продолжай»", At: time.Now().Add(-time.Minute), Dir: dir})
+	first.noteSelfWake(convOf(27), owedSelfWake{Ask: "Reader's tap: 'keep going'", At: time.Now().Add(-time.Minute), Dir: dir})
 	first.driveSelfWake(27)
 
 	rec, ok := readSelfWakeRecord(dir)

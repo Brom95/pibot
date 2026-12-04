@@ -36,7 +36,7 @@ func TestAnAskAcceptedAfterAnExhaustedOneIsStillOwedItsWakeUp(t *testing.T) {
 	// The first ask: accepted, handed twice, and both times the run it raised reached the conversation with
 	// nothing. That is the bound of maxSelfWakeClaims, and the journal says so once.
 	first := time.Now().Add(-20 * time.Minute)
-	firstAsk := "читатель выбрал «перезапусти host сейчас» впервые"
+	firstAsk := "the reader chose 'restart the host now' for the first time"
 	writeSelfRestartMarker(t, dir, first, 10*time.Minute, firstAsk)
 	m.noteSelfWake(convOf(chatID), owedSelfWake{Ask: firstAsk, At: first, Dir: dir})
 	for i := 0; i < maxSelfWakeClaims; i++ {
@@ -55,7 +55,7 @@ func TestAnAskAcceptedAfterAnExhaustedOneIsStillOwedItsWakeUp(t *testing.T) {
 	// The second ask, accepted later in the same conversation and the same directory. It has never been
 	// offered, so it owes its wake-up and must be driven.
 	second := time.Now().Add(-25 * time.Second)
-	secondAsk := "читатель выбрал «перезапусти host сейчас» во второй раз"
+	secondAsk := "the reader chose 'restart the host now' a second time"
 	writeSelfRestartMarker(t, dir, second, 10*time.Minute, secondAsk)
 	m.noteSelfWake(convOf(chatID), owedSelfWake{Ask: secondAsk, At: second, Dir: dir})
 

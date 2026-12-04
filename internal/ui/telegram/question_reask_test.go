@@ -41,7 +41,7 @@ func (h *reaskHarness) TakeQuestionForReask(chatID int64) (manager.ReaskedDialog
 	return one, true
 }
 
-const reaskQuestionText = "Что берём дальше?"
+const reaskQuestionText = "What do we take next?"
 
 // TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun is the reader-facing half of row 4.4:
 // this daemon restarts for every code change, and the measured failure was a question left standing with
@@ -54,8 +54,8 @@ func TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun(t *testing.T) {
 	h := &reaskHarness{pending: &manager.ReaskedDialog{
 		Token:       "9",
 		Prompt:      reaskQuestionText,
-		Options:     []string{"слои", "новый change"},
-		Recommended: "новый change",
+		Options:     []string{"the layers", "a new change"},
+		Recommended: "a new change",
 		OnMessage:   "1234",
 	}}
 	b := &Bot{
@@ -83,10 +83,10 @@ func TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun(t *testing.T) {
 	if asked := countSends(ft, reaskQuestionText); asked != 1 {
 		t.Fatalf("the unanswered question was sent %d times, want it asked once again on the run that starts", asked)
 	}
-	if !strings.Contains(optionLabel(t, ft, 0, 0), "слои") {
+	if !strings.Contains(optionLabel(t, ft, 0, 0), "the layers") {
 		t.Fatalf("the re-asked question offers %q first, want the option the asking side listed first", optionLabel(t, ft, 0, 0))
 	}
-	if !strings.Contains(optionLabel(t, ft, 1, 0), "новый change") {
+	if !strings.Contains(optionLabel(t, ft, 1, 0), "a new change") {
 		t.Fatalf("the re-asked question offers %q second, want the options in the order the asking side wrote them", optionLabel(t, ft, 0, 1))
 	}
 	if !strings.Contains(ft.editedTexts[0], Sentence(QuestionClosed)) {

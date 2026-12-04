@@ -21,7 +21,7 @@ func TestABlockedWakeUpCarriesTheRaiseDiagnosisToTheConversation(t *testing.T) {
 	t.Setenv("PIBOT_RESTART_CONTROL", "systemctl --user restart pibot.service")
 	dir := "/media/brom/storage/Projects/personal/pibot"
 	asked := time.Now().Add(-60 * time.Second)
-	ask := "читатель выбрал «перезапусти host сейчас»"
+	ask := "the reader chose 'restart the host now'"
 	raiseErr := errors.New("the harness raised for " + dir + " answered no usable read of itself, twice " +
 		"(started as pi --mode rpc in " + dir + "); " +
 		"attempt 1 - probe asked at +0s and given 15s to answer, answered in 15.001s: the read get_state failed: pi rpc timeout: " +

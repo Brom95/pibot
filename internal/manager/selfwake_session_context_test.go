@@ -24,7 +24,7 @@ import (
 func TestAWokenConversationIsRaisedOnAContextThatOutlivesItsOpener(t *testing.T) {
 	m, _ := aChatRememberedWithARecord(t, 21, userTurn("the work that was left"), assistantTurn("stop", "the report that closed it"))
 	wireTheAgentDoor(m)
-	m.noteSelfWake(convOf(21), owedSelfWake{Ask: "Тап читателя: «перезапусти host сейчас»", At: time.Now().Add(-22 * time.Second)})
+	m.noteSelfWake(convOf(21), owedSelfWake{Ask: "Reader's tap: 'restart the host now'", At: time.Now().Add(-22 * time.Second)})
 
 	m.driveSelfWake(21)
 

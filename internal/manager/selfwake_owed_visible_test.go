@@ -22,7 +22,7 @@ func TestAWakeOwedToTheConversationNamesItsAgeAndTheDoorTheReaderHas(t *testing.
 	t.Setenv("PIBOT_RESTART_CONTROL", "systemctl --user restart pibot.service")
 	dir := "/media/brom/storage/Projects/personal/pibot"
 	asked := time.Now().Add(-90 * time.Second)
-	ask := "читатель выбрал «перезапусти host сейчас»"
+	ask := "the reader chose 'restart the host now'"
 
 	m := NewManager("", nil, "", 2)
 	out := make(chan contract.Event, 8)
@@ -70,7 +70,7 @@ func TestADeploymentThatRecordedNoControlStillNamesAUnit(t *testing.T) {
 	t.Setenv("PIBOT_RESTART_CONTROL", "")
 	dir := "/media/brom/storage/Projects/personal/pibot"
 	asked := time.Now().Add(-time.Minute)
-	ask := "читатель выбрал «перезапусти host сейчас»"
+	ask := "the reader chose 'restart the host now'"
 
 	m := NewManager("", nil, "", 2)
 	writeSelfRestartMarker(t, dir, asked, 10*time.Minute, ask)

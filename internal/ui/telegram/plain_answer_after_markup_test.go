@@ -19,10 +19,10 @@ func TestPlainAnswerEndingCarriesNeitherTheNotExecutedLineNorTheWrittenAsAnswerL
 
 	// The markup shape the service journal printed live on 2026-11-18 for the run that reached for a bare read.
 	const markup = "<tool_call>\n<function=read>\n<parameter=path>\n/tmp/x</parameter>\n</function>\n</tool_call>"
-	const finalAnswer = "Разбор сделаю после перезапуска."
+	const finalAnswer = "I will do the analysis after the reboot."
 
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("answer", "Часть ответа этого рана: "+markup))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("answer", "Part of this run's answer: "+markup))
 	b.StreamFinaliseHandler(ctx, 100, finalAnswer, "stop")
 
 	// Everything the reader received, in both shapes this bridge sends in.

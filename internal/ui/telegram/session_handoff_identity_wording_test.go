@@ -1,7 +1,7 @@
 package telegram
 
 // Row 2.4 of the-self-restart-wake-up-opens-its-session: an ordered hand-off has two answers, and the reader
-// gets the one the centre measured. The claim «в новой сессии» is kept for the case where a record of its own
+// gets the one the centre measured. The claim about a new session is kept for the case where a record of its own
 // was opened; when the successor goes on reading the record that ordered it, the line says that.
 
 import (

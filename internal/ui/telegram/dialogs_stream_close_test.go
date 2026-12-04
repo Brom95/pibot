@@ -27,27 +27,27 @@ func TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething(t *testing.T) {
 	// answer the stream is holding because nothing has proved it interim yet.
 	b.drafts[42] = &Draft{
 		DraftID:     "777",
-		Blocks:      []map[string]any{{"type": "text", "text": "черновик стрима до вопроса"}},
-		HeldAnswer:  "половина ответа до вопроса",
+		Blocks:      []map[string]any{{"type": "text", "text": "the draft of the stream before the question"}},
+		HeldAnswer:  "half of the answer before the question",
 		LastUpdated: time.Now(),
 	}
-	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "накопленный буфер до вопроса"})
+	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "the buffer gathered before the question"})
 
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.QuestionAsked,
 		Conversation: contract.ConversationID("42"),
 		AnswerToken:  "7",
-		Text:         "Как назвать выбор?",
-		Options:      []string{"контролами", "текстом"},
+		Text:         "How should the choice be worded?",
+		Options:      []string{"by controls", "as text"},
 	})
 
 	questionAt := -1
 	contentAt := -1
 	for i, call := range ft.calls {
-		if questionAt < 0 && strings.Contains(call, "Как назвать выбор?") {
+		if questionAt < 0 && strings.Contains(call, "How should the choice be worded?") {
 			questionAt = i
 		}
-		if strings.Contains(call, "черновик стрима до вопроса") || strings.Contains(call, "половина ответа до вопроса") || strings.Contains(call, "накопленный буфер до вопроса") {
+		if strings.Contains(call, "the draft of the stream before the question") || strings.Contains(call, "half of the answer before the question") || strings.Contains(call, "the buffer gathered before the question") {
 			contentAt = i
 		}
 	}

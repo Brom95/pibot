@@ -24,12 +24,12 @@ func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T)
 		Kind:         contract.QuestionAsked,
 		Conversation: contract.ConversationID("42"),
 		AnswerToken:  "9",
-		Text:         "Что берём дальше?",
-		Options:      []string{"слои", "новый change"},
+		Text:         "What do we take next?",
+		Options:      []string{"the layers", "a new change"},
 	})
 	asked := false
 	for _, said := range ft.sentTexts {
-		if strings.Contains(said, "Что берём дальше?") {
+		if strings.Contains(said, "What do we take next?") {
 			asked = true
 		}
 	}
@@ -46,7 +46,7 @@ func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T)
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunEnd,
 		Conversation: contract.ConversationID("42"),
-		Text:         "готово",
+		Text:         "done",
 	})
 
 	if len(ft.editedTexts) != 1 {
@@ -55,7 +55,7 @@ func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T)
 	if !strings.Contains(ft.editedTexts[0], Sentence(QuestionClosed)) {
 		t.Fatalf("the closed question was left without the reason it is closed: %q", ft.editedTexts[0])
 	}
-	if !strings.Contains(ft.editedTexts[0], "Что берём дальше?") {
+	if !strings.Contains(ft.editedTexts[0], "What do we take next?") {
 		t.Fatalf("the words the reader was asked were erased instead of kept: %q", ft.editedTexts[0])
 	}
 	rows, ok := ft.editedTextMarkup[0]["inline_keyboard"].([][]map[string]any)
@@ -88,8 +88,8 @@ func TestAQuestionAnsweredBeforeTheRunEndsIsNotTouchedAgain(t *testing.T) {
 		Kind:         contract.QuestionAsked,
 		Conversation: contract.ConversationID(chat),
 		AnswerToken:  "7",
-		Text:         "Что берём дальше?",
-		Options:      []string{"контролами", "текстом"},
+		Text:         "What do we take next?",
+		Options:      []string{"by controls", "as text"},
 	})
 	if err := b.HandleDialogCallback(context.Background(), cb); err != nil {
 		t.Fatalf("the tap path failed: %v", err)
@@ -102,7 +102,7 @@ func TestAQuestionAnsweredBeforeTheRunEndsIsNotTouchedAgain(t *testing.T) {
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunEnd,
 		Conversation: contract.ConversationID(chat),
-		Text:         "готово",
+		Text:         "done",
 	})
 
 	if len(ft.editedTexts) != editsAfterTap {

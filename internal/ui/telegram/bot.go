@@ -2176,7 +2176,7 @@ func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMa
 	tgText := ToTelegram(text)
 	chunks := Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
-		logDelivery(chatID, "sendMessage", false)
+		logDelivery(chatID, "sendMessage", false, plainContentRecord(c))
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, c, "MarkdownV2", true, replyMarkup); err != nil {
 			return err
 		}
@@ -2281,7 +2281,7 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 	}
 	dirs, _, err := directoryEntries(root)
 	if err != nil {
-		logDelivery(chatID, "sendMessage", false)
+		logDelivery(chatID, "sendMessage", false, plainContentRecord(Failure(FailedReadDirectory, err.Error())))
 		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedReadDirectory, err.Error()), "", true, 0); err != nil {
 			return err
 		}
@@ -3325,7 +3325,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	projectDir := b.resolveProjectID(projectDirOrIndex)
 	entries, err := b.catalogRead.SessionRecords(ctx, projectDir)
 	if err != nil {
-		logDelivery(chatID, "sendMessage", false)
+		logDelivery(chatID, "sendMessage", false, plainContentRecord(Failure(FailedLoadSessions, err.Error())))
 		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedLoadSessions, err.Error()), "", true, 0); err != nil {
 			return err
 		}
@@ -3461,7 +3461,7 @@ func (b *Bot) sessionCapabilityAbsent(ctx context.Context, chatID int64) bool {
 	log.Printf("pibot: chat %d: ask refused: %s", chatID, reason)
 	_, err := b.tg.SendMessage(ctx, chatID, Failure(FailedSessionCapabilityAbsent, reason), "", true, 0)
 	if err != nil {
-		logDelivery(chatID, "sendMessage", false)
+		logDelivery(chatID, "sendMessage", false, plainContentRecord(Failure(FailedSessionCapabilityAbsent, reason)))
 	}
 	return true
 }
@@ -5441,7 +5441,7 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 // sendRichOnce is the one transport call a rich message makes, recorded with the outcome it came back as.
 func (b *Bot) sendRichOnce(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool, replyTo int64) error {
 	resp, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, !notify, nil, replyTo)
-	logRichDelivery(chatID, "sendRichMessage", notify, err)
+	logRichDelivery(chatID, "sendRichMessage", notify, err, richContentRecord(blocks))
 	if err == nil && mint {
 		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
 	}
@@ -5701,7 +5701,7 @@ func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 // SendRich sends a rich formatted message via the sendRichMessage API.
 func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) error {
 	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil, 0)
-	logRichDelivery(chatID, "sendRichMessage", !disableNotification, err)
+	logRichDelivery(chatID, "sendRichMessage", !disableNotification, err, richMessageContentRecord(richMessage))
 	if err == nil {
 		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
 	}
@@ -5762,7 +5762,7 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 	}
 
 	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, true, replyMarkup, 0)
-	logRichDelivery(chatID, "sendRichMessage", false, err)
+	logRichDelivery(chatID, "sendRichMessage", false, err, richMessageContentRecord(richMessage))
 	return err
 }
 
@@ -5771,7 +5771,10 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 // record of a send claims the chat was given what the transport refused. The outcome is the transport's own
 // answer, read after the call: a record written before it states an intention, and that is the lie this
 // change ends (rows 1.1 and 1.2 of name-what-a-refused-delivery-lost).
-func logRichDelivery(chatID int64, method string, notify bool, cause error) {
+// content is what the send carried, worded by richContentRecord or plainContentRecord: the characters the
+// reader was shown, their leading words, and a stamp over the whole. Row 6.19 added it because a record that
+// names only that a send happened cannot answer whether the same sentence went out twice.
+func logRichDelivery(chatID int64, method string, notify bool, cause error, content string) {
 	mode := "false"
 	if notify {
 		mode = "true"
@@ -5780,19 +5783,20 @@ func logRichDelivery(chatID int64, method string, notify bool, cause error) {
 	if cause != nil {
 		outcome = "refused: " + cause.Error()
 	}
-	log.Printf("bot: send chat %d method=%s notify=%s outcome=%s", chatID, method, mode, outcome)
+	log.Printf("bot: send chat %d method=%s notify=%s outcome=%s %s", chatID, method, mode, outcome, content)
 }
 
 // logDelivery is the record a plain reply leaves: the chat, the method and the notification mode. It is
 // written as the send is made rather than after it, which is the state the record was in before this change
 // and the state it stays in for replies - a plain reply carries no interim content of a run, and the
 // transport's own record answers a refused call (D7 of name-what-a-refused-delivery-lost names this).
-func logDelivery(chatID int64, method string, notify bool) {
+// content names what this send carried, in the same shape logRichDelivery records (row 6.19).
+func logDelivery(chatID int64, method string, notify bool, content string) {
 	mode := "false"
 	if notify {
 		mode = "true"
 	}
-	log.Printf("bot: delivered chat %d method=%s notify=%s", chatID, method, mode)
+	log.Printf("bot: delivered chat %d method=%s notify=%s %s", chatID, method, mode, content)
 }
 
 // SendNotifying delivers a plain reply with notifications enabled. It is reserved
@@ -5805,7 +5809,7 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string, repl
 	tgText := ToTelegram(text)
 	chunks := Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
-		logDelivery(chatID, "sendMessage", true)
+		logDelivery(chatID, "sendMessage", true, plainContentRecord(c))
 		resp, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false, replyTo)
 		if err != nil {
 			return err
@@ -5822,7 +5826,7 @@ func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {
 	tgText := ToTelegram(text)
 	chunks := Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
-		logDelivery(chatID, "sendMessage", false)
+		logDelivery(chatID, "sendMessage", false, plainContentRecord(c))
 		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true, 0); err != nil {
 			return err
 		}

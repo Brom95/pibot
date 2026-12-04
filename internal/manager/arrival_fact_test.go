@@ -43,7 +43,7 @@ func TestNoReadersSentenceIsSpelledAboutTheArrivalInTheCentre(t *testing.T) {
 		t.Fatalf("the scan could not read the centre package: %v", err)
 	}
 	needles := []string{
-		"присоедин", "ждёт ран", "ждёт его ран", "к рану", "уже в ран", "скажет позже",
+		"carried into", "waiting for its run", "will say later",
 	}
 	var found []string
 	for _, entry := range entries {

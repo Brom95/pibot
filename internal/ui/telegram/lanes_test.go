@@ -146,7 +146,7 @@ func TestAControlIsWorkedWhileAPromptIsStillInTheHandover(t *testing.T) {
 		b.workQueuedUpdates(ctx, q.prompts, q.ledger)
 	}()
 
-	text := numbered(1, "проработай правку до конца")
+	text := numbered(1, "work the edit through to the end")
 	stop := numbered(2, "/stop")
 	if res, offset := b.dispatch(q, text, stop); res != dispatchDone {
 		t.Fatalf("the batch ended with %v before it had handed everything over", res)
@@ -174,7 +174,7 @@ func TestAControlIsWorkedWhileAPromptIsStillInTheHandover(t *testing.T) {
 		t.Fatalf("the prompt side was let go before the test released it")
 	default:
 	}
-	if len(probe.promptCalls) != 1 || probe.promptCalls[0].text != "проработай правку до конца" {
+	if len(probe.promptCalls) != 1 || probe.promptCalls[0].text != "work the edit through to the end" {
 		t.Fatalf("the reader text did not reach the prompt side on its own: %+v", probe.promptCalls)
 	}
 	// The chat is told which stop it got, on the lane that answered - not left holding a status line that
@@ -197,14 +197,14 @@ func TestTheDialogAnswerStillReachesTheAnswersLaneItAlwaysUsed(t *testing.T) {
 	b, _ := newRecordBot(t)
 	wireAllPorts(b, probe)
 	// A text of a chat with nothing open is a prompt, and it stays on the prompt side.
-	if got := b.laneOf(numbered(10, "просто текст читателя")); got != lanePrompts {
+	if got := b.laneOf(numbered(10, "plain reader text")); got != lanePrompts {
 		t.Fatalf("a reader text was pulled off the prompt side to the %s side", got)
 	}
 	probe.questions = []manager.OpenDialog{{Token: "q1", Prompt: "Which of the two?"}}
 	if got := b.laneOf(callbackUpdate(DialogCallbackPrefix + "q1")); got != laneAnswers {
 		t.Fatalf("a press answering a dialog question was handed the %s side, and the run that asked it waits on that press", got)
 	}
-	if got := b.laneOf(numbered(9, "да, делай так")); got != laneAnswers {
+	if got := b.laneOf(numbered(9, "yes, do it that way")); got != laneAnswers {
 		t.Fatalf("a message the chat is answering with was handed the %s side", got)
 	}
 	// What the answers lane was never for stays where it was: a press that rebuilds a screen can wait as
@@ -215,7 +215,7 @@ func TestTheDialogAnswerStillReachesTheAnswersLaneItAlwaysUsed(t *testing.T) {
 	// And the same words with the question gone are a prompt again: they are the reader's own text, not an
 	// answer to anything.
 	probe.questions = nil
-	if got := b.laneOf(numbered(11, "да, делай так")); got != lanePrompts {
+	if got := b.laneOf(numbered(11, "yes, do it that way")); got != lanePrompts {
 		t.Fatalf("words the chat is not answering with were handed the %s side", got)
 	}
 }
@@ -235,9 +235,9 @@ func TestTwoReaderTextsOfOneChatAreHandedOverInTheOrderTheyArrived(t *testing.T)
 	wireAllPorts(b, probe)
 
 	q := newLaneQueues()
-	first := numbered(10, "сначала вот это")
+	first := numbered(10, "first this one")
 	press := pressed(11, "nav:action:stop")
-	second := numbered(12, "а потом вот это")
+	second := numbered(12, "then that one")
 
 	if res, offset := b.dispatch(q, first, press, second); res != dispatchDone {
 		t.Fatalf("the batch ended with %v before it had handed everything over", res)
@@ -255,7 +255,7 @@ func TestTwoReaderTextsOfOneChatAreHandedOverInTheOrderTheyArrived(t *testing.T)
 		t.Fatalf("the prompt side was handed %d updates, not the two texts of this chat: %+v",
 			len(probe.promptCalls), probe.promptCalls)
 	}
-	if probe.promptCalls[0].text != "сначала вот это" || probe.promptCalls[1].text != "а потом вот это" {
+	if probe.promptCalls[0].text != "first this one" || probe.promptCalls[1].text != "then that one" {
 		t.Fatalf("the two texts of one chat were worked out of order: %q then %q",
 			probe.promptCalls[0].text, probe.promptCalls[1].text)
 	}

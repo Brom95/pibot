@@ -25,8 +25,8 @@ func TestAClaimedWakeUpIsNotYetSpent(t *testing.T) {
 	asked := time.Now().Add(-24 * time.Second)
 
 	m := NewManager("", nil, "", 2)
-	writeSelfRestartMarker(t, dir, asked, 10*time.Minute, "читатель выбрал «перезапусти host сейчас»")
-	m.noteSelfWake(convOf(21), owedSelfWake{Ask: "читатель выбрал «перезапусти host сейчас»", At: asked, Dir: dir})
+	writeSelfRestartMarker(t, dir, asked, 10*time.Minute, "the reader chose 'restart the host now'")
+	m.noteSelfWake(convOf(21), owedSelfWake{Ask: "the reader chose 'restart the host now'", At: asked, Dir: dir})
 
 	if _, held := m.takeSelfWake(convOf(21)); !held {
 		t.Fatal("the conversation ended by an accepted ask and owes nothing to its next process")
@@ -55,7 +55,7 @@ func TestAWokenRunThatReachedNothingOwesItsWakeUpAgain(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", cache)
 	dir := "/media/brom/storage/Projects/personal/pibot"
 	asked := time.Now().Add(-time.Minute)
-	ask := "читатель выбрал «перезапусти host сейчас»"
+	ask := "the reader chose 'restart the host now'"
 
 	m := NewManager("", nil, "", 2)
 	writeSelfRestartMarker(t, dir, asked, 10*time.Minute, ask)

@@ -97,11 +97,11 @@ func TestInterimWorkingMessageCarriesNoRunStateFooter(t *testing.T) {
 // answer of prose with the harness tool-call block written after it. The streaming path stripped
 // the block from the draft and logged the name, and finalise delivered it raw, so the 22889-byte
 // message ended with the block itself (chat 123456789; the Master's next message quoted it back).
-const prosePlusHarnessCall = `Итог этого прогона готов, отчёт выше.
+const prosePlusHarnessCall = `This run's result is ready, the report is above.
 <tool_call>
 <function=tools.ask_user_question>
 <parameter=questions>
-[{"header": "exposure", "question": "Как закрывать строку 3.2?"}]
+[{"header": "exposure", "question": "How do we close line 3.2?"}]
 </parameter>
 </function>
 </tool_call>
@@ -109,7 +109,7 @@ const prosePlusHarnessCall = `Итог этого прогона готов, о�
 
 // heldAnswerPlusHarnessCall is the same shape one answer earlier: a held answer carrying a
 // request, delivered by the same function the final answer goes through.
-const heldAnswerPlusHarnessCall = `Половина ответа, которую читатель ещё не видел.
+const heldAnswerPlusHarnessCall = `Half of the answer the reader has not seen yet.
 <tool_call>
 <function=tools.write>
 <parameter=path>
@@ -141,7 +141,7 @@ func TestFinalAnswerCarryingToolCallMarkupIsDeliveredWithoutIt(t *testing.T) {
 		if strings.Contains(body, harnessCallOpen) || strings.Contains(body, harnessFuncMark) {
 			t.Fatalf("a message of that run carried harness tool-call markup to the reader: %q", body)
 		}
-		if strings.Contains(body, "Итог этого прогона готов") {
+		if strings.Contains(body, "This run's result is ready") {
 			sawProse = true
 		}
 	}
@@ -159,13 +159,13 @@ func TestHeldAnswerReleasedToTheReaderCarriesNoToolCallMarkup(t *testing.T) {
 
 	b.StreamStartHandler(ctx, 132)
 	b.StreamUpdateHandler(ctx, 132, &contract.Block{Kind: contract.BlockAnswer, Text: heldAnswerPlusHarnessCall})
-	b.StreamUpdateHandler(ctx, 132, &contract.Block{Kind: contract.BlockAnswer, Text: "Вторая половина ответа."})
-	b.StreamFinaliseHandler(ctx, 132, "Вторая половина ответа.", "end_turn")
+	b.StreamUpdateHandler(ctx, 132, &contract.Block{Kind: contract.BlockAnswer, Text: "The second half of the answer."})
+	b.StreamFinaliseHandler(ctx, 132, "The second half of the answer.", "end_turn")
 
 	var sawHeld bool
 	for _, f := range append(append([]richCapture{}, ft.finalizes...), ft.drafts...) {
 		body := dumpText(f.rm)
-		if strings.Contains(body, "Половина ответа, которую читатель ещё не видел") {
+		if strings.Contains(body, "Half of the answer the reader has not seen yet") {
 			sawHeld = true
 			if strings.Contains(body, harnessCallOpen) || strings.Contains(body, harnessFuncMark) {
 				t.Fatalf("the held answer reached the reader with harness tool-call markup: %q", body)
@@ -220,7 +220,7 @@ func TestAnswerThatCarriedACallTellsTheReaderItWasNotExecuted(t *testing.T) {
 				t.Fatalf("the line about a call the bridge never executed notified: %+v", f)
 			}
 		}
-		if strings.Contains(body, "Итог этого прогона готов") && !f.disableNotif {
+		if strings.Contains(body, "This run's result is ready") && !f.disableNotif {
 			notifying++
 		}
 	}

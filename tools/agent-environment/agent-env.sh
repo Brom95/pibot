@@ -36,13 +36,13 @@ MARKER="pibot:tools/agent-environment"
 
 usage() {
   cat <<'EOF'
-Использование: agent-env.sh install|check [--force] [--agent-dir DIR] [--repo-dir DIR]
+Usage: agent-env.sh install|check [--force] [--agent-dir DIR] [--repo-dir DIR]
 
-  install  Установить всё, что объявляет репозиторий, в директорию pi (--agent-dir,
-           по умолчанию ~/.pi/agent). --force перезаписывает файл, который нам не принадлежит.
-  check    Сообщить состояние каждого объявленного файла и ничего не писать.
-           Отдельный выход, если что-то из этого отличается или нам не принадлежит.
-  --repo-dir DIR   читать объявленные части из этого checkout, а не из того, где лежит скрипт.
+  install  Install everything the repository declares into the pi directory (--agent-dir,
+           by default ~/.pi/agent). --force overwrites a file that does not belong to us.
+  check    Report the state of each declared file and write nothing.
+           A separate exit when something differs or does not belong to us.
+  --repo-dir DIR   read the declared parts from this checkout instead of the one the script lives in.
 EOF
 }
 

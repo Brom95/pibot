@@ -245,7 +245,7 @@ func TestDraftPreservesAgentHeadingContentBlock(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("heading", "## Инструменты"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("heading", "## Tools"))
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "still working"))
 
 	last := richBlocks(ft.drafts[len(ft.drafts)-1].rm)

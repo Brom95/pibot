@@ -25,7 +25,7 @@ import (
 // belong to `internal/agent/pi`, which maps them into `agent.Dialog`. Nothing in this package reads them,
 // and TestTheBridgeReadsNoAgentDialogFacadeName keeps that true rather than assuming it.
 
-const agentQuestionPrompt = "Что берём дальше?"
+const agentQuestionPrompt = "What do we take next?"
 const agentQuestionChat int64 = 42
 
 // agentQuestionHarness is the centre these tests stand on. It holds the questions this chat has not
@@ -83,8 +83,8 @@ func askAgentQuestion(b *Bot) {
 		Conversation: contract.ConversationIDFromInt64(agentQuestionChat),
 		AnswerToken:  "11",
 		Text:         agentQuestionPrompt,
-		Options:      []string{"слои", "новый change"},
-		Recommended:  "новый change",
+		Options:      []string{"the layers", "a new change"},
+		Recommended:  "a new change",
 	})
 }
 
@@ -135,20 +135,20 @@ func TestAQuestionFromTheAgentReachesTheReaderOnControlsAndNeverAsAnAnswer(t *te
 		t.Fatalf("the reader was asked in words and given no control to answer with: %s",
 			describeDeliveries(allDeliveries(ft)))
 	}
-	for _, option := range []string{"слои", "новый change"} {
+	for _, option := range []string{"the layers", "a new change"} {
 		if !strings.Contains(asked[0].text, option) {
 			t.Fatalf("the option %q was not offered to the reader: %q", option, asked[0].text)
 		}
 	}
 
-	goOnAfterAsking(b, "готово", "stop")
+	goOnAfterAsking(b, "done", "stop")
 
 	if got := len(ft.editedTexts); got != 0 {
 		t.Fatalf("the run rewrote a message instead of delivering its answer: %v", ft.editedTexts)
 	}
 	var answer []delivered
 	for _, d := range allDeliveries(ft) {
-		if strings.Contains(d.text, "готово") {
+		if strings.Contains(d.text, "done") {
 			answer = append(answer, d)
 		}
 	}
@@ -246,7 +246,7 @@ func TestTheControlsOfAQuestionTheCentreClosedComeOffWhenTheRunCloses(t *testing
 // what a refusal means for the run - this interface names the act and carries the mark of it on the message
 // the reader tapped, so the refusal is never read as a dropped tap.
 func TestARefusalTapOnAnAgentQuestionIsCarriedAsTheReadersOwnRefusal(t *testing.T) {
-	const prompt = "Как назвать выбор?"
+	const prompt = "How should the choice be worded?"
 	cb := tappedCallback(t, -1)
 	chat := strconv.FormatInt(cb.Message.Chat.ID, 10)
 	h := &agentQuestionHarness{open: []manager.OpenDialog{{Token: "7", Prompt: prompt}}}
@@ -257,7 +257,7 @@ func TestARefusalTapOnAnAgentQuestionIsCarriedAsTheReadersOwnRefusal(t *testing.
 		Conversation: contract.ConversationID(chat),
 		AnswerToken:  "7",
 		Text:         prompt,
-		Options:      []string{"контролами", "текстом"},
+		Options:      []string{"by controls", "as text"},
 	})
 	if err := b.HandleDialogCallback(context.Background(), cb); err != nil {
 		t.Fatalf("the tap path failed: %v", err)

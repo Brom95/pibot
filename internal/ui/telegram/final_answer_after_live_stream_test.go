@@ -13,11 +13,11 @@ import (
 // (answerAlreadyDelivered), so the reader is left holding interim content with working blocks
 // as the run's last word. The first test below is red against the current tree.
 
-const streamedAnswerText = "готово: слои разобраны и записаны"
+const streamedAnswerText = "done: the layers are examined and written down"
 
 func streamARunWithWorkingBlocksAndOneAnswerOpenedTwice(b *Bot, ctx context.Context) {
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "сравниваю opencode, qwen-code, dsh и pi"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "comparing opencode, qwen-code, dsh and pi"))
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("preformatted", "bash: ls openspec/changes"))
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", streamedAnswerText))
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", streamedAnswerText))
@@ -142,7 +142,7 @@ func TestWorkingBlocksAreStillDeliveredWhenTheAnswerStopsBeingMixedWithThem(t *t
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &Settings{}, tg: ft}
 	streamARunWithWorkingBlocksAndOneAnswerOpenedTwice(b, context.Background())
-	const wantThinking = "сравниваю opencode, qwen-code, dsh и pi"
+	const wantThinking = "comparing opencode, qwen-code, dsh and pi"
 	const wantTool = "bash: ls openspec/changes"
 	sawThinking, sawTool := false, false
 	for i := range ft.drafts {
@@ -165,12 +165,12 @@ func TestASecondAnswerThatIsReallyDifferentStillClosesTheEarlierOneAsInterim(t *
 	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "первая половина ответа"))
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "вторая половина ответа"))
-	b.StreamFinaliseHandler(ctx, 100, "вторая половина ответа", "end_turn")
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "the first half of the answer"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "the second half of the answer"))
+	b.StreamFinaliseHandler(ctx, 100, "the second half of the answer", "end_turn")
 	released := false
 	for i := range ft.finalizes {
-		if !strings.Contains(messageTextOf(ft.finalizes[i].rm), "первая половина ответа") {
+		if !strings.Contains(messageTextOf(ft.finalizes[i].rm), "the first half of the answer") {
 			continue
 		}
 		if !ft.finalizes[i].disableNotif {

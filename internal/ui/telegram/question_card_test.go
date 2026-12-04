@@ -75,14 +75,14 @@ func namedCardLength(journal string) (int, string) {
 // longer than one message sends nothing, offers no control, leaves no edit behind, releases the asking
 // side, and names both numbers where the daemon keeps its own account.
 func TestAQuestionCardOverTheMessageCeilingIsNeverDrawn(t *testing.T) {
-	prompt := strings.Repeat("Вопрос, который читается несколькими абзацами. ", 150)
+	prompt := strings.Repeat("A question that reads as several paragraphs of prose. ", 150)
 	if utf8.RuneCountInString(prompt) <= telegram.MessageTextMaxLen {
 		t.Fatalf("the prompt of this case is %d characters and would fit one message", utf8.RuneCountInString(prompt))
 	}
 	b, ft, h := questionCardBridge(t, prompt)
 	journal := captureDaemonLog(t)
 
-	b.renderQuestion(context.Background(), questionCardChat, questionCardToken, prompt, []string{"первый", "второй", "третий"}, "")
+	b.renderQuestion(context.Background(), questionCardChat, questionCardToken, prompt, []string{"the first", "the second", "the third"}, "")
 
 	if got := allDeliveries(ft); len(got) != 0 {
 		t.Fatalf("a question too long for one message reached the chat as %d message(s): %s", len(got), describeDeliveries(got))
@@ -116,7 +116,7 @@ func TestAQuestionCardOverTheMessageCeilingIsNeverDrawn(t *testing.T) {
 // A question several times longer than the bound the ask tool used to invent is drawn as one message, on
 // one keyboard, with every numbered line the options were given.
 func TestAQuestionCardWithinTheMessageCeilingIsDrawnWhole(t *testing.T) {
-	prompt := strings.Repeat("Абзац вопроса, который читается целиком. ", 70)
+	prompt := strings.Repeat("A question paragraph that reads whole. ", 70)
 	card := utf8.RuneCountInString(prompt)
 	if card < 2000 || card > telegram.MessageTextMaxLen {
 		t.Fatalf("the prompt of this case is %d characters and is not the shape this row asks about", card)
@@ -124,7 +124,7 @@ func TestAQuestionCardWithinTheMessageCeilingIsDrawnWhole(t *testing.T) {
 	b, ft, h := questionCardBridge(t, prompt)
 	captureDaemonLog(t)
 
-	b.renderQuestion(context.Background(), questionCardChat, questionCardToken, prompt, []string{"первый", "второй", "третий"}, "")
+	b.renderQuestion(context.Background(), questionCardChat, questionCardToken, prompt, []string{"the first", "the second", "the third"}, "")
 
 	asked := plainDeliveries(ft)
 	if len(asked) != 1 {
@@ -136,7 +136,7 @@ func TestAQuestionCardWithinTheMessageCeilingIsDrawnWhole(t *testing.T) {
 	if !strings.Contains(asked[0].text, prompt) {
 		t.Fatalf("the question was not delivered whole (%d characters read back)", utf8.RuneCountInString(asked[0].text))
 	}
-	for i, option := range []string{"первый", "второй", "третий"} {
+	for i, option := range []string{"the first", "the second", "the third"} {
 		want := strconv.Itoa(i+1) + ") " + option
 		if !strings.Contains(asked[0].text, want) {
 			t.Fatalf("the numbered line %q is missing from the question the reader was shown", want)

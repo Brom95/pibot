@@ -44,8 +44,8 @@ func TestSessionsOfABoundConversationCarryTheRecordsStateAndNoWording(t *testing
 	bindings.Ensure(42).Dir = "/srv/project"
 	last := time.Date(2026, 11, 15, 9, 30, 0, 0, time.UTC)
 	catalog := &fakeCatalog{metas: []agent.SessionMeta{
-		{Ref: "/srv/project/a.jsonl", Name: "Имя от агента", Current: true, FirstPrompt: "первая реплика", LastActiveAt: last, Turns: 4, Waiting: 1},
-		{Ref: "/srv/project/b.jsonl", Name: "", Current: false, FirstPrompt: "вторая сессия", LastActiveAt: last.Add(-time.Hour)},
+		{Ref: "/srv/project/a.jsonl", Name: "The name the agent gave", Current: true, FirstPrompt: "the reader's first exchange", LastActiveAt: last, Turns: 4, Waiting: 1},
+		{Ref: "/srv/project/b.jsonl", Name: "", Current: false, FirstPrompt: "the second session", LastActiveAt: last.Add(-time.Hour)},
 	}}
 	centre := NewCentre(bindings, mustDetailStore(t), &recordingReporter{})
 	centre.doors = Doors{Catalog: catalog}
@@ -68,7 +68,7 @@ func TestSessionsOfABoundConversationCarryTheRecordsStateAndNoWording(t *testing
 	}
 	// The agent's own bytes survive the projection untouched - the spelling is the adapter's answer,
 	// and a centre that tidied it would be an interface's wording wearing the agent's name.
-	if rows[0].Name != "Имя от агента" || rows[0].FirstPrompt != "первая реплика" {
+	if rows[0].Name != "The name the agent gave" || rows[0].FirstPrompt != "the reader's first exchange" {
 		t.Errorf("the agent's words came out rewritten: name=%q firstPrompt=%q", rows[0].Name, rows[0].FirstPrompt)
 	}
 	if !rows[0].LastActiveAt.Equal(last) || rows[0].Turns != 4 || rows[0].Waiting != 1 {

@@ -29,12 +29,12 @@ func TestMarkupOnlyTextIsNotAnAnswerForTheClosingAsk(t *testing.T) {
 // TestWordsBesideMarkupStillCountAsAnAnswer keeps the rule from swallowing a run that did write: markup
 // is removed, and what survives of the text is what the reader was given.
 func TestWordsBesideMarkupStillCountAsAnAnswer(t *testing.T) {
-	text := "Готово, мой властелин.\n<tool_call>\n<function=tools__bash>\n<parameter=command>\nls\n</parameter>\n</function>\n</tool_call>"
+	text := "Everything is done.\n<tool_call>\n<function=tools__bash>\n<parameter=command>\nls\n</parameter>\n</function>\n</tool_call>"
 	words := AnswerWords(text)
 	if words == "" {
 		t.Fatalf("AnswerWords dropped the real answer together with the markup: %q", text)
 	}
-	if !strings.Contains(words, "Готово") {
+	if !strings.Contains(words, "Everything") {
 		t.Fatalf("AnswerWords kept %q instead of the words the reader was written for", words)
 	}
 	if EndedWithNoWords("stop", "", text) {

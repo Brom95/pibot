@@ -54,7 +54,7 @@ func TestTheStoreReadsWhatTheLastTurnOfARecordReached(t *testing.T) {
 		{
 			name: "a turn that wrote words owes nothing",
 			entries: []string{`{"type":"message","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"` +
-				`Готово, мой властелин.` + `"}]}}`},
+				`Everything is done.` + `"}]}}`},
 			wantKind: "stop",
 			want:     "",
 		},

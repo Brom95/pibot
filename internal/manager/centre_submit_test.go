@@ -45,7 +45,7 @@ func TestASubmittedPromptTravelsTheOrchestrationsOwnPromptPathWithTheBoundDirect
 	centre := NewCentre(bindings, mustDetailStore(t), &recordingReporter{})
 	centre.doors = Doors{Prompts: prompt}
 
-	if err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "что делать дальше", nil); err != nil {
+	if err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what to do next", nil); err != nil {
 		t.Fatalf("Submit refused a bound conversation with a prompt: %v", err)
 	}
 	if prompt.calls != 1 {
@@ -57,7 +57,7 @@ func TestASubmittedPromptTravelsTheOrchestrationsOwnPromptPathWithTheBoundDirect
 	if prompt.dir != "/srv/project" {
 		t.Errorf("the prompt runs in %q, want the directory this conversation is bound to", prompt.dir)
 	}
-	if prompt.text != "что делать дальше" {
+	if prompt.text != "what to do next" {
 		t.Errorf("the prompt reached the agent side as %q, want the reader's words carried unchanged", prompt.text)
 	}
 	if prompt.images != nil || prompt.attach != nil {
@@ -78,7 +78,7 @@ func TestAPromptCarryingMediaHandlesIsRefusedWithTheMissingCoreAskNamed(t *testi
 	centre := NewCentre(bindings, mustDetailStore(t), &recordingReporter{})
 	centre.doors = Doors{Prompts: prompt}
 
-	err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "смотри картинку", []contract.MediaRef{"handle-1", "handle-2"})
+	err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "look at the picture too", []contract.MediaRef{"handle-1", "handle-2"})
 	if err == nil {
 		t.Fatal("Submit answered a prompt carrying media handles, which is the centre guessing what a handle holds")
 	}
@@ -103,7 +103,7 @@ func TestASubmitForAnUnboundConversationRefusesRatherThanRunningInTheWrongDirect
 	centre := NewCentre(NewBindings(), mustDetailStore(t), &recordingReporter{})
 	centre.doors = Doors{Prompts: prompt}
 
-	if err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(777), "текст", nil); err == nil {
+	if err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(777), "the text", nil); err == nil {
 		t.Fatal("Submit answered for a conversation bound to no project")
 	}
 	if prompt.calls != 0 {
@@ -119,7 +119,7 @@ func TestACentreWithoutThePromptDoorRefusesSubmitAndNamesTheDoor(t *testing.T) {
 	bindings.Ensure(42).Dir = "/srv/project"
 	centre := NewCentre(bindings, mustDetailStore(t), &recordingReporter{})
 
-	err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "текст", nil)
+	err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "the text", nil)
 	if err == nil {
 		t.Fatal("Submit answered without a prompt door")
 	}
@@ -134,7 +134,7 @@ func TestAFailingPromptPathTravelsAsAFailureRatherThanSilentSuccess(t *testing.T
 	centre := NewCentre(bindings, mustDetailStore(t), &recordingReporter{})
 	centre.doors = Doors{Prompts: &fakePrompt{returnErr: errors.New("the agent side is not answering")}}
 
-	err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "текст", nil)
+	err := centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "the text", nil)
 	if err == nil {
 		t.Fatal("Submit reported success over a prompt path that failed")
 	}

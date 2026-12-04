@@ -188,6 +188,10 @@ func telegramErrorCode(v any) int {
 
 func (c *Client) callEnvelope(ctx context.Context, method string, body map[string]any, files map[string]map[string]any) (map[string]any, error) {
 	var payload io.Reader
+	// posted is the body this call hands the API, kept aside so the record of a call that worked can name
+	// what went out and not only that something went out (row 6.19 of
+	// openspec/changes/the-bridge-says-everything-in-english-and-says-less-on-a-restart).
+	var posted []byte
 	contentType := "application/json"
 	if len(files) > 0 {
 		var buf bytes.Buffer
@@ -225,6 +229,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		}
 		fmt.Fprintf(&buf, "--%s--\r\n", b.boundary)
 		payload = &buf
+		posted = buf.Bytes()
 		contentType = "multipart/form-data; boundary=" + b.boundary
 	} else {
 		data, err := json.Marshal(body)
@@ -232,6 +237,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 			return nil, err
 		}
 		payload = bytes.NewReader(data)
+		posted = data
 	}
 	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, method)
 	req, err := http.NewRequestWithContext(ctx, "POST", url, payload)
@@ -261,7 +267,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		log.Printf("pibot: telegram call failed: method=%s status=%d answer=%d bytes ok=%v error_code=%v description=%v", method, resp.StatusCode, len(respData), ok, parsed["error_code"], parsed["description"])
 		return nil, apiErr
 	}
-	log.Printf("pibot: telegram call ok: method=%s status=%d answer=%d bytes", method, resp.StatusCode, len(respData))
+	log.Printf("pibot: telegram call ok: method=%s status=%d answer=%d bytes sent=%d sha=%s", method, resp.StatusCode, len(respData), len(posted), postedSha(posted))
 	return parsed, nil
 }
 

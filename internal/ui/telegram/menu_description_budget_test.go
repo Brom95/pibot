@@ -41,7 +41,7 @@ func TestTheMenuOfferIsFittedToTelegramsDescriptionBudgetBeforeItIsSent(t *testi
 	// the fitting runs under is built here instead, in the measured shape of that day's refusal: this
 	// project's own commands (source paths under the bound root, the kind the bridge keeps) carrying
 	// descriptions at the per-command bound, the probe length Telegram was pushed to on 2026-11-03.
-	long := strings.Repeat("Описание ", 32) // 256 characters, at the per-command bound
+	long := strings.Repeat("Description ", 32) // 256 characters, at the per-command bound
 	captured := make([]agent.CommandSpec, 0, 24)
 	untouched := 0
 	for i := 0; i < 24; i++ {

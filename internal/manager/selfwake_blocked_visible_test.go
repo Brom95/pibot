@@ -37,7 +37,7 @@ func TestAWakeUpWhoseRaiseFailedSaysSoToTheConversation(t *testing.T) {
 	t.Setenv("PIBOT_RESTART_CONTROL", "systemctl --user restart pibot.service")
 	dir := "/media/brom/storage/Projects/personal/pibot"
 	asked := time.Now().Add(-90 * time.Second)
-	ask := "читатель выбрал «перезапусти host сейчас»"
+	ask := "the reader chose 'restart the host now'"
 	raiseErr := errors.New("the harness raised for " + dir + " answered no usable read of itself, twice; " +
 		"attempt 1 - probe asked at +0s and answered in 0s: the read get_state failed: pi process exited while " +
 		"the request was waiting")

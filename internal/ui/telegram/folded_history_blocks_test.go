@@ -120,10 +120,10 @@ func foldedFoldedExpanders(cap richCapture) int {
 func TestABoundaryDeliveryArrivesFoldedIntoHistory(t *testing.T) {
 	b, ft, ctx := newCadenceBot(t)
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "смотрим, где живёт доставка"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "looking at where delivery lives"))
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("preformatted", "bash: go test ./internal/ui/telegram"))
 	boundaryIsOld(b, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "вторая мысль закрывает первую"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "the second thought closes the first"))
 
 	sent := 0
 	for i := range ft.finalizes {
@@ -151,7 +151,7 @@ func TestABoundaryDeliveryArrivesFoldedIntoHistory(t *testing.T) {
 func TestAStoppedRunLeavesItsWorkingTextFoldedIntoHistory(t *testing.T) {
 	b, ft, ctx := newCadenceBot(t)
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "думаю, прежде чем его остановят"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "thinking, before something stops it"))
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("preformatted", "bash: go test ./internal/ui/telegram"))
 	if err := b.stopRun(ctx, 100); err != nil {
 		t.Fatalf("the stop returned an error: %v", err)
@@ -176,9 +176,9 @@ func TestAStoppedRunLeavesItsWorkingTextFoldedIntoHistory(t *testing.T) {
 func TestARunClosingLeavesItsWorkingTextFoldedIntoHistory(t *testing.T) {
 	b, ft, ctx := newCadenceBot(t)
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "последняя мысль рана"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "the run's last thought"))
 	boundaryIsOld(b, 100)
-	b.StreamFinaliseHandler(ctx, 100, "ответ готов", "end_turn")
+	b.StreamFinaliseHandler(ctx, 100, "the answer is ready", "end_turn")
 	sent := 0
 	for i := range ft.finalizes {
 		if !foldedCarriesWorkingText(ft.finalizes[i]) {
@@ -188,7 +188,7 @@ func TestARunClosingLeavesItsWorkingTextFoldedIntoHistory(t *testing.T) {
 		if open := foldedOpenExpanders(ft.finalizes[i]); len(open) > 0 {
 			t.Fatalf("a closing delivery carried %d open expander(s) into the chat's history: %v", len(open), open)
 		}
-		if !strings.Contains(messageTextOf(ft.finalizes[i].rm), "ответ готов") {
+		if !strings.Contains(messageTextOf(ft.finalizes[i].rm), "the answer is ready") {
 			continue
 		}
 		plain := 0

@@ -101,18 +101,18 @@ func TestABusNoticeEntersTheJournalOnce(t *testing.T) {
 func TestARunBlockIsNamedAndNotPrinted(t *testing.T) {
 	logged := captureLog(t)
 	m := NewManager("", nil, "", 2)
-	text := "первая строка размышлений\n" + strings.Repeat("в", 200) + "\nвторая строка размышлений"
+	text := "first line of the thinking\n" + strings.Repeat("w", 200) + "\nsecond line of the thinking"
 
 	m.EmitRunBlock(convOf(74), "1", &contract.Block{Kind: contract.BlockThinking, Text: text}, contract.TraceID("upd1"))
 
 	out := logged.String()
-	if strings.Contains(out, "вторая строка размышлений") {
+	if strings.Contains(out, "second line of the thinking") {
 		t.Fatalf("the run_block record carried the block across more than one journal line.\nlogged: %s", out)
 	}
-	if strings.Contains(out, strings.Repeat("в", 200)) {
+	if strings.Contains(out, strings.Repeat("w", 200)) {
 		t.Fatalf("the run_block record printed the block body the chat already renders.\nlogged: %s", out)
 	}
-	for _, want := range []string{"thinking", "len=", "первая строка размышлений"} {
+	for _, want := range []string{"thinking", "len=", "first line of the thinking"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the run_block record did not name %q, so the journal cannot say what the block was.\nlogged: %s", want, out)
 		}
