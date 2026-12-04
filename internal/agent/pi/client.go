@@ -348,11 +348,17 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 		// Whatever the child left without a trailing newline dies with it unless this drains it; the
 		// tail stays available to the owner through StderrTail for the exit answer.
 		stderr.flushStderrTail()
-		// The record that says the process is gone carries the tail of its error stream: the lines are
-		// logged as they arrive, and a death can still outrun the last of them. Written only when the
-		// child actually spoke, so a quiet process leaves no line behind.
-		if tail := strings.TrimSpace(stderr.StderrTail()); tail != "" {
-			log.Printf("pibot: %s ended; its error stream tail follows: %s", stderr.label(), tail)
+		// The record that the process is gone names the process and stops there, and it is written only
+		// when the child actually spoke, so a quiet process leaves no line behind. The tail of the stream
+		// is not printed into this line: every complete line of it was already logged as it arrived
+		// (stderrSink.Write), the owner reads the kept bytes through StderrTail, and journald splits a
+		// multi-line write at its newlines - so re-printing the tail made one extension line stand twice
+		// in the daemon journal, the copies after the first arriving without the daemon's prefix and
+		// without a stamp, which read as a second writer of the same sentence. Measured over an accepted
+		// self-restart act (row 6.11) and removed here (row 6.12 of
+		// the-bridge-says-everything-in-english-and-says-less-on-a-restart).
+		if strings.TrimSpace(stderr.StderrTail()) != "" {
+			log.Printf("pibot: %s ended", stderr.label())
 		}
 		// The process is gone, so no response line can ever arrive for a request still waiting
 		// on it. Release those senders first, with the identity that says so, and only then tell

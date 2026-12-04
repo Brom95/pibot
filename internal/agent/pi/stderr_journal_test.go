@@ -142,9 +142,9 @@ func TestTheTailOfTheErrorStreamRidesInTheAnswerThatReportsTheProcessGone(t *tes
 	case <-time.After(10 * time.Second):
 		t.Fatal("the child never reported its own exit")
 	}
-	journal := waitForJournal(t, sink, "ended; its error stream tail")
-	if !strings.Contains(journal, "line 10 of the tail") {
-		t.Fatalf("the record that the process is gone carries the tail of its error stream; the journal holds: %q", journal)
+	journal := waitForJournal(t, sink, "ended")
+	if n := strings.Count(journal, "line 10 of the tail"); n != 1 {
+		t.Fatalf("the record that the process is gone must not re-print a line the sink already logged: %q stands %d times, the journal holds: %q", "line 10 of the tail", n, journal)
 	}
 	tail := c.StderrTail()
 	if !strings.Contains(tail, "line 10 of the tail") {
@@ -156,3 +156,52 @@ func TestTheTailOfTheErrorStreamRidesInTheAnswerThatReportsTheProcessGone(t *tes
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// TestOneErrorStreamLineStandsOnceInTheJournalWhenTheProcessEnds holds the rule row 6.12 of
+// the-bridge-says-everything-in-english-and-says-less-on-a-restart writes: the record that a harness
+// process is gone names that process and does not re-print the lines its sink already logged while the
+// process lived. Row 6.11 measured the doubling over an accepted self-restart act on 2026-12-04 - the
+// extension's self-restart: armed line stood twice in the daemon journal, once as it arrived on the
+// child's error stream and once inside the tail the exit record re-printed - and the lines of that tail
+// after the first reach journald without the daemon's prefix and without a stamp, which is what read as
+// a second writer of one sentence. The tail stays available to the owner (StderrTail), which is where the
+// message that reports the gone process reads it from; the journal is not the place it is printed twice.
+func TestOneErrorStreamLineStandsOnceInTheJournalWhenTheProcessEnds(t *testing.T) {
+	sink := captureJournal(t)
+	dir := t.TempDir()
+	script := filepath.Join(dir, "armed-then-gone.sh")
+	body := "#!/bin/sh\necho 'self-restart: armed: the marker is written' >&2\necho 'run-ending: stated: the run said what it reached' >&2\nsleep 0.2\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatalf("could not write the child: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c, err := Start(ctx, script, nil, dir)
+	if err != nil {
+		t.Fatalf("the adapter could not start its child: %v", err)
+	}
+	exited := make(chan struct{})
+	c.SetOnExit(func() { close(exited) })
+	select {
+	case <-exited:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the child never reported its own exit")
+	}
+
+	armed := "self-restart: armed: the marker is written"
+	stated := "run-ending: stated: the run said what it reached"
+	journal := waitForJournal(t, sink, "ended")
+
+	for _, line := range []string{armed, stated} {
+		if n := strings.Count(journal, line); n != 1 {
+			t.Errorf("%q stands %d times in the journal, want once; the journal holds: %q", line, n, journal)
+		}
+	}
+	if !strings.Contains(journal, "pi stderr pid="+itoa(c.cmd.Process.Pid)+" ended") {
+		t.Errorf("the record that the process is gone has to name the process it came from; the journal holds: %q", journal)
+	}
+	if tail := c.StderrTail(); !strings.Contains(tail, stated) {
+		t.Errorf("the tail stays available to the owner that reports the gone process, got %q", tail)
+	}
+}

@@ -40,9 +40,11 @@ Rejected: keep the advice because it was true when it was written. The reader's 
 
 ## Decision 7. One agent-side fact reaches the daemon journal by one path
 
-The unit writes its line to the harness process's error stream when the daemon logs that stream - the rule the change `the-agent-extensions-stop-writing-into-the-readers-terminal` (archived 2026-12-03) settled. The doubling measured at 2026-12-02 15:08:48 is the same line reaching journald once directly and once as `pibot: pi stderr pid=...`. The direct write is the extra path, and it goes.
+Row 6.11 measured the doubling over an accepted self-restart act (2026-12-04, journal of pibot.service) and it is not two writers: both copies are written by the bridge. One is the line as it arrives on the harness process's error stream - the extension writes with deps.log = console.error, the child's stderr is wired to the sink, and the sink logs every line with the prefix that names the process (internal/agent/pi/client.go:242, label at :210-212). The other is a continuation line of the record the bridge prints when that process ends: the same log.Printf re-prints the kept tail of the stream (client.go:355, stderrTailBytes at :181), journald splits the write at its newlines, and every line of the tail after the first arrives without the prefix and without the stamp - which is what read as a second copy of one sentence. The extra path is that re-print of lines the sink already logged, and it goes. The record itself - that the harness process ended, named by its pid - stays, and so does the prefix, which is what tells a reader of the journal which process the line came from.
 
-Rejected: strip the bridge's `pi stderr` prefix instead. The prefix is what tells a reader of the journal which process the line came from, and the archived change kept that reading on purpose.
+Rejected: a direct journal write by the harness process as the extra path. That was the reading the explore carried, and the measurement refutes it: only the daemon process holds the unit's stdout stream (a scan of every /proc/*/fd for that socket answers one holder), the harness process's standard descriptors are pipes, and no path in the Go tree writes to the stream outside the log package.
+
+Rejected: strip the bridge's pi stderr prefix instead. The prefix is what tells a reader of the journal which process the line came from, and the archived change kept that reading on purpose.
 
 ## Decision 8. The installer's own text moves with the project
 
