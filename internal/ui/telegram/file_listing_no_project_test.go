@@ -38,7 +38,7 @@ func TestAChatWorkingInNoProjectIsToldThatFact(t *testing.T) {
 	if strings.Contains(answered, Sentence(FailedReadDirectory)) {
 		t.Fatalf("a chat working in no project was answered with a filesystem complaint, %q: the bridge looked for a directory it never had, and the reader is left to guess which project he forgot to choose", answered)
 	}
-	if !strings.Contains(strings.ToLower(answered), "проект") {
+	if !strings.Contains(strings.ToLower(answered), "project") {
 		t.Fatalf("the answer %q does not name the project that is missing, which is the one fact the reader can act on", answered)
 	}
 }

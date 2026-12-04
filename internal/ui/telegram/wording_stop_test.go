@@ -18,9 +18,9 @@ func TestAStopNoticeNamesWhichStopHappened(t *testing.T) {
 		outcome contract.RunStopOutcome
 		want    string
 	}{
-		{contract.RunStopAcknowledged, "🛑 Останавливаю. Агент принял остановку."},
-		{contract.RunStopUnacknowledged, "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку."},
-		{contract.RunStopNothingInFlight, "🛑 Останавливать нечего: в этом чате нет моего рана."},
+		{contract.RunStopAcknowledged, "🛑 Stopping. The agent accepted the stop."},
+		{contract.RunStopUnacknowledged, "🛑 The agent did not confirm the stop - the run may still be going. /stop repeats the attempt."},
+		{contract.RunStopNothingInFlight, "🛑 There is nothing to stop: this chat holds no run of mine."},
 	} {
 		line := StopNotice(contract.RunStopFact{Outcome: c.outcome})
 		if line != c.want {
@@ -75,7 +75,7 @@ func TestNoStopNoticeClaimsTheRunEnded(t *testing.T) {
 // never existed is how a notice starts reading like a form.
 func TestAStopNoticeSaysWhatBecameOfTheDraft(t *testing.T) {
 	kept := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged, AnswerKept: true})
-	if !strings.Contains(kept, "То, что ты уже видел в черновике, стало сообщением.") {
+	if !strings.Contains(kept, "What you already saw in the draft has become a message.") {
 		t.Fatalf("a stop that kept a draft does not say so: %q", kept)
 	}
 	plain := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged})
@@ -96,11 +96,11 @@ func TestAStopNoticeCountsTheQuestionsItClosed(t *testing.T) {
 		count int
 		want  string
 	}{
-		{1, "на 1 вопрос;"},
-		{2, "на 2 вопроса;"},
-		{5, "на 5 вопросов;"},
-		{11, "на 11 вопросов;"},
-		{21, "на 21 вопрос;"},
+		{1, "1 question;"},
+		{2, "2 questions;"},
+		{5, "5 questions;"},
+		{11, "11 questions;"},
+		{21, "21 questions;"},
 	} {
 		line := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged, ParkedQuestions: c.count})
 		if !strings.Contains(line, c.want) {
@@ -108,7 +108,7 @@ func TestAStopNoticeCountsTheQuestionsItClosed(t *testing.T) {
 		}
 	}
 	// A stop that closed no question says nothing about questions.
-	if line := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged}); strings.Contains(line, "вопрос") {
+	if line := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged}); strings.Contains(line, "question") {
 		t.Fatalf("a stop with no parked question talks about one anyway: %q", line)
 	}
 }

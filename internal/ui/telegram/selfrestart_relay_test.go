@@ -39,15 +39,15 @@ func TestTheChatIsToldItsHostEndedByItsOwnAskAndThatTheAgentWasWokenByIt(t *test
 		t.Fatalf("the conversation was told %d lines about its own restart (%v), want the line at the host's ending and the line at the wake-up", len(ft.sentTexts), ft.calls)
 	}
 	said := strings.Join(ft.sentTexts, " | ")
-	if !strings.Contains(said, "Хост этой сессии завершился по твоей заявке") {
+	if !strings.Contains(said, "The host of this session ended at your ask") {
 		t.Fatalf("the chat was not told its host ended by the ask it made: %q", said)
 	}
 	// Row 6.10 reworded the ending line - it names the control the reader has when the fresh process
 	// does not come - and this assertion holds the fact the line states, not the phrase it was worded in.
-	if !strings.Contains(strings.ToLower(said), "прочитает свежий процесс") {
+	if !strings.Contains(strings.ToLower(said), "read by the fresh process") {
 		t.Fatalf("the ending line did not say what reads the next message: %q", said)
 	}
-	if !strings.Contains(said, "Я проснулся сам") {
+	if !strings.Contains(said, "I came back up by myself") {
 		t.Fatalf("the chat was not told its agent woke itself: %q", said)
 	}
 	if strings.Contains(said, "{interval}") {
@@ -72,7 +72,7 @@ func TestTheAgentsOwnStatusLineIsStillNotTheLineAboutTheReadersOwnRestart(t *tes
 	if len(ft.sentTexts) != 1 {
 		t.Fatalf("the conversation was told %d lines, want only the wake-up line: the agent's own status line is still declined (%v)", len(ft.sentTexts), ft.calls)
 	}
-	if !strings.Contains(ft.sentTexts[0], "Я проснулся сам") {
+	if !strings.Contains(ft.sentTexts[0], "I came back up by myself") {
 		t.Fatalf("the one line the conversation got is %q, want the wake-up line", ft.sentTexts[0])
 	}
 	if !strings.Contains(buf.String(), "declines to relay the agent's report \"agent_status\"") {

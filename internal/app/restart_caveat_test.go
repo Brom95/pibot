@@ -2,7 +2,10 @@ package app
 
 // The door half of row 6.3 of restart-ends-the-host-and-stop-ends-the-bridge. The emergency path does not
 // rebuild, and the conversation is entitled to know which binary it is getting back. The door is the only party
-// that knows this about itself, so it says it once and every layer above carries the same words.
+// that knows this about itself, so it says what only it can know - whether this deployment could rebuild at all,
+// and why it could not. Row 6.13 put the fact that no rebuild happened on the interface that words the notice
+// (internal/ui/telegram wording.go RebootBinaryNotRebuilt), which is where the reader reads it; the test over
+// the composed line is TestTheRebootCaveatNamesTheBinaryTheReaderIsGettingBack in that package.
 
 import (
 	"context"
@@ -25,8 +28,8 @@ func TestEachRestartDoorSaysWhatItsEmergencyPathWillNotDo(t *testing.T) {
 
 	cannotRebuild := restartDoor{dir: "/nowhere/that/could/hold/a/checkout"}
 	line := cannotRebuild.RestartCaveat()
-	if !strings.Contains(line, "not rebuilt") || !strings.Contains(line, "/nowhere/that/could/hold/a/checkout") {
-		t.Fatalf("the door that cannot rebuild did not name the fact and its reason: %q", line)
+	if !strings.Contains(line, "cannot rebuild") || !strings.Contains(line, "/nowhere/that/could/hold/a/checkout") {
+		t.Fatalf("the door that cannot rebuild did not name its own limit and its reason: %q", line)
 	}
 
 	usable := t.TempDir()
@@ -35,7 +38,7 @@ func TestEachRestartDoorSaysWhatItsEmergencyPathWillNotDo(t *testing.T) {
 	}
 	canRebuild := restartDoor{dir: usable}
 	line = canRebuild.RestartCaveat()
-	if !strings.Contains(line, "not rebuilt") || !strings.Contains(line, "artifact already installed") {
+	if !strings.Contains(line, "emergency path") || !strings.Contains(line, "artifact already installed") {
 		t.Fatalf("the door that could rebuild let the emergency path promise a build: %q", line)
 	}
 
@@ -52,7 +55,7 @@ func TestEachRestartDoorSaysWhatItsEmergencyPathWillNotDo(t *testing.T) {
 		t.Fatalf("the emergency path over an unrecorded deployment started %v, want one restart-only transient unit", started)
 	}
 	line = dead.RestartCaveat()
-	if !strings.Contains(line, "not rebuilt") || !strings.Contains(line, "PIBOT_RESTART_PROJECT_DIR is not recorded") {
+	if !strings.Contains(line, "cannot rebuild") || !strings.Contains(line, "PIBOT_RESTART_PROJECT_DIR is not recorded") {
 		t.Fatalf("the unrecorded deployment was not given its reason to hand the chat: %q", line)
 	}
 }

@@ -180,7 +180,7 @@ func TestAControlIsWorkedWhileAPromptIsStillInTheHandover(t *testing.T) {
 	// The chat is told which stop it got, on the lane that answered - not left holding a status line that
 	// says nothing happened.
 	notice := unescapeTelegram(strings.Join(ft.sentTexts, "\n"))
-	if !strings.Contains(notice, "принял остановку") {
+	if !strings.Contains(notice, "accepted the stop") {
 		t.Fatalf("the chat was not told which stop it got: %q", notice)
 	}
 

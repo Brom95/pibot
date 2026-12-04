@@ -214,7 +214,7 @@ func TestAnswerThatCarriedACallTellsTheReaderItWasNotExecuted(t *testing.T) {
 	var sawNotice bool
 	for _, f := range ft.finalizes {
 		body := dumpText(f.rm)
-		if strings.Contains(body, "ask_user_question") && strings.Contains(body, "не выполнил") {
+		if strings.Contains(body, "ask_user_question") && strings.Contains(body, "did not run it") {
 			sawNotice = true
 			if !f.disableNotif {
 				t.Fatalf("the line about a call the bridge never executed notified: %+v", f)

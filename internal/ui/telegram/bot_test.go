@@ -1227,7 +1227,7 @@ func unescapeTelegram(s string) string { return strings.ReplaceAll(s, "\\", "") 
 // stopNoticeAcknowledged is the sentence this daemon words a landed stop with. It is spelled once here
 // because several tests read it back, and a test that retypes a sentence it is asserting on is a test
 // that fails for the wrong reason when the wording moves.
-const stopNoticeAcknowledged = "🛑 Останавливаю. Агент принял остановку."
+const stopNoticeAcknowledged = "🛑 Stopping. The agent accepted the stop."
 
 type stubAgent struct {
 	// cutRuns records what the bridge reported about runs a restart left open (row 12.7).
@@ -3498,7 +3498,7 @@ func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
 	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
 		t.Fatalf("expected the draft owner chat 42 to be aborted, got %v", h.abortedChats)
 	}
-	if len(ft.plainSends) != 1 || !strings.Contains(unescapeTelegram(ft.plainSends[0].text), "🛑 Останавливаю") {
+	if len(ft.plainSends) != 1 || !strings.Contains(unescapeTelegram(ft.plainSends[0].text), "🛑 Stopping") {
 		t.Fatalf("expected the acknowledgement in the resolved chat, got %v", ft.plainSends)
 	}
 }
@@ -3528,7 +3528,7 @@ func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
 	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
 		t.Fatalf("expected the run of chat 42 to be aborted, got %v", h.abortedChats)
 	}
-	if len(ft.plainSends) != 1 || !strings.Contains(unescapeTelegram(ft.plainSends[0].text), "🛑 Останавливаю") {
+	if len(ft.plainSends) != 1 || !strings.Contains(unescapeTelegram(ft.plainSends[0].text), "🛑 Stopping") {
 		t.Fatalf("expected a stop acknowledgement, got %v", ft.plainSends)
 	}
 	if ft.plainSends[0].disableNotif {
@@ -3568,7 +3568,7 @@ func TestStoppedRunNotifiesOnce(t *testing.T) {
 			notifying = append(notifying, ps.text)
 		}
 	}
-	if len(notifying) != 1 || !strings.Contains(unescapeTelegram(notifying[0]), "🛑 Останавливаю") {
+	if len(notifying) != 1 || !strings.Contains(unescapeTelegram(notifying[0]), "🛑 Stopping") {
 		t.Fatalf("expected exactly one notifying message - the stop acknowledgement - got %v", notifying)
 	}
 	for i, fin := range ft.finalizes {

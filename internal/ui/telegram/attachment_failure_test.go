@@ -91,7 +91,7 @@ func TestALostPhotoDoesNotTakeTheDocumentWithIt(t *testing.T) {
 	if images != 0 {
 		t.Fatalf("the agent was handed %d image(s) for a photo the transport refused", images)
 	}
-	if !strings.Contains(strings.ReplaceAll(chatSays, "\\", ""), "Фото") || !strings.Contains(chatSays, "over its download budget") {
+	if !strings.Contains(strings.ReplaceAll(chatSays, "\\", ""), "The photo did not arrive") || !strings.Contains(chatSays, "over its download budget") {
 		t.Fatalf("the chat was told %q: the lost photo has to be named as lost, with the reason the transport gave", chatSays)
 	}
 	if !strings.Contains(journal, "PhotoArrive1") || !strings.Contains(journal, "over its download budget") {

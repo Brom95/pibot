@@ -161,12 +161,15 @@ func (d restartDoor) RequestRestartNow(ctx context.Context, cause contract.StopC
 // RestartCaveat answers, in words a layer that reports a restart can carry, what this restart will not do. Row
 // 6.3 of restart-ends-the-host-and-stop-ends-the-bridge: the emergency path restarts the service on the artifact
 // that is installed, and a reader who asked for his daemon back is entitled to know which binary he is getting.
-// A door that COULD rebuild still does not rebuild on this path, and the reason is said either way.
+// A door that COULD rebuild still does not rebuild on this path, and the reason is said either way. The fact
+// that no rebuild happened is carried by the interface that words the notice (wording.go
+// RebootBinaryNotRebuilt), so these words carry only what the interface cannot know: whether this
+// deployment could rebuild at all, and why it could not.
 func (d restartDoor) RestartCaveat() string {
 	if problem := rebuildDirProblem(d.dir); problem != nil {
-		return fmt.Sprintf("the binary was not rebuilt, and this deployment cannot rebuild it: %v", problem)
+		return fmt.Sprintf("this deployment cannot rebuild it: %v", problem)
 	}
-	return "the binary was not rebuilt: the emergency path brings the service back on the artifact already installed"
+	return "the emergency path brings the service back on the artifact already installed"
 }
 
 var _ agent.RestartDoor = restartDoor{}
@@ -226,7 +229,7 @@ func (d unavailableRestartDoor) RequestRestartNow(ctx context.Context, cause con
 
 // RestartCaveat says the same fact for the conversation as the log line says for the journal.
 func (d unavailableRestartDoor) RestartCaveat() string {
-	return fmt.Sprintf("the binary was not rebuilt: %v", d.reason)
+	return fmt.Sprintf("this deployment cannot rebuild it: %v", d.reason)
 }
 
 // wireRestartDoor hands the bridge the only door a real deployment has, built from the directory the

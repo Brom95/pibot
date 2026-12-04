@@ -39,14 +39,14 @@ func TestTheUndeclaredDeathGetsASentenceThatNamesTheDeath(t *testing.T) {
 		t.Fatalf("an undeclared death closed with the generic interruption line %q: that sentence says the stream ended early, not that the agent process died without naming its end", generic)
 	}
 	said := strings.ToLower(Sentence(RunDiedWithoutStatement))
-	for _, fact := range []string{"процесс агента", "не сказал", "чем закончился запуск"} {
+	for _, fact := range []string{"agent process", "without saying", "how its run ended"} {
 		if !strings.Contains(said, fact) {
 			t.Fatalf("the sentence of an undeclared death (%q) does not name %q", Sentence(RunDiedWithoutStatement), fact)
 		}
 	}
 	// Nothing in it may read as a run that finished: that is the mistake the old empty cause let the reader
 	// make at 10:58:44 on 2026-11-17, when he wrote «закрывайся» instead of sending his message again.
-	for _, wrong := range []string{"заверш", "готов", "finis"} {
+	for _, wrong := range []string{"finished", "completed", "done"} {
 		if strings.Contains(said, wrong) {
 			t.Fatalf("the sentence of an undeclared death reads as a finished run (%q names %q)", Sentence(RunDiedWithoutStatement), wrong)
 		}

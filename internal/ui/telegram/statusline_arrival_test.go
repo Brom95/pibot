@@ -28,10 +28,10 @@ func TestStatusLineFooterSaysTheReadersTextJoinedTheRun(t *testing.T) {
 
 	blocks := richBlocks(ft.drafts[len(ft.drafts)-1].rm)
 	footer := blockText(blocks[len(blocks)-1])
-	if !strings.Contains(footer, "передано в ран") {
+	if !strings.Contains(footer, "carried into the run") {
 		t.Fatalf("the footer does not say the reader's text joined the run in flight: %q", footer)
 	}
-	if strings.Contains(footer, "ждёт своей очереди") {
+	if strings.Contains(footer, "waiting for its turn") {
 		t.Fatalf("the footer says the reader's message waits while the centre answered that it joined the run: %q", footer)
 	}
 	if !strings.Contains(footer, "⏳") {
@@ -51,10 +51,10 @@ func TestStatusLineFooterSaysTheReadersTextWaitsForItsRun(t *testing.T) {
 
 	blocks := richBlocks(ft.drafts[len(ft.drafts)-1].rm)
 	footer := blockText(blocks[len(blocks)-1])
-	if !strings.Contains(footer, "ждёт своей очереди") {
+	if !strings.Contains(footer, "waiting for its turn") {
 		t.Fatalf("the footer does not say the reader's text waits for the run: %q", footer)
 	}
-	if strings.Contains(footer, "передано в ран") {
+	if strings.Contains(footer, "carried into the run") {
 		t.Fatalf("the footer claims the reader's text joined a run that did not take it: %q", footer)
 	}
 }
@@ -123,7 +123,7 @@ func TestArrivalWordTravelsOnEveryMessageOfTheRunWithoutANewOne(t *testing.T) {
 	last := richBlocks(ft.drafts[len(ft.drafts)-1].rm)
 	footers := 0
 	for _, blk := range last {
-		if blk["type"] == "footer" && strings.Contains(blockText(blk), "передано в ран") {
+		if blk["type"] == "footer" && strings.Contains(blockText(blk), "carried into the run") {
 			footers++
 		}
 	}

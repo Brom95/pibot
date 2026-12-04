@@ -64,7 +64,7 @@ const (
 	// answering from, it has narrowed it, that narrowing was interrupted or did not happen, it is
 	// retrying the step it failed, it is retrying the step that shortens its context. The agent
 	// adapter names which one happened; these are this interface's words for it. A long operation is
-	// worded in the tense of the stage it is at: a reader told «Контекст сжат» while the summarization
+	// worded in the tense of the stage it is at: a reader told "Context compacted" while the summarization
 	// is still running is told something that has not happened yet, which is the incident the
 	// change this row comes from is named for.
 	// so a second interface is free to word the same concept differently instead of inheriting these
@@ -308,8 +308,8 @@ const (
 	MenuSettings    Code = "menu-settings"
 	// The two emergency controls of the start screen, added by emergency-stop-for-runs row 8. They are
 	// words for the same two requests the reader can type as /stop and /reboot, and they are kept as
-	// codes of their own because the button has less room than a sentence does: «Остановить ран» on a
-	// control the reader hunts for in a hurry is a longer button than «🛑 Стоп», and the shorter one is
+	// codes of their own because the button has less room than a sentence does: "Stop the run" on a
+	// control the reader hunts for in a hurry is a longer button than "🛑 Stop", and the shorter one is
 	// the one that gets pressed in time.
 	MenuStopRun   Code = "menu-stop-run"
 	MenuRebootNow Code = "menu-reboot-now"
@@ -359,7 +359,11 @@ const (
 	PagerNext         Code = "pager-next"
 	SessionsDeleteAll Code = "sessions-delete-all"
 	ConfirmDelete     Code = "confirm-delete"
-	Cancel            Code = "cancel"
+	// ConfirmDeleteSessions is the question the chat is shown before its settled sessions are removed.
+	// It stood as a sentence written at the door that draws the dialog; row 6.13 brought it into the table
+	// with the rest of what a reader reads.
+	ConfirmDeleteSessions Code = "confirm-delete-sessions"
+	Cancel                Code = "cancel"
 	// QuestionHeader heads the message a question is delivered in: the words of the question
 	// itself belong to whoever asked it, and what this daemon says around them is wording of its own.
 	QuestionHeader Code = "question-header"
@@ -419,12 +423,12 @@ var sentences = map[Code]string{
 	// Both halves are said: what went away, and what it never said. The old empty cause read to the reader as an
 	// ordinary finish, and at 10:58:44 on 2026-11-17 he wrote «закрывайся» instead of sending his message
 	// again. The sentence names the host he can ask for, because that is the thing he can act on.
-	RunDiedWithoutStatement: "⚠️ Процесс агента умер и не сказал, чем закончился запуск. Финала у этого запуска не будет: отправь сообщение ещё раз, и мост поднимет новый процесс.",
+	RunDiedWithoutStatement: "⚠️ The agent process died without saying how its run ended. This run has no final message: send another message and the bridge raises a fresh process.",
 	// No count of asks, and no claim that one was made: measured 2026-11-09, the sentence landed on a run that had
 	// never been asked at all (18:56:56), and the chain that refills itself makes any fixed number wrong.
 	RunClosedWithoutAnswer:   "🏁 The agent finished its work without writing you an answer. What it did is in the messages above.",
 	RunClosedCallNotExecuted: "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
-	AnswerCarriedCallAsText:  "🛁 Агент записал вызов инструмента в текст ответа, и мост его не выполнил. Если это был вопрос тебе, он до тебя не дошёл: попроси агента переспросить.",
+	AnswerCarriedCallAsText:  "🛁 The agent wrote a tool call into its answer text, and the bridge did not run it. If it was a question to you, it never reached you: ask the agent to ask again.",
 	// A delivery the transport refused twice is stated plainly and without decoration: the line arrives
 	// inside a message the reader is already reading, and a decoration would read as a new notice.
 	LostOneDelivery:            "One message of this run was refused by the transport twice and never reached this chat",
@@ -450,7 +454,7 @@ var sentences = map[Code]string{
 	CadenceEachBlock:           "each block as its own message",
 	CadenceWindows15:           "blocks gathered into 15-second windows",
 	CadenceWindows:             "blocks gathered into 30-second windows",
-	BackToMenu:                 "◀ Назад",
+	BackToMenu:                 "◀ Back",
 	BackShort:                  "◀ Back",
 	StatusLineMenuHeader:       "Status line:",
 	StatusLineElementState:     "State ▸",
@@ -498,11 +502,11 @@ var sentences = map[Code]string{
 	RestartUnreportable:        "Restart not issued: this bridge cannot report how the restart request ended.",
 	RestartFailed:              "Restart not issued: ",
 	// Row 6.10, measured over the journal of the runs these lines were said in (2026-11-01 to 2026-12-04):
-	// the promise «inые успел написать, придёт» stood over runs whose journal
+	// the promise that whatever the run had already written would arrive stood over runs whose journal
 	// answered 400 RICH_MESSAGE_TEXT_TOO_LONG, a payload split into parts and closings with
 	// outcome=nothing-to-send, so the promise left and the reader's own controls came in its place.
-	RebootIssued:          "♻️ Перезапускаю сразу; ран, который шёл, обрезан. /reboot повторит этот запрос, /restart поднимет сервис на пересобранном бинарнике.",
-	RebootAlreadyUnderway: "♻️ Перезапуск уже идёт — второй раз я его не начинаю. /reboot повторит, когда сервис вернётся.",
+	RebootIssued:          "♻️ Rebooting right away; the run that was going is cut. /reboot repeats this ask, /restart brings the service back up on a rebuilt binary.",
+	RebootAlreadyUnderway: "♻️ A restart is already underway - I am not starting a second one. /reboot repeats it once the service is back.",
 	PositionLabel:         "Position",
 	PositionHeader:        "header",
 	PositionFooter:        "footer",
@@ -511,53 +515,54 @@ var sentences = map[Code]string{
 	MenuProjects:                 "🗂 Projects",
 	MenuLastSession:              "🕐 Last working session",
 	MenuSettings:                 "⚙️ Settings",
-	MenuStopRun:                  "🛑 Стоп",
-	MenuRebootNow:                "♻️ Перезапустить сейчас",
+	MenuStopRun:                  "🛑 Stop",
+	MenuRebootNow:                "♻️ Reboot now",
 	ProjectAdd:                   "🆕 Add project",
 	DirChoose:                    "Choose current directory",
 	DirCreate:                    "🆕 Create new dir",
 	DirUp:                        "⬀ ../",
 	FileListing:                  "Files in this project:",
-	FileNoProject:                "Этот чат не работает ни в одном проекте, показывать файлы негде.",
-	FileOverSendBudget:           "Файл %s не отправлен: он весит %s, а транспорт поднимает файлы не больше %s; путь этого файла в проекте: %s - сеанс, работающий в этом проекте, может его прочитать.",
-	FileLandingOffer:             "📥 %s скачан мостом в свой временный каталог; в проекте этого файла пока нет.",
+	FileNoProject:                "This chat works in no project, so there are no files to show.",
+	FileOverSendBudget:           "File %s was not sent: it weighs %s, and the transport carries files of no more than %s; its path in the project: %s - a session working in this project can read it.",
+	FileLandingOffer:             "📥 %s was downloaded by the bridge into its temporary directory; the project does not hold this file yet.",
 	FileLandingPut:               "💾 Put in project",
-	FileLanded:                   "Файл %s (%s) записан в каталог проекта %s.",
-	FileLandingTaken:             "Имя %s уже занято в каталоге проекта %s; ничего не записано и не заменено.",
-	FileLandingNoUsableName:      "Присланное имя %q не является именем файла; записать его некуда.",
-	FilePhotoLost:                "📥 Фото не долетело: %s",
-	FileDocumentLost:             "📥 Файл %s не долетел: %s",
+	FileLanded:                   "File %s (%s) written into the project directory %s.",
+	FileLandingTaken:             "The name %s is already taken in the project directory %s; nothing was written and nothing replaced.",
+	FileLandingNoUsableName:      "The name %q you sent is not a file name; there is nowhere to write it.",
+	FilePhotoLost:                "📥 The photo did not arrive: %s",
+	FileDocumentLost:             "📥 The file %s did not arrive: %s",
 	SessionNew:                   "➕ New session",
 	PagerPrev:                    "⬅ Prev",
 	PagerManage:                  "⚙ Manage",
 	PagerNext:                    "➡ Next",
 	SessionsDeleteAll:            "🗑 Delete all sessions",
-	ConfirmDelete:                "▸ Удалить",
-	Cancel:                       "Отмена",
-	QuestionAnswered:             "✅ Твой ответ передан на вопрос:",
-	QuestionAnsweredByTypedWords: "✅ Твои слова переданы на вопрос с вариантами. Нажатие варианта больше не действует:",
-	QuestionUncarried:            "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
-	QuestionAmbiguous:            "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
-	QuestionTaken:                "✅ Принятый вариант:",
-	QuestionTakenUnnamed:         "✅ Ответ принят.",
-	QuestionRefusalTaken:         "✅ Отказ принят.",
+	ConfirmDelete:                "▸ Delete",
+	ConfirmDeleteSessions:        "Delete the finished sessions of this project? The sessions that are still working are kept.",
+	Cancel:                       "Cancel",
+	QuestionAnswered:             "✅ Your answer was carried to the question:",
+	QuestionAnsweredByTypedWords: "✅ Your words were carried to the question that offered choices. Tapping a choice no longer works:",
+	QuestionUncarried:            "🚫 This question was asked in the agent own interface, and it cannot be answered from the chat. I will not answer it in your place.",
+	QuestionAmbiguous:            "This chat has several questions open, and I do not guess which one your message answers. It went as an ordinary message. Answer through the controls of the question you meant:",
+	QuestionTaken:                "✅ The choice taken:",
+	QuestionTakenUnnamed:         "✅ Answer accepted.",
+	QuestionRefusalTaken:         "✅ Refusal accepted.",
 	// Short words, because a statusline footer is a strip of small text between two of the reader's own
 	// messages, and "the run has not read it yet" is what the second word promises and the first one must not
-	// claim. «ран» is named where it cannot be misread: «в ран» is the run, and «ждёт своей очереди» says
-	// whose turn the message waits for without promising that the wait is over.
-	StatuslineArrivalJoined:        "передано в ран",
-	StatuslineArrivalWaiting:       "ждёт своей очереди",
-	ReportContextCompacted:         "⏳ Контекст сжат",
-	ReportContextCompacting:        "⏳ Готовлю сжатие контекста — это займёт минуты",
-	ReportContextCompactingOngoing: "⏳ Контекст сжимается уже " + IntervalSlot + ", агент продолжает работу. /stop — прервать",
-	ReportContextCompactedTimed:    "⏳ Контекст сжат за " + IntervalSlot, ReportContextCompactionCut: "⏳ Сжатие контекста прервано",
-	ReportContextCompactionFailed: "⏳ Сжатие контекста не удалось",
-	ReportStepRetryStarted:        "↻ Повтор шага",
-	ReportStepRetryFinished:       "↻ Повтор шага завершён",
-	ReportSummaryScheduled:        "↻ Повтор сжатия отложен",
-	ReportSummaryStarted:          "↻ Повтор сжатия начат",
-	ReportSummaryFinished:         "↻ Повтор сжатия завершён",
-	ReportAgentNotice:             "ℹ️ Сообщил агент",
+	// claim. The run is named where it cannot be misread: "carried into the run" names the run, and
+	// "waiting for its turn" says whose turn the message waits for without promising the wait is over.
+	StatuslineArrivalJoined:        "carried into the run",
+	StatuslineArrivalWaiting:       "waiting for its turn",
+	ReportContextCompacted:         "⏳ Context compacted",
+	ReportContextCompacting:        "⏳ Preparing to compact the context - this takes minutes",
+	ReportContextCompactingOngoing: "⏳ The context has been compacting for " + IntervalSlot + ", the agent keeps working. /stop - interrupt",
+	ReportContextCompactedTimed:    "⏳ Context compacted in " + IntervalSlot, ReportContextCompactionCut: "⏳ Context compaction interrupted",
+	ReportContextCompactionFailed: "⏳ Context compaction failed",
+	ReportStepRetryStarted:        "↻ Step retry",
+	ReportStepRetryFinished:       "↻ Step retry finished",
+	ReportSummaryScheduled:        "↻ Compaction retry postponed",
+	ReportSummaryStarted:          "↻ Compaction retry started",
+	ReportSummaryFinished:         "↻ Compaction retry finished",
+	ReportAgentNotice:             "ℹ️ The agent reported",
 	// The two lines of a restart the reader asked for with a tap. The first is said by the bridge at the
 	// moment the host ends, so the chat is not left holding nothing while its agent process is gone; the
 	// second is said at the wake-up, and names who woke the agent and whose ask it was - a run that starts
@@ -569,25 +574,25 @@ var sentences = map[Code]string{
 	// claim that the agent goes on working without waiting for a message was answered by the reader's own two
 	// messages of 2026-11-20 - «ты перезапустился, но не запустил себя сам» -
 	// so each line states the fact it was emitted for and names the control this bridge really answers.
-	ReportSelfRestartEnded:        "🔁 Хост этой сессии завершился по твоей заявке. Следующее твоё сообщение прочитает свежий процесс; если он не поднялся — /reboot вернёт сервис.",
-	ReportSelfRestartWakeUp:       "🔁 Я проснулся сам: мост разбудил меня твоей заявкой. /stop — прервать этот ран.",
-	ReportSelfRestartWakeUpAgo:    "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же. /stop — прервать этот ран.",
-	ReportSelfRestartWakeOwed:     "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Вернуть сервис: " + ControlSlot,
-	ReportSelfRestartWakeBlocked:  "🔁 Пробуждение по твоей заявке не открыло сессию. Контрол, которым можно вернуть сервис: " + ControlSlot + ".",
-	ReportSessionHandoffOpened:    "🔁 Прогон приказал продолжить эту работу в новой сессии: я закрыл этот хост, поднял свежий процесс и передал ему приказанное.",
-	ReportSessionHandoffContinued: "🔁 Прогон приказал продолжить эту работу: свежий процесс читает ту же запись сессии, что приказала смену.",
-	ReportSessionHandoffRefused:   "🔁 Приказ открыть следующую сессию не исполнен: с прошлой такой замены прошло " + IntervalSlot + ". Цепочка приказов стоит под этим окном; имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
+	ReportSelfRestartEnded:        "🔁 The host of this session ended at your ask. Your next message is read by the fresh process; if it did not come up, /reboot brings the service back.",
+	ReportSelfRestartWakeUp:       "🔁 I came back up by myself: the bridge woke me with your ask. /stop - interrupt this run.",
+	ReportSelfRestartWakeUpAgo:    "🔁 I came back up by myself - your ask was accepted " + IntervalSlot + " ago. The bridge woke me with that same ask. /stop - interrupt this run.",
+	ReportSelfRestartWakeOwed:     "🔁 The wake-up your ask asked for is still not delivered: your ask was accepted " + IntervalSlot + " ago. No run has brought it. Bring the service back: " + ControlSlot,
+	ReportSelfRestartWakeBlocked:  "🔁 The wake-up your ask asked for did not open its session. The control that brings the service back: " + ControlSlot + ".",
+	ReportSessionHandoffOpened:    "🔁 The run ordered this work to go on in a new session: I closed this host, raised a fresh process, and handed it what was ordered.",
+	ReportSessionHandoffContinued: "🔁 The run ordered this work to go on: the fresh process reads the same session record that ordered the change.",
+	ReportSessionHandoffRefused:   "🔁 The order to open the next session was not carried out: the last such change happened " + IntervalSlot + " ago. The chain of orders stands under this window; the unit name and the control that brings the service back are in the journal.",
 	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
 	// The line ends where a value begins: Failure() concatenates without a separator of its own, and the
-	// reading of 2026-12-04 showed the reader one word made of two sentences - «Бинарник не
-	// пересобранthe binary was not rebuilt».
-	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран: ",
-	StopRunAcknowledged:      "🛑 Останавливаю. Агент принял остановку.",
-	StopRunUnacknowledged:    "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
-	StopRunNothingInFlight:   "🛑 Останавливать нечего: в этом чате нет моего рана.",
-	StopRunRefused:           "🛑 Агент отказался останавливаться: " + ReasonSlot,
-	StopRunAnswerKept:        "То, что ты уже видел в черновике, стало сообщением.",
-	StopRunQuestionsReleased: "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
+	// reading of 2026-12-04 showed the reader one word made of two sentences - the table label run
+	// straight into the door reason, with no separator of its own.
+	RebootBinaryNotRebuilt:   "🔁 The binary was not rebuilt: ",
+	StopRunAcknowledged:      "🛑 Stopping. The agent accepted the stop.",
+	StopRunUnacknowledged:    "🛑 The agent did not confirm the stop - the run may still be going. /stop repeats the attempt.",
+	StopRunNothingInFlight:   "🛑 There is nothing to stop: this chat holds no run of mine.",
+	StopRunRefused:           "🛑 The agent refused to stop: " + ReasonSlot,
+	StopRunAnswerKept:        "What you already saw in the draft has become a message.",
+	StopRunQuestionsReleased: "The agent was waiting for your answer to " + CountSlot + "; it is not waiting for it now.",
 	// The line of a finished tool call is its icon and the time the agent measured - no word of either,
 	// at the reader's word on 2026-11-10 («убери ... словесный статус. Иконки и времени вполне
 	// достаточно»). Two forms each, because a step the agent gave no timing for must not be shown an icon
@@ -597,24 +602,24 @@ var sentences = map[Code]string{
 	ToolStepFailed:         "❌ " + IntervalSlot,
 	ToolStepFailedNoTiming: "❌",
 	ToolCallRunning:        "⏳",
-	ToolStepCut:            "вывод обрезан",
-	ToolStepNoOutput:       "вывод пуст",
+	ToolStepCut:            "output cut",
+	ToolStepNoOutput:       "output empty",
 	// The whole text of a result the agent side itself cut lives in a file the result names; the whole
 	// text of a call this interface cut lives in the run's session record. The two pointers are two
 	// sentences because they point at two different places, and a reader who is told only that
 	// something was left out is told nothing he can act on.
-	ToolStepWholeOutput: "целиком: " + FileSlot,
-	ToolTextCut:         "📄 Показано не всё: опущено " + OmittedSlot + " из " + TotalSlot + "; целиком — в сессии pi, вызов " + CallSlot,
-	ToolTextCutNoCall:   "📄 Показано не всё: опущено " + OmittedSlot + " из " + TotalSlot + "; целиком — в сессии pi этого запуска",
-	QuestionHeader:      "❓ Вопрос:",
-	QuestionClosed:      "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
+	ToolStepWholeOutput: "in full: " + FileSlot,
+	ToolTextCut:         "📄 Not everything is shown: " + OmittedSlot + " of " + TotalSlot + " left out; in full in the pi session, call " + CallSlot,
+	ToolTextCutNoCall:   "📄 Not everything is shown: " + OmittedSlot + " of " + TotalSlot + " left out; in full in the pi session of this run",
+	QuestionHeader:      "❓ Question:",
+	QuestionClosed:      "This question is no longer open: the run that asked it has ended, and nobody is waiting for your answer.",
 	FolderMarker:        "📁",
 }
 
 // IntervalSlot marks the place a sentence gives to an interval the centre measured. It is spelled
 // once so the table above can still be read as sentences, and the substitution that fills it happens
 // in ReportLine rather than in the code that measured the interval, which has no business knowing
-// that «мин» is how this interface says it.
+// that "min" is how this interface says it.
 const IntervalSlot = "{interval}"
 
 // ControlSlot carries the control the centre read from the deployment record for a wake-up that could
@@ -719,12 +724,12 @@ func ReportLine(info contract.ReportInfo) string {
 		line = line[:slot] + interval + line[slot+len(IntervalSlot):]
 	}
 	if info.Attempt > 0 {
-		line = fmt.Sprintf("%s (попытка %d)", line, info.Attempt)
+		line = fmt.Sprintf("%s (attempt %d)", line, info.Attempt)
 	}
 	// Which values reach a reader is this interface's decision, and the compaction reason is the
 	// case that makes the rule explicit. The agent names why it narrowed the context with a word of
 	// its own vocabulary — "manual", "auto", "threshold" — and a reader can do nothing with
-	// "threshold": the line they get for it is «⏳ Контекст сжат: threshold», which is the message
+	// "threshold": the line they get for it is «⏳ Context compacted: threshold», which is the message
 	// that started the investigation of 2026-11-07 and asked a meaning that was never in it. So the
 	// reason stops here for the three kinds that carry it as a stage label, while the value keeps
 	// travelling to any interface that can do something with it. A failure is different: the text it
@@ -744,8 +749,8 @@ func ReportLine(info contract.ReportInfo) string {
 // result itself says the output was cut - or nothing at all, which is its own fact about a step.
 //
 // Either side may call the step a failure: the result itself (a shell exit code, a script's own
-// outcome line) or the flag the agent side put on the finished call. The line says «не вышло» if
-// either does, because a reader shown «готово» by a call the agent marked as an error has been told
+// outcome line) or the flag the agent side put on the finished call. The line carries the failure mark
+// if either does, because a reader shown the done mark by a call the agent marked as an error has been told
 // the opposite of what the run measured.
 //
 // shapeRead says whether the result reported anything about itself at all. It is asked because the
@@ -793,11 +798,11 @@ func fill(line, slot, value string) string {
 // countedRunes says a number of characters the way a reader of Russian counts them, so that the note of
 // a cut block states an amount in words that fit the amount rather than in one form that fits none.
 func countedRunes(n int) string {
-	return fmt.Sprintf("%d %s", n, humanPlural(n, "символ", "символа", "символов"))
+	return fmt.Sprintf("%d %s", n, humanPlural(n, "character", "characters"))
 }
 
 // stepInterval says how long one finished step of the run took. humanInterval rounds anything under a
-// second to «меньше секунды», which is the right thing to say about a wait in the run's life and no
+// second to "less than a second", which is the right thing to say about a wait in the run's life and no
 // thing at all to say about a tool call: telling a 40 ms lookup from a 900 ms one is the whole point of
 // the collapsed line of a finished step, and the agent reports its own steps to a tenth of a second. So
 // a step keeps its milliseconds, and a step of a full second and more is spoken in whole time.
@@ -806,15 +811,15 @@ func stepInterval(d time.Duration) string {
 		return ""
 	}
 	if d < time.Second {
-		return fmt.Sprintf("%d мс", d.Milliseconds())
+		return fmt.Sprintf("%d ms", d.Milliseconds())
 	}
 	return humanInterval(d)
 }
 
-// humanInterval says how long something took in the words a reader of Telegram counts in: «2 мин
-// 39 с», «1 ч 5 мин», «40 с». A zero or negative interval is no interval at all and says nothing, so
+// humanInterval says how long something took in the words a reader of Telegram counts in: "2 min
+// 39 s", "1 h 5 min", "40 s". A zero or negative interval is no interval at all and says nothing, so
 // the caller's sentence keeps its unbuilt form; an interval that rounds below a second is named
-// honestly rather than shown as «0 с». The two compaction sentences that carry a measured interval
+// honestly rather than shown as "0 s". The two compaction sentences that carry a measured interval
 // share this one helper, because the shape of a duration is one wording decision and not two.
 func humanInterval(d time.Duration) string {
 	if d <= 0 {
@@ -822,22 +827,22 @@ func humanInterval(d time.Duration) string {
 	}
 	rounded := d.Round(time.Second)
 	if rounded < time.Second {
-		return "меньше секунды"
+		return "less than a second"
 	}
 	hours := int64(rounded.Hours())
 	minutes := int64(rounded.Minutes()) % 60
 	seconds := int64(rounded.Seconds()) % 60
 	parts := make([]string, 0, 3)
 	if hours > 0 {
-		parts = append(parts, fmt.Sprintf("%d ч", hours))
+		parts = append(parts, fmt.Sprintf("%d h", hours))
 	}
 	if minutes > 0 {
-		parts = append(parts, fmt.Sprintf("%d мин", minutes))
+		parts = append(parts, fmt.Sprintf("%d min", minutes))
 	}
 	// Seconds under an hour are worth their word; inside a span of hours they only make a long wait
 	// read as precision this bridge never measured.
 	if seconds > 0 && hours == 0 {
-		parts = append(parts, fmt.Sprintf("%d с", seconds))
+		parts = append(parts, fmt.Sprintf("%d s", seconds))
 	}
 	return strings.Join(parts, " ")
 }
@@ -885,7 +890,7 @@ func StopNotice(fact contract.RunStopFact) string {
 	}
 	if fact.ParkedQuestions > 0 {
 		line := sentences[StopRunQuestionsReleased]
-		count := fmt.Sprintf("%d %s", fact.ParkedQuestions, humanPlural(fact.ParkedQuestions, "вопрос", "вопроса", "вопросов"))
+		count := fmt.Sprintf("%d %s", fact.ParkedQuestions, humanPlural(fact.ParkedQuestions, "question", "questions"))
 		if slot := strings.Index(line, CountSlot); slot >= 0 {
 			line = line[:slot] + count + line[slot+len(CountSlot):]
 		}
@@ -910,26 +915,16 @@ func stopCode(outcome contract.RunStopOutcome) Code {
 	}
 }
 
-// humanPlural picks the Russian form a number asks for, and returns the number's word rather than the
-// number itself: the digits are already spelled by the caller. Three forms is the whole of Russian
-// cardinal agreement — «1 вопрос», «2 вопроса», «5 вопросов» — and «20 вопросов» takes the long form the
-// same way 5 does, which is what the tens digit decides.
-func humanPlural(n int, one, few, many string) string {
-	abs := n
-	if abs < 0 {
-		abs = -abs
-	}
-	if mod := abs % 100; mod >= 11 && mod <= 14 {
-		return many
-	}
-	switch abs % 10 {
-	case 1:
+// humanPlural picks the plural form a count asks for and returns the count's word rather than the count
+// itself: the digits are already spelled by the caller. English asks one word for a single thing and one word
+// for any number of them, so the choice is the count itself - not its last digit, which is what the rule this
+// helper carried before row 6.13 decided by, and what made a count ending in 1 take the single form in the
+// wording this table used before it moved.
+func humanPlural(n int, one, many string) string {
+	if n == 1 {
 		return one
-	case 2, 3, 4:
-		return few
-	default:
-		return many
 	}
+	return many
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an
@@ -953,7 +948,7 @@ func CallWrittenAsAnswerNotice(name string) string {
 	if tool == "" {
 		return Sentence(AnswerCarriedCallAsText)
 	}
-	return "🛁 Агент записал вызов инструмента «" + tool + "» в текст ответа, и мост его не выполнил. Если это был вопрос тебе, он до тебя не дошёл: попроси агента переспросить."
+	return "🛁 The agent wrote the call of the tool '" + tool + "' into its answer text, and the bridge did not run it. If it was a question to you, it never reached you: ask the agent to ask again."
 }
 
 func CallNotExecutedNotice(name string) string {

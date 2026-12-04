@@ -233,10 +233,10 @@ func TestFinishedCallSummariesTellCompletedAndFailedApart(t *testing.T) {
 	if done == bad {
 		t.Fatalf("a completed call and a failed one read the same way: %q", done)
 	}
-	if !strings.Contains(done, "✅") || !strings.Contains(done, "9 мс") {
+	if !strings.Contains(done, "✅") || !strings.Contains(done, "9 ms") {
 		t.Errorf("the completed line does not say the step made it in the time the agent measured: %q", done)
 	}
-	if !strings.Contains(bad, "❌") || !strings.Contains(bad, "26 мс") {
+	if !strings.Contains(bad, "❌") || !strings.Contains(bad, "26 ms") {
 		t.Errorf("the failed line does not say the step did not make it in the time the agent measured: %q", bad)
 	}
 	if strings.Contains(bad, "✅") {
@@ -269,7 +269,7 @@ func TestFinishedCallNamesTheFileTheResultItselfPointsAt(t *testing.T) {
 	}
 	blk := finishedCallBlock(t, "bash", "bash\ncommand = seq 1 4000", liveBashTruncated, false, 21, "call_cut")
 	summary := summaryOf(t, blk)
-	if !strings.Contains(summary, "обрезан") {
+	if !strings.Contains(summary, "output cut") {
 		t.Errorf("the collapsed line does not say the text inside is a window onto a longer result: %q", summary)
 	}
 	body := blockTextOf(blk)
@@ -286,13 +286,13 @@ func TestToolBlockStatesWhatItLeftOut(t *testing.T) {
 	blk := openCallBlock(t, "bash", source, "call_long_1")
 	body := blockTextOf(blk)
 
-	if !strings.Contains(body, "Показано не всё") {
+	if !strings.Contains(body, "Not everything is shown") {
 		t.Fatalf("a block that showed less than the call carries does not say so:\n%s", body)
 	}
 	// Row 6.3 of render-agent-markdown-whole-in-telegram: the code of a call starts at its arguments, because
 	// the collapsed line already carries the tool's name. The note counts the text the block is made of, so the
 	// name is not in the figure - and the arithmetic the reader can check still adds up.
-	for _, want := range []string{"опущено ", "из " + strconv.Itoa(len([]rune(strings.TrimPrefix(strings.TrimSpace(source), "bash\n")))), "call_long_1", "сессии pi"} {
+	for _, want := range []string{"left out", " of " + strconv.Itoa(len([]rune(strings.TrimPrefix(strings.TrimSpace(source), "bash\n")))), "call_long_1", "pi session"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the note of a cut block does not name %q:\n%s", want, body)
 		}
@@ -324,7 +324,7 @@ func TestNoSilentCut(t *testing.T) {
 				t.Fatal("the renderer refused a call it was given")
 			}
 			body := blockTextOf(blk)
-			if !strings.Contains(body, "Показано не всё") {
+			if !strings.Contains(body, "Not everything is shown") {
 				t.Fatalf("text longer than one message holds went through without a word about it:\n%s", body[:min(200, len(body))])
 			}
 			// The note carries the size of the whole text, so a reader can check the arithmetic
@@ -334,8 +334,8 @@ func TestNoSilentCut(t *testing.T) {
 				src = strings.TrimPrefix(strings.TrimSpace(src), tc.blk.ToolName+"\n")
 				whole += len([]rune(src))
 			}
-			if !strings.Contains(body, "из "+strconv.Itoa(whole)) {
-				t.Errorf("the note does not state how large the whole text is: want «из %d», have\n%s", whole, body)
+			if !strings.Contains(body, " of "+strconv.Itoa(whole)) {
+				t.Errorf("the note does not state how large the whole text is: want of %d, have\n%s", whole, body)
 			}
 			// The shown part is the body the block nests, and its head is the head of what was handed in.
 			// The tool's name is not part of that body: the renderer carries it in the summary line.
@@ -386,7 +386,7 @@ func TestFinishedCallThatReportedNothingSaysSo(t *testing.T) {
 		t.Fatal("a finished call that reported nothing was refused")
 	}
 	summary := summaryOf(t, blk)
-	if !strings.Contains(summary, "вывод пуст") {
+	if !strings.Contains(summary, "output empty") {
 		t.Errorf("a step that reported nothing does not say so: %q", summary)
 	}
 }

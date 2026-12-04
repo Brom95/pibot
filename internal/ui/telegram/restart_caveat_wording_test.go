@@ -10,11 +10,11 @@ import (
 )
 
 func TestTheRebootCaveatNamesTheBinaryTheReaderIsGettingBack(t *testing.T) {
-	line := Failure(RebootBinaryNotRebuilt, "the binary was not rebuilt, and this deployment cannot rebuild it: no directory recorded")
-	if !strings.Contains(line, "не пересобран") {
+	line := Failure(RebootBinaryNotRebuilt, "this deployment cannot rebuild it: no directory recorded")
+	if !strings.Contains(line, "The binary was not rebuilt") {
 		t.Fatalf("the line does not say the plain fact: %q", line)
 	}
-	if !strings.Contains(line, "no directory recorded") {
+	if !strings.Contains(line, "this deployment cannot rebuild it: no directory recorded") {
 		t.Fatalf("the door own reason never reached the chat: %q", line)
 	}
 	if strings.Contains(line, ReasonSlot) {

@@ -17,7 +17,7 @@ func TestTheChatReadsOneLineForEachHandOffFact(t *testing.T) {
 	if opened == "" {
 		t.Fatalf("a session opened by an ordered hand-off reaches the chat with no words of its own")
 	}
-	if !strings.Contains(opened, "приказ") {
+	if !strings.Contains(opened, "ordered") {
 		t.Fatalf("the line does not say what opened the session: %q", opened)
 	}
 

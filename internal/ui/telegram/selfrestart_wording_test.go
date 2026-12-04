@@ -20,7 +20,7 @@ func TestTheTwoSelfRestartLinesAreWordedHereAndNotInTheCentre(t *testing.T) {
 	if ended == "" {
 		t.Fatal("this interface has no word for a host that ended by its reader's own ask: the conversation is left with nothing, which is the act of 2026-11-14 20:42:05")
 	}
-	if !strings.Contains(ended, "по твоей заявке") {
+	if !strings.Contains(ended, "at your ask") {
 		t.Fatalf("the ending line does not name whose act this was: %q", ended)
 	}
 	if strings.Contains(ended, IntervalSlot) {
@@ -56,7 +56,7 @@ func TestTheWakeUpLineNamesTheAgeOfTheWindowItWasGiven(t *testing.T) {
 	if want == "" || !strings.Contains(aged, want) {
 		t.Fatalf("the wake-up line %q does not carry the age this package renders for %v (%q)", aged, age, want)
 	}
-	if !strings.Contains(aged, "заявк") {
+	if !strings.Contains(aged, "ask") {
 		t.Fatalf("the age is named but not what the age of is - whose ask, and when it was accepted: %q", aged)
 	}
 }
@@ -90,7 +90,7 @@ func TestTheRebootNoticeCarriesOnlyWhatTheReaderCanActOn(t *testing.T) {
 
 	// The words the restart door really answers with when the reader took the emergency path
 	// (internal/app/restart.go RestartCaveat), so the notice is composed here as restart.go composes it.
-	const doorCaveat = "the binary was not rebuilt: the emergency path brings the service back on the artifact already installed"
+	const doorCaveat = "the emergency path brings the service back on the artifact already installed"
 
 	// The controls this bridge answers in the chat itself. A sentence about a restart that carries one of
 	// them leaves the reader something to do without leaving the chat.

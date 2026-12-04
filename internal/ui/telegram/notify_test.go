@@ -313,7 +313,7 @@ func TestStoppedRunDeliversInterimSilentlyAndAcknowledgesNotifying(t *testing.T)
 	if len(notifying) != 1 {
 		t.Fatalf("stopped run notifying deliveries = %s, want exactly one - the stop acknowledgement", describeDeliveries(append(plainDeliveries(ft), richDeliveries(ft)...)))
 	}
-	if !strings.Contains(unescapeTelegram(notifying[0].text), "🛑 Останавливаю") {
+	if !strings.Contains(unescapeTelegram(notifying[0].text), "🛑 Stopping") {
 		t.Fatalf("the notifying delivery is %q, want the stop acknowledgement", notifying[0].text)
 	}
 	found := false

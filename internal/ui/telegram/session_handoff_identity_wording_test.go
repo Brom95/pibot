@@ -20,10 +20,10 @@ func TestTheTwoAnswersOfAnOrderedHandOffSayDifferentThings(t *testing.T) {
 	if opened == continued {
 		t.Fatalf("the two answers of a hand-off say the same thing: %q", opened)
 	}
-	if !strings.Contains(continued, "ту же запись") {
+	if !strings.Contains(continued, "the same session record") {
 		t.Fatalf("the continued answer does not say the successor reads the same record: %q", continued)
 	}
-	if strings.Contains(continued, "новой сессии") {
+	if strings.Contains(continued, "in a new session") {
 		t.Fatalf("the continued answer still promises a new session: %q", continued)
 	}
 	if !strings.Contains(continued, "/store/ordering-record.jsonl") || !strings.Contains(opened, "/store/fresh-record.jsonl") {

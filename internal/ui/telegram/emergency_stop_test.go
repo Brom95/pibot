@@ -171,10 +171,10 @@ func TestAStopNoticeNamesWhichOfTheFourStopsHappened(t *testing.T) {
 		wantSnippet string
 		why         string
 	}{
-		{contract.RunStopAcknowledged, "принял остановку", "the agent took the cut"},
-		{contract.RunStopUnacknowledged, "не подтвердил", "the cut went out and nothing answered it"},
-		{contract.RunStopNothingInFlight, "нечего", "there was no run to cut"},
-		{contract.RunStopRefused, "отказался", "the agent said no"},
+		{contract.RunStopAcknowledged, "accepted the stop", "the agent took the cut"},
+		{contract.RunStopUnacknowledged, "did not confirm", "the cut went out and nothing answered it"},
+		{contract.RunStopNothingInFlight, "nothing to stop", "there was no run to cut"},
+		{contract.RunStopRefused, "refused to stop", "the agent said no"},
 	}
 	for _, tc := range cases {
 		h := &stubAgent{cutOutcome: tc.outcome, cutReason: "я не могу это бросить"}
@@ -198,7 +198,7 @@ func TestAStopNoticeNamesWhichOfTheFourStopsHappened(t *testing.T) {
 		}
 		// And no outcome may be worded as a verdict about the run having ended — the bridge has asked and
 		// heard, nothing more, and package internal/ui/telegram holds the same rule over the table itself.
-		for _, forbidden := range []string{"остановлен", "завершён", "закончен", "ран окончен"} {
+		for _, forbidden := range []string{"stopped.", "finished", "completed", "the run ended"} {
 			if strings.Contains(line, forbidden) {
 				t.Fatalf("%s: the line states the run ended (%q): %q", tc.why, forbidden, line)
 			}
@@ -219,7 +219,7 @@ func TestAStopNoticeSaysWhatBecameOfWhatTheReaderHadAlreadySeen(t *testing.T) {
 	dispatchChat(bKept, "/stop")
 
 	line := strings.Join(unchanged(ftKept), " | ")
-	if !strings.Contains(line, "черновик") {
+	if !strings.Contains(line, "draft") {
 		t.Fatalf("a draft the reader had read disappeared under the stop notice and the line hides it: %q", line)
 	}
 
@@ -244,10 +244,10 @@ func TestAStopNoticeCountsTheQuestionsTheStopClosed(t *testing.T) {
 		want    string
 		notWant string
 	}{
-		{0, "", "вопрос"},
-		{1, "1 вопрос", ""},
-		{2, "2 вопроса", ""},
-		{5, "5 вопросов", ""},
+		{0, "", "question"},
+		{1, "1 question", ""},
+		{2, "2 questions", ""},
+		{5, "5 questions", ""},
 	}
 	for _, tc := range cases {
 		h := &stubAgent{cutOutcome: contract.RunStopUnacknowledged, cutParked: tc.parked}
@@ -362,7 +362,7 @@ func TestEachShapeOfEachEmergencyControlReachesTheOneHandler(t *testing.T) {
 				t.Fatalf("shape %d asked the door %d time(s), want 1", i, restarter.requests)
 			}
 			dump := richDump(b.tg.(*fakeTransport)) + strings.Join(unchanged(b.tg.(*fakeTransport)), " | ")
-			if !strings.Contains(dump, "Перезапускаю") {
+			if !strings.Contains(dump, "Rebooting right away") {
 				t.Fatalf("shape %d: the reader was not told an immediate restart is underway: %q", i, dump)
 			}
 		}
@@ -472,10 +472,10 @@ func TestTheEmergencyAskAfterAHeldRestartTellsTheReaderItActed(t *testing.T) {
 	}
 	ft := b.tg.(*fakeTransport)
 	dump := richDump(ft) + " | " + strings.Join(unchanged(ft), " | ")
-	if strings.Contains(dump, "уже идёт") {
+	if strings.Contains(dump, "already underway") {
 		t.Fatalf("the chat read that a restart was already planned, which is the answer of 2026-11-14 and 84 s of standing still: %q", dump)
 	}
-	if !strings.Contains(dump, "Перезапускаю") {
+	if !strings.Contains(dump, "Rebooting right away") {
 		t.Fatalf("the chat was not told the emergency path is acting now: %q", dump)
 	}
 	if _, _, ok := b.drainState().HeldRestart(); ok {

@@ -3403,7 +3403,7 @@ func (b *Bot) sessionListRows(projectDir string, entries []agent.SessionMeta, pa
 	return rows
 }
 
-var monthAbbrev = []string{"янг", "фг", "мар", "апр", "май", "юн", "юл", "авг", "сен", "окт", "ноя", "дек"}
+var monthAbbrev = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 
 // sessionLabel renders a human-readable session button label: the time of the
 // last message plus, when available, the truncated first user message. The
@@ -3555,7 +3555,7 @@ func (b *Bot) confirmDelete(ctx context.Context, cb *telegram.TelegramCallbackQu
 		{Button{Text: Sentence(ConfirmDelete), CallbackData: ConfirmDeleteCallback(projectDir), StylePrimary: true}},
 		{Button{Text: Sentence(Cancel), CallbackData: BackToProjectsCallback(), StylePrimary: false}},
 	}
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Удалить все завершённые сессии проекта? Активные сессии сохранятся.", "", b.keyboard(rows))
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(ConfirmDeleteSessions), "", b.keyboard(rows))
 }
 
 // doDelete removes completed sessions and confirms on the current message.

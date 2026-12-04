@@ -45,7 +45,7 @@ func TestAOneWayNoticeFromTheAgentSideIsShownOnceInAQuietChat(t *testing.T) {
 		t.Fatalf("the notice was delivered as %v, want an open paragraph a reader does not have to unfold: %v", wording["type"], blocks)
 	}
 	text, _ := wording["text"].(string)
-	if !strings.Contains(text, "Сообщил агент") {
+	if !strings.Contains(text, "The agent reported") {
 		t.Fatalf("the notice reached the chat in words this interface does not own: %q", text)
 	}
 	if !strings.Contains(text, "No open goals") {
