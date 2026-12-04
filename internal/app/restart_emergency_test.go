@@ -52,7 +52,7 @@ func TestTheEmergencyRebootRestartScript(t *testing.T) {
 		t.Fatalf("the emergency path composes a shell command instead of naming one: %q", emergency)
 	}
 
-	ordinary := strings.Join(rebuildArgv("/home/brom/storage/Projects/personal/pibot"), " ")
+	ordinary := strings.Join(rebuildArgv("/home/brom/storage/Projects/personal/pibot", "/home/brom/.local/bin/pibot"), " ")
 	if !strings.Contains(ordinary, "go build") || !strings.Contains(ordinary, "systemctl --user restart") {
 		t.Fatalf("the ordinary control lost its rebuild or its restart: %q", ordinary)
 	}

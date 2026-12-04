@@ -40,6 +40,20 @@ Where two doors of the bridge can carry the same sentence the reader reads, the 
 - **WHEN** the same delivery door is reached twice for one sentence within one run
 - **THEN** the second reaching sends no second copy, and the journal says which door sent the one that went out
 
+### Requirement: The rebuild writes the artifact the service starts from
+
+The self-restart that rebuilds SHALL name what it writes as an absolute filesystem path read from the running process it was asked of, and SHALL NOT hand the init system a shell spelling of it. A rebuild that cannot name what it writes SHALL be refused before any unit is started.
+
+#### Scenario: The target reaches the build whole
+
+- **WHEN** the reader asks for the restart that rebuilds, and the door starts the unit that runs it
+- **THEN** the argument the build step is given is an absolute path carrying no $-name - a transient unit is started with an argument vector, no shell stands between systemd and that vector, and a $-name in a unit's command line is expanded while the unit is created
+- **AND** the file it names is the file the service's ExecStart runs
+
+#### Scenario: A process that cannot name its own artifact refuses the act
+
+- **WHEN** the restart is asked and the running process cannot name the file it was execed from
+- **THEN** no unit is started, the refusal names the fact that could not be read, and the conversation is not promised a rebuilt binary
 ## MODIFIED Requirements
 
 ### Requirement: Escape Telegram MarkdownV2 special characters

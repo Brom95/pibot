@@ -217,6 +217,21 @@
         "The account that can name what a send carried already exists: InterimDelivery ordinals and BatchRun.Owed, written by the change archived 2026-12-04-the-run-stream-stays-live-and-each-block-is-sent-once.",
         "The line stays one line per send and does not carry the reader's words wholesale: it names the kinds of block and the ordinals, the way the refusal line bot: rich delivery refused already names kinds."
       ]
+    },
+    "6.20": {
+      "files": [
+        "internal/app/restart.go",
+        "internal/app/rebuild_target_test.go",
+        "internal/app/restart_plain_build_test.go",
+        "internal/app/restart_emergency_test.go"
+      ],
+      "notes": [
+        "Measured 2026-12-04 over the reader's own /restart at 11:08:13: the transient unit pibot-restart-1796371693 carried the argument \"$HOME/.local/bin/pibot\", and systemd logged «Invalid environment variable name evaluates to an empty string: HOME/.local/bin/pibot» - the build step ran as go build -o \"\" . with exit 0.",
+        "The artifact the service starts from is named by ExecStart=/home/brom/.local/bin/pibot and by /proc/<MainPID>/exe; it kept the date 2026-12-04 09:12 across that act, so the restart line's promise (the service will come back up on the rebuilt binary) was not kept.",
+        "Red first over the code as committed (HEAD in a throw-away worktree): the rebuild target \"$HOME/.local/bin/pibot\" is not an absolute path. The suite was green on it because restart_plain_build_test.go:26 pinned the shell spelling.",
+        "The fix reads the artifact from the running process (installedArtifactPath(os.Executable)) and refuses the restart when it cannot be named; the artifact travels to the unit as the argument it already was.",
+        "Not live yet: pibot.service still runs the 09:12 artifact; the fix lands at the next restart of the unit."
+      ]
     }
   },
   "stages": {

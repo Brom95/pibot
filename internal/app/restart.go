@@ -32,17 +32,42 @@ const restartEnvVar = "PIBOT_RESTART_PROJECT_DIR"
 
 // The plain rebuild the standing rule names (row 13.6, the Master's «используй обычную пересборку
 // бинарника и прямой перезапуск сервиса», 2026-11-03; AGENTS.md writes the same two commands). The
-// installed binary path and the service unit are the two facts the installer chose when it wrote this
-// deployment, and a self-restart has to name them exactly as the deployment did.
-const installedBinary = "$HOME/.local/bin/pibot"
+// service unit is a fact the installer wrote into the deployment. The artifact a rebuild writes is
+// read from the running process instead, which is what installedArtifactPath is for.
 const serviceUnit = "pibot.service"
+
+// installedArtifactPath names the artifact a rebuild writes: the file the init system execed to bring this
+// daemon up. ExecStart of the live unit and /proc/<MainPID>/exe are the same file, so the running process
+// carries the fact the deployment chose without repeating the spelling it was written in.
+//
+// It used to be the shell spelling the installer wrote in its own script, "$HOME/.local/bin/pibot", and that
+// spelling cannot reach a build at all. It travels inside the argv of a transient unit, where no shell runs,
+// and systemd expands a $-name in the command line of a unit while it creates the unit. Measured 2026-12-04 over
+// the unit pibot-restart-1796371693, which the reader asked for with /restart at 11:08:13: systemd logged
+// «pibot-restart-1796371693.service: Invalid environment variable name evaluates to an empty string:
+// HOME/.local/bin/pibot», so the value bash was given for $2 was empty and the step ran as go build -o "" .
+// with exit 0. An empty -o writes a binary named after the package into the rebuild directory, and the
+// service came back at 11:08:14 on the artifact that was already installed - the file ExecStart names kept
+// the date it had before the restart. The chat was told the opposite by this file own log line: «the
+// service will come back up on the rebuilt binary».
+func installedArtifactPath(currentExecutable func() (string, error)) (string, error) {
+	path, err := currentExecutable()
+	if err != nil {
+		return "", fmt.Errorf("the daemon cannot name the artifact it runs from, so it cannot say what a rebuild writes: %w", err)
+	}
+	path = strings.TrimSpace(path)
+	if path == "" || !filepath.IsAbs(path) || strings.Contains(path, "$") {
+		return "", fmt.Errorf("the artifact the daemon runs from is named %q, which is not an absolute filesystem path", path)
+	}
+	return path, nil
+}
 
 // plainRestartScript is the command the self-restart unit runs: rebuild the binary the way an ordinary
 // change is rebuilt, then ask the init system for the restart directly. The installer is what a change
 // to the unit, the bot token or the drain constants is for - which is what AGENTS.md says, and a
 // self-restart changes none of those three.
-func plainRestartScript(dir string) string {
-	return "cd " + strconv.Quote(dir) + " && go build -o " + strconv.Quote(installedBinary) + " . && systemctl --user restart " + serviceUnit
+func plainRestartScript(dir string, artifact string) string {
+	return "cd " + strconv.Quote(dir) + " && go build -o " + strconv.Quote(artifact) + " . && systemctl --user restart " + serviceUnit
 }
 
 // restartOnlyArgv is what the emergency control runs, and it is the whole difference between the two controls:
@@ -59,10 +84,10 @@ func restartOnlyArgv() []string {
 
 // rebuildArgv is the argv form of plainRestartScript: the same two commands the standing rule names, with the
 // directory and the installed binary passed as arguments rather than folded into a shell string.
-func rebuildArgv(dir string) []string {
+func rebuildArgv(dir string, artifact string) []string {
 	return []string{"/usr/bin/env", "bash", "-c",
 		"cd \"$1\" && go build -o \"$2\" . && systemctl --user restart " + serviceUnit,
-		"_", dir, installedBinary}
+		"_", dir, artifact}
 }
 
 // transientUnitStarter is the seam every restart path stands on: ask the init system for a transient unit that
@@ -155,8 +180,16 @@ func (d restartDoor) RequestRestart(ctx context.Context, cause contract.StopCaus
 		return err
 	}
 
+	// The artifact is judged before anything is started, as the directory is: a rebuild that cannot say
+	// what it writes is not a restart, and this is exactly the case the shell spelling produced in the field.
+	artifact, err := installedArtifactPath(os.Executable)
+	if err != nil {
+		log.Printf("pibot: restart refused, %v", err)
+		return err
+	}
+
 	unit := "pibot-restart-" + strconv.FormatInt(time.Now().Unix(), 10)
-	out, err := transientUnitStarter(ctx, unit, rebuildArgv(d.dir))
+	out, err := transientUnitStarter(ctx, unit, rebuildArgv(d.dir, artifact))
 	if err != nil {
 		return fmt.Errorf("the restart unit could not be started: %w: %s", err, out)
 	}
