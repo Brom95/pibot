@@ -1096,7 +1096,25 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		}
 		bs.Blocks = []map[string]any{}
 		bs.WindowStart = now
+		// A copy another door of this run already carried is not this drain's to send again. The run's
+		// account answers that, and it is asked here, under the same lock the buffer is emptied under -
+		// the window drain was the one door of the run that did not ask it (row 6.3 of
+		// the-bridge-says-everything-in-english-and-says-less-on-a-restart; sendBufferIfActive asks the
+		// same question at bot.go:1215, and flushBatch holds the same account as its guard).
+		carried := 0
+		if bs.Deliveries != nil {
+			kept := bs.Deliveries.Undelivered(blocksCopy)
+			carried = len(blocksCopy) - len(kept)
+			blocksCopy = kept
+		}
+		hasBlocks := len(blocksCopy) > 0
 		b.bufferMu.Unlock()
+		if carried > 0 {
+			log.Printf("bot: emitBufferMessages chat %d: %d block copy of this run already carried by another door, not sent again", id, carried)
+		}
+		if !hasBlocks {
+			continue
+		}
 		// The new window starts with the run still in flight, and the centre is the one that says so.
 		b.deliveryWindows.Set(contract.ConversationIDFromInt64(id), true)
 
