@@ -133,10 +133,14 @@
     },
     "6.12": {
       "files": [
-        "tools/agent-extensions"
+        "internal/agent/pi/client.go",
+        "internal/manager/selfwake.go"
       ],
       "notes": [
-        "Rejected in design.md decision 7: stripping the bridge's `pi stderr` prefix instead - the prefix is what names the process the line came from."
+        "Rejected in design.md decision 7: stripping the bridge's `pi stderr` prefix instead - the prefix is what names the process the line came from.",
+        "Fresh act used for the re-count: armed 11:57:12, host ended at the settle 11:57:31, wake-up driven 11:57:33, on the daemon rebuilt at 11:51 (md5 60bc02c95e9181dbe1c05ecdb5bd3340).",
+        "The count that closed the row is over the extension's own line: 1 copy of the armed sentence, 0 lines of re-printed tail, 1 exit record naming the process.",
+        "The journal cannot show the wording a reader got (emit agent_report carries Text empty, bot: send chat names no content) - that gap is row 6.19's subject, not this one."
       ]
     },
     "6.13": {
