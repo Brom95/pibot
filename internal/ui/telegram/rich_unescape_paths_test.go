@@ -35,9 +35,15 @@ func TestEveryRichDoorCarriesTextAsWritten(t *testing.T) {
 		{name: "StreamBlock preformatted tool action", render: func() (map[string]any, bool) { return StreamBlock("preformatted", fixture, 4096) }},
 		{name: "StreamBlock heading", render: func() (map[string]any, bool) { return StreamBlock("heading", fixture, 4096) }},
 		{name: "ProseStreamBlock", render: func() (map[string]any, bool) { return ProseStreamBlock(fixture), true }},
-		{name: "RenderBatchBlock answer", render: func() (map[string]any, bool) { return RenderBatchBlock(&contract.Block{Kind: contract.BlockAnswer, Text: fixture}, 4096) }},
-		{name: "RenderBatchBlock report footer", render: func() (map[string]any, bool) { return RenderBatchBlock(&contract.Block{Kind: contract.BlockReport, Text: fixture}, 4096) }},
-		{name: "RenderBatchBlock tool call", render: func() (map[string]any, bool) { return RenderBatchBlock(&contract.Block{Kind: contract.BlockToolCall, Text: fixture}, 4096) }},
+		{name: "RenderBatchBlock answer", render: func() (map[string]any, bool) {
+			return RenderBatchBlock(&contract.Block{Kind: contract.BlockAnswer, Text: fixture}, 4096)
+		}},
+		{name: "RenderBatchBlock report footer", render: func() (map[string]any, bool) {
+			return RenderBatchBlock(&contract.Block{Kind: contract.BlockReport, Text: fixture}, 4096)
+		}},
+		{name: "RenderBatchBlock tool call", render: func() (map[string]any, bool) {
+			return RenderBatchBlock(&contract.Block{Kind: contract.BlockToolCall, Text: fixture}, 4096)
+		}},
 		{name: "harnessCallActionBlock", render: func() (map[string]any, bool) { return harnessCallActionBlock(harnessText), true }},
 		{name: "RichBlocksFromMarkdown answer", render: func() (map[string]any, bool) {
 			return map[string]any{"blocks": RichBlocksFromMarkdown(fixture, true, 4096)}, true

@@ -36,9 +36,9 @@ func TestASystemSentenceReachesTheChatOnce(t *testing.T) {
 	notice := ReportLine(contract.ReportInfo{Kind: contract.ReportAgentNotice, Detail: "the agent side told the reader this"})
 
 	cases := []struct {
-		name   string
+		name    string
 		cadence manager.Cadence
-		chat   int64
+		chat    int64
 	}{
 		{name: "window cadence", cadence: manager.CadenceWindows, chat: 41},
 		{name: "per-block cadence", cadence: manager.CadenceWindows15, chat: 42},
@@ -75,8 +75,8 @@ func TestASystemSentenceReachesTheChatOnce(t *testing.T) {
 		ft.mu.Unlock()
 
 		for _, want := range []struct {
-			what  string
-			text  string
+			what string
+			text string
 		}{
 			{what: "the interim text the run streamed", text: interim},
 			{what: "the sentence the bridge words about its own run", text: sentence},
