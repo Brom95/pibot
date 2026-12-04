@@ -3474,7 +3474,7 @@ func (b *Bot) sessionLabelForPath(path string) string {
 }
 
 // sessionTimeLabel formats a session's last-activity time for a button label:
-// "24 окт 06:50" within the current year, or "24 окт 2025" otherwise.
+// "24 Oct 06:50" within the current year, or "24 Oct 2025" otherwise.
 func sessionTimeLabel(t time.Time) string {
 	if t.IsZero() {
 		return ""

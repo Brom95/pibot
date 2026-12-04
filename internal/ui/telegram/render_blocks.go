@@ -479,7 +479,7 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	}
 	// The name and the state are kept apart by brackets, at the reader's choice on 2026-11-10: a space
 	// between them let the collapsed line read as one phrase, with the state sounding like part of the
-	// tool's name («bash ⏳ выполняется»). The summary of a details block is rich text in the transport's own
+	// tool's name (the state word stood there in Russian when the reader said so; today it is an icon). The summary of a details block is rich text in the transport's own
 	// schema (InputRichBlockDetails.summary is RichText), so the tool's name is carried as a bold run and the
 	// rest as plain text: the collapsed line says which tool, and the eye lands on the name.
 	return map[string]any{

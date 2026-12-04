@@ -415,7 +415,7 @@ func (l *Launcher) Release(ctx context.Context, conv contract.ConversationID) er
 // Whether the measurement that this one answers nothing more licenses a replacement is the centre's
 // decision and is made before this is asked: a compaction pi announced outranks a death and a backstop,
 // because replacing a process that is inside an eleven-minute local summarisation starts the same
-// summarisation again (measured in chat 123456789: five «Контекст сжат» reports and four summarisations
+// summarisation again (measured in chat 123456789: five ReportContextCompacted reports and four summarisations
 // thrown away). That reading is not available here, which is why this method is asked and never implied.
 func (l *Launcher) Revive(ctx context.Context, conv contract.ConversationID) error {
 	l.mu.Lock()
