@@ -856,3 +856,59 @@ collects thinking, tool and report interim blocks by their content kind, never b
 - **WHEN** the system sends a buffer message
 - **THEN** the message is a common (paragraph) message marked with `💬`; thinking, tool, report, and prose
   paragraphs are never re-sent by the buffer
+
+### Requirement: A window carries its chat's reports with its other interim blocks
+
+For a chat whose cadence is a delivery window, the system SHALL gather report blocks in that window together with
+the thinking and tool blocks it gathers, and SHALL deliver them in that window's message. For a chat whose cadence
+is per-block the system SHALL deliver each report block as a message of its own.
+
+#### Scenario: A report and a thinking block share one window message
+
+- **WHEN** a thinking block and a compaction report arrive for a chat holding the 15-second window, and that
+  window closes
+- **THEN** the system sends one separated rich message carrying both, the report collapsed and silent
+
+#### Scenario: A per-block chat is sent its report apart
+
+- **WHEN** a thinking block and a report block arrive for a chat whose cadence is per-block
+- **THEN** each is delivered as a message of its own and the system sends no window message for that chat
+
+### Requirement: A piece of working text reaches the chat only when the agent finished it
+
+The system SHALL deliver the agent's working text in pieces the agent finished writing. A piece the agent is
+still writing SHALL NOT be delivered as content of its own, and a fragment of it SHALL NOT stand in place of what
+the agent settled on.
+
+#### Scenario: A half-written piece reaches no draft as its own block
+
+- **WHEN** a run of a chat is mid-way through a piece of the agent's working text
+- **THEN** the live draft of that chat carries no block of the unfinished piece, and the reader reads nothing
+  that stands in place of the agent's settled text
+
+#### Scenario: A finished piece arrives as one block of its own kind
+
+- **WHEN** the agent finishes that piece of working text
+- **THEN** the system delivers it as one block in the kind the piece is - thinking, tool action, heading or
+  answer - and the reader reads the whole piece, not parts of it
+
+### Requirement: An interim block of a run enters the chat's history once
+
+The system SHALL deliver each interim block of a run into the chat's delivered messages once. A block
+whose delivery the chat's transport took SHALL NOT be delivered again by another door of the same run,
+whichever accumulator — the live draft, the delivery window or the safety net — holds its copy.
+
+#### Scenario: The safety net does not send what the window already sent
+
+- **WHEN** a window message carrying a thinking block was taken by the transport, and the safety net's window expires later in the same run with a copy of that block in it
+- **THEN** the safety net sends no message containing that thinking block
+
+#### Scenario: The window's copy and the draft's copy are one delivery
+
+- **WHEN** a chat's live draft and its delivery window both hold the same tool block, and a door closes that draft
+- **THEN** the chat is sent one message containing that tool block, and the other door sends nothing for it
+
+#### Scenario: A block whose delivery was refused is still owed
+
+- **WHEN** the message that carried a block was refused by the transport and the retry was refused too
+- **THEN** the block is not counted as delivered, and the door that still holds its copy owes it to the chat

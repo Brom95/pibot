@@ -1,0 +1,3 @@
+# the-run-stream-stays-live-and-each-block-is-sent-once
+
+The reader asked for delivery to his chat to become smoother and faster. Measured on the live journal (2026-12-03 12:00 - 2026-12-04 06:10, chat 123456789, cadence windows15): the live draft stalls for a whole window - 15.3% of the 4857 gaps between draft deliveries are >=10 s, p90 15 s, max 583 s - while blocks themselves arrive fast (3767 of 3772 reached a draft within 5 s). The same interim blocks are held by two accumulators at once (the window buffer and the batch safety net), and the batch's only guard measures the draft, not the buffer.

@@ -1116,8 +1116,14 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		blocks := statusLineFor(ctx, b, id).Compose(content)
 		if _, err := b.sendRichContent(ctx, id, blocks, false, true, 0); err != nil {
 			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
+			// The window message was refused, so the blocks it was rendered from reached nobody. The batch of
+			// the same run holds those blocks and is the door that still owes them (row 3.6).
+			b.noteInterimBlocksRefused(id, blocksCopy)
 			continue
 		}
+		// The window message is the delivery the chat now has; the safety net holds blocks it was rendered
+		// from, and it is told so.
+		b.noteInterimDelivered(id, blocksCopy)
 		// Close the current draft stream and start a new one, matching the
 		// buffer reset so the next 30s collects fresh blocks into a new stream.
 		b.closeAndRestartDraft(ctx, id)
@@ -1203,6 +1209,11 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 		}
 		bs.Blocks = []map[string]any{}
 		bs.WindowStart = time.Now()
+		// A copy the chat already received is not this door's to send again; the run's account is what says
+		// so, and it is read here, under the lock the buffer is being emptied under.
+		if bs.Deliveries != nil {
+			blocksCopy = bs.Deliveries.Undelivered(blocksCopy)
+		}
 	}
 	hasBlocks := len(blocksCopy) > 0
 	b.bufferMu.Unlock()
@@ -1223,6 +1234,54 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	// Buffer content is interim: it arrives silently, never as a notification.
 	if _, err := b.sendRichContent(ctx, chatID, blocks, false, true, 0); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
+		b.noteInterimBlocksRefused(chatID, blocksCopy)
+	}
+}
+
+// noteInterimBlocksTaken records that the chat's transport took a message rendered from these blocks. It is
+// the shape the safety net reports in: the batch keeps the block itself, while the draft and the window
+// keep the rendering of it, and the run's account names a block by both.
+func (b *Bot) noteInterimBlocksTaken(chatID int64, blocks []*contract.Block) {
+	b.bufferMu.Lock()
+	var account *InterimDelivery
+	if bs := b.bufferStates[chatID]; bs != nil {
+		account = bs.Deliveries
+	}
+	b.bufferMu.Unlock()
+	if account != nil {
+		account.TakenBlocks(blocks)
+	}
+}
+
+// noteInterimBlocksRefused records that the chat's transport refused a message carrying these interim
+// blocks. A refusal is not a delivery, and the door that still holds the blocks the refused message was
+// rendered from has to know that - its own guard is the draft clock, which cannot tell a reader who was
+// shown the block from a reader whose copy never arrived.
+func (b *Bot) noteInterimBlocksRefused(chatID int64, blocks []map[string]any) {
+	b.bufferMu.Lock()
+	var account *InterimDelivery
+	if bs := b.bufferStates[chatID]; bs != nil {
+		account = bs.Deliveries
+	}
+	b.bufferMu.Unlock()
+	if account != nil {
+		account.Refused(blocks)
+	}
+}
+
+// noteInterimDelivered records that the chat's transport took a message carrying these interim blocks, so
+// no other door of the same run sends its copy of them. A refusal reaches no door of this bridge, which is
+// why only a taken send is recorded here - and a refusal is recorded by noteInterimBlocksRefused, which is
+// a mark of a different kind.
+func (b *Bot) noteInterimDelivered(chatID int64, blocks []map[string]any) {
+	b.bufferMu.Lock()
+	var account *InterimDelivery
+	if bs := b.bufferStates[chatID]; bs != nil {
+		account = bs.Deliveries
+	}
+	b.bufferMu.Unlock()
+	if account != nil {
+		account.Taken(blocks)
 	}
 }
 
@@ -1268,13 +1327,21 @@ func (b *Bot) flushExpiredBatches(ctx context.Context) {
 // addBatchBlock appends a stream block to the current 30-second batch for a chat,
 // starting a new batch if none is active.
 func (b *Bot) addBatchBlock(chatID int64, block *contract.Block) {
+	// The batch shares the window's account of what the chat already received rather than answering that
+	// question from the draft's clock alone. The account is read before this bridge's batch lock is held.
+	b.bufferMu.Lock()
+	var account *InterimDelivery
+	if bs := b.bufferStates[chatID]; bs != nil {
+		account = bs.Deliveries
+	}
+	b.bufferMu.Unlock()
 	b.batchMu.Lock()
 	if b.batches == nil {
 		b.batches = map[int64]*BatchRun{}
 	}
 	bt := b.batches[chatID]
 	if bt == nil {
-		bt = &BatchRun{}
+		bt = &BatchRun{Deliveries: account}
 		b.batches[chatID] = bt
 	}
 	bt.Add(block, time.Now())
@@ -1310,6 +1377,10 @@ func (b *Bot) closeStreamForQuestion(ctx context.Context, chatID int64) {
 	if len(blocks) > 0 {
 		if _, err := b.sendRichContent(ctx, chatID, blocks, false, false, 0); err != nil {
 			log.Printf("bot: closing the stream of chat %d before a question: %v", chatID, err)
+		} else {
+			// The closed draft carried the window's blocks too, in window cadence: what this send took is
+			// recorded so the buffered copy below is not a second delivery of the same content.
+			b.noteInterimDelivered(chatID, blocks)
 		}
 	}
 	if held != "" {
@@ -1337,7 +1408,17 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	streamed := b.drafts[chatID].StreamedRecently(time.Now(), window)
 	b.draftMu.Unlock()
 	if streamed {
-		return
+		// The stream is the delivery while it is fresh, with one exception the draft clock cannot see: a copy
+		// the transport refused reached nobody, and this batch is the door that still holds the blocks that
+		// message was rendered from. The run's account names those blocks; how recently the draft was pushed
+		// says nothing about them (row 3.6).
+		owed := bt.Owed()
+		if len(owed) == 0 {
+			return
+		}
+		// bt was taken out of b.batches above, so narrowing it to what this run owes is not a change to the
+		// batch the next block arrives at.
+		bt.Blocks = owed
 	}
 	// The batch rendering belongs to the presentation: it renders every block and
 	// declines the ones this interface does not show.
@@ -1350,6 +1431,10 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	if _, err := b.sendRichContent(ctx, chatID, blocks, false, false, 0); err != nil {
 		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
 	} else {
+		// The batch holds the blocks the window's message was rendered from, not the renderings
+		// themselves, so the run's account is told about the blocks. Whichever door gets there first,
+		// the other one is left with nothing to send.
+		b.noteInterimBlocksTaken(chatID, bt.Blocks)
 		if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
 			log.Printf("bot: sendChatAction typing batch chat %d: %v", chatID, err)
 		}
@@ -4373,7 +4458,7 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	if b.bufferStates == nil {
 		b.bufferStates = map[int64]*BufferWindow{}
 	}
-	b.bufferStates[chatID] = &BufferWindow{WindowStart: time.Now()}
+	b.bufferStates[chatID] = &BufferWindow{WindowStart: time.Now(), Deliveries: NewInterimDelivery()}
 	b.bufferMu.Unlock()
 
 	// A run starting is the moment the agent is certainly there with its tools and
@@ -4624,6 +4709,11 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	if !eachBlock {
 		b.bufferMu.Lock()
 		if bs := b.bufferStates[chatID]; bs != nil {
+			// The run's account learns about the block here, where the bridge holds both the block and the
+			// rendering of it, and before either copy is put where a delivery door will find it.
+			if bs.Deliveries != nil {
+				bs.Deliveries.Note(block, stream)
+			}
 			if len(bs.Blocks) == 0 && stream != nil {
 				bs.WindowStart = time.Now()
 			}
@@ -5233,6 +5323,9 @@ func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map
 		b.noteLostDelivery(chatID, offered, err)
 		return false
 	}
+	// The account is told about the blocks the door held, not about the folded copies the transport was
+	// shown: the fold copies each working block, and the copies are not what the accumulators hold.
+	b.noteInterimDelivered(chatID, blocks)
 	return true
 }
 

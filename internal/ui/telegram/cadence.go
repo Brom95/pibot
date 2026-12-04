@@ -6,6 +6,7 @@ package telegram
 
 import (
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/brom/pibot/internal/contract"
@@ -27,13 +28,21 @@ const BoundaryFloor = time.Second
 type BufferWindow struct {
 	WindowStart time.Time
 	Blocks      []map[string]any
+	// Deliveries is this run's account of which interim blocks of it already reached the chat. It stands
+	// on the window rather than on the draft because a draft is replaced by every boundary, by every window
+	// restart and by a question, and the moment a duplicate becomes possible is exactly one of those moments.
+	// The safety net shares this one account instead of keeping its own answer about what was shown.
+	Deliveries *InterimDelivery
 }
 
 // BatchRun holds a 30-second batch accumulator for the safety-net grouping:
 // the accumulated Blocks and the time the batch's first block arrived.
 type BatchRun struct {
 	Blocks []*contract.Block
-	Start  time.Time
+	// Deliveries is the run's account, shared with the window buffer that holds the rendered copy of the
+	// same block. A batch whose copy of a block the chat already received renders nothing for it.
+	Deliveries *InterimDelivery
+	Start      time.Time
 	// toolSlots remembers, by the handle a tool call is reported under, where in Blocks the call
 	// was put. A call arrives twice - once while it is open, once when it reports what came back -
 	// and the batch renders its blocks at flush, so the two arrivals have to become one entry here
@@ -496,6 +505,11 @@ func (r *BatchRun) Render(paragraphLimit int) []map[string]any {
 	blocks := make([]map[string]any, 0, len(r.Blocks))
 	shown := map[string]map[string]any{}
 	for _, block := range r.Blocks {
+		// A block the chat already received is not this batch's to send again, and a call made from inside
+		// a block the chat already received stands inside that block rather than travelling beside it.
+		if r.Deliveries != nil && r.Deliveries.Carried(block) {
+			continue
+		}
 		stream, ok := RenderBatchBlock(block, paragraphLimit)
 		if !ok || stream == nil {
 			continue
@@ -515,6 +529,294 @@ func (r *BatchRun) Render(paragraphLimit int) []map[string]any {
 		blocks = append(blocks, stream)
 	}
 	return blocks
+}
+
+// InterimDelivery is one chat's account of which interim blocks of its run reached the chat.
+//
+// A block of a run is put into three places: the draft the reader watches, the window buffer, and the
+// safety-net batch (bot.go:4624-4644). The draft and the window hold the rendered map and the batch holds
+// the block that rendering was made from, so no copy of a block can be recognised from what it carries -
+// richBlockIsSame reaches one rendered map, never the other accumulator's. The bridge therefore names each
+// interim block of the run with an ordinal the moment it arrives, and records which ordinals a delivery the
+// transport took carried.
+//
+// The ordinal belongs to the block, not to an arrival: a tool call arrives twice, open and then reporting
+// its result (Draft.PlaceCall -> callFillsLine, BatchRun.Place), and the second arrival fills the line the
+// first opened. A call made from inside a call the chat was already shown is carried by the block that
+// carried its caller, because it stands inside that block and never travels beside it.
+type InterimDelivery struct {
+	mu       sync.Mutex
+	next     int
+	rendered map[uintptr]int
+	sources  map[*contract.Block]int
+	calls    map[string]int
+	carried  map[int]bool
+	owed     map[int]bool
+	parents  map[int]int
+}
+
+// NewInterimDelivery opens the account one run gets, at the moment its stream opens.
+func NewInterimDelivery() *InterimDelivery {
+	return &InterimDelivery{
+		rendered: map[uintptr]int{},
+		sources:  map[*contract.Block]int{},
+		calls:    map[string]int{},
+		carried:  map[int]bool{},
+		owed:     map[int]bool{},
+		parents:  map[int]int{},
+	}
+}
+
+// Note records one interim block of the run arriving, together with the rendering the bridge made of it.
+// A tool call reporting what it returned is recorded under the ordinal of the open line it filled, not under
+// a new one, and a call made from inside a call this run already named is recorded as carried by it.
+func (d *InterimDelivery) Note(block *contract.Block, rendered map[string]any) {
+	if d == nil || block == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rememberCallerLocked(block, d.ordinaryLocked(block, rendered))
+}
+
+// ordinaryLocked mints or returns the ordinal one block carries. It is called with the lock held.
+func (d *InterimDelivery) ordinaryLocked(block *contract.Block, rendered map[string]any) int {
+	if block.Kind == contract.BlockToolCall && block.CallRef != "" {
+		if at, ok := d.calls[block.CallRef]; ok && at != 0 {
+			if rendered != nil {
+				d.rendered[renderedPointer(rendered)] = at
+			}
+			d.sources[block] = at
+			return at
+		}
+	}
+	if at, ok := d.sources[block]; ok && at != 0 {
+		if rendered != nil {
+			d.rendered[renderedPointer(rendered)] = at
+		}
+		return at
+	}
+	if rendered != nil {
+		if at, ok := d.rendered[renderedPointer(rendered)]; ok && at != 0 {
+			d.sources[block] = at
+			return at
+		}
+	}
+	d.next++
+	at := d.next
+	d.sources[block] = at
+	if rendered != nil {
+		d.rendered[renderedPointer(rendered)] = at
+	}
+	if block.Kind == contract.BlockToolCall && block.CallRef != "" {
+		d.calls[block.CallRef] = at
+	}
+	return at
+}
+
+// rememberCallerLocked records which block carries this one, when this block is a call made from inside a
+// call this run already named: the child reaches the chat inside its caller's block or not at all, so a
+// delivery that carried the caller carried the child too. It is called with the lock held.
+func (d *InterimDelivery) rememberCallerLocked(block *contract.Block, at int) {
+	if block.Kind != contract.BlockToolCall || block.ParentCallRef == "" {
+		return
+	}
+	if caller, ok := d.calls[block.ParentCallRef]; ok && caller != 0 {
+		d.parents[at] = caller
+	}
+}
+
+// Carried answers whether this block already reached the chat: either its own delivery was taken, or the
+// block that carried it - the call that made it - was delivered with it inside.
+func (d *InterimDelivery) Carried(block *contract.Block) bool {
+	if d == nil || block == nil {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	at := 0
+	if block.Kind == contract.BlockToolCall && block.CallRef != "" {
+		at = d.calls[block.CallRef]
+	}
+	if at == 0 {
+		at = d.sources[block]
+	}
+	for depth := 0; at != 0 && depth < 16; depth++ {
+		if d.carried[at] {
+			return true
+		}
+		at = d.parents[at]
+	}
+	return false
+}
+
+// Undelivered answers the subset of these rendered copies the run has not delivered yet - the ones no door
+// carried, and no block that carried them inside it.
+func (d *InterimDelivery) Undelivered(blocks []map[string]any) []map[string]any {
+	if d == nil || len(blocks) == 0 {
+		return blocks
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	kept := make([]map[string]any, 0, len(blocks))
+	for _, blk := range blocks {
+		if blk == nil {
+			continue
+		}
+		if d.carriedLocked(d.rendered[renderedPointer(blk)]) {
+			continue
+		}
+		kept = append(kept, blk)
+	}
+	return kept
+}
+
+// TakenBlocks records that the transport took a message rendered from these blocks - the shape the safety
+// net holds, where the batch keeps the block itself rather than the rendering of it.
+func (d *InterimDelivery) TakenBlocks(blocks []*contract.Block) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, block := range blocks {
+		if block == nil {
+			continue
+		}
+		at := 0
+		if block.Kind == contract.BlockToolCall && block.CallRef != "" {
+			at = d.calls[block.CallRef]
+		}
+		if at == 0 {
+			at = d.sources[block]
+		}
+		if at != 0 {
+			d.carried[at] = true
+			delete(d.owed, at)
+		}
+	}
+}
+
+// Refused records that the transport refused a message carrying these rendered copies. A refusal is not a
+// delivery and it leaves a mark of its own: the block is owed, and the mark is what lets the door whose whole
+// guard is the draft clock (BatchRun.Owed, flushBatch) know that the freshness of the draft says nothing about
+// it - the copy the reader was never shown is still owed to him.
+func (d *InterimDelivery) Refused(blocks []map[string]any) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, blk := range blocks {
+		if blk == nil {
+			continue
+		}
+		if at, ok := d.rendered[renderedPointer(blk)]; ok && at != 0 && !d.carriedLocked(at) {
+			d.owed[at] = true
+		}
+	}
+}
+
+// Owed answers the subset of these blocks that a door of this run was refused sending and that no door has
+// carried since. It is asked from the side the batch holds: the blocks, not their renderings.
+func (d *InterimDelivery) Owed(blocks []*contract.Block) []*contract.Block {
+	if d == nil || len(blocks) == 0 {
+		return nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	kept := make([]*contract.Block, 0, len(blocks))
+	for _, block := range blocks {
+		if block == nil {
+			continue
+		}
+		at := 0
+		if block.Kind == contract.BlockToolCall && block.CallRef != "" {
+			at = d.calls[block.CallRef]
+		}
+		if at == 0 {
+			at = d.sources[block]
+		}
+		if at != 0 && d.owed[at] && !d.carriedLocked(at) {
+			kept = append(kept, block)
+		}
+	}
+	return kept
+}
+
+// carriedLocked walks a block and the blocks that carried it, answering whether any of them reached the
+// chat. It is called with the lock held.
+func (d *InterimDelivery) carriedLocked(at int) bool {
+	for depth := 0; at != 0 && depth < 16; depth++ {
+		if d.carried[at] {
+			return true
+		}
+		at = d.parents[at]
+	}
+	return false
+}
+
+// Taken records that the transport took a message carrying these rendered blocks. A send the transport
+// refused records nothing, so the blocks stay owed to whichever door still holds a copy of them.
+func (d *InterimDelivery) Taken(blocks []map[string]any) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, blk := range blocks {
+		if blk == nil {
+			continue
+		}
+		if at, ok := d.rendered[renderedPointer(blk)]; ok && at != 0 {
+			d.carried[at] = true
+			delete(d.owed, at)
+		}
+	}
+}
+
+// OrdinalOf answers the ordinal a block or one of its copies carries, from either side of the account: the
+// block the batch holds, or the rendering the draft and the window hold. It answers 0 for a block this run
+// never had.
+func (d *InterimDelivery) OrdinalOf(block *contract.Block, rendered map[string]any) int {
+	if d == nil {
+		return 0
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if block != nil {
+		if block.Kind == contract.BlockToolCall && block.CallRef != "" {
+			if at, ok := d.calls[block.CallRef]; ok && at != 0 {
+				return at
+			}
+		}
+		if at, ok := d.sources[block]; ok && at != 0 {
+			return at
+		}
+	}
+	if rendered != nil {
+		return d.rendered[renderedPointer(rendered)]
+	}
+	return 0
+}
+
+// renderedPointer names one rendered block by the address of the map it is, the same way richBlockIsSame
+// names it: a rendered block is a map, and a map is not comparable, so identity is the map's address.
+func renderedPointer(block map[string]any) uintptr {
+	if block == nil {
+		return 0
+	}
+	return reflect.ValueOf(block).Pointer()
+}
+
+// Owed narrows this batch to the blocks the run's account says a door was refused sending, which are the
+// blocks this batch still owes the chat whatever the draft is doing. It answers nothing when the batch keeps
+// no account.
+func (r *BatchRun) Owed() []*contract.Block {
+	if r == nil || r.Deliveries == nil {
+		return nil
+	}
+	return r.Deliveries.Owed(r.Blocks)
 }
 
 // StreamedRecently reports whether a live draft of this chat was pushed inside the
