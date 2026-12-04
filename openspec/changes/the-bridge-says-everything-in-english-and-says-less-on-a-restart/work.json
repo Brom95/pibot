@@ -251,6 +251,18 @@
       "notes": [
         "The reader named these three shapes as the extra ones on 2026-12-04 (the question 'Какие тесты считать лишними и удалить?' he answered by choosing all three options). The rules the cuts rest on stand in 'What a test is held to' of pi-workbench/skills/working-with-code/SKILL.md: one use case is guarded by the one test that states it; a test states a presence and no test is written for an absence; a guard holding a sentence a tool prints, not the use case that sentence states, is not kept. The line drawn and kept for the next session: guards over a boundary the specs state stay - architecture_test.go's arrow checks, TestTheCentreBuildsNoTelegramKeyboardOrKey, TestTheWordsTheAgentIsAskedWithNeverReachAChat, and internal/config/leftover_translator_section_test.go, which is the named scenario of requirement 'The runtime configuration file has one authority' and states what the loader does, not what it no longer does."
       ]
+    },
+    "6.22": {
+      "files": [
+        "openspec/changes/the-bridge-says-everything-in-english-and-says-less-on-a-restart/tasks.md",
+        "internal/ui/telegram/send_content_record.go",
+        "internal/telegram/posted_sha.go"
+      ],
+      "notes": [
+        "The live confirmation rows 6.13 and 6.19 both flagged as 'not live yet' is measured here; the restart that made it live came from a deferred systemd unit, not from the armed self-restart path, so no 'self-restart: armed' line stands in the window.",
+        "The wake-up ran on the owed ask left by the 11:57:12 act (marker a7892f9ee8008368.wake.json, attempt 2), and the ask its marker carries names row 6.12 - a step commit c37262c already proved. An owed ask has no way to say it was paid by other means; named, not worked.",
+        "Staging the artifact with go build to a sibling path plus mv onto /home/brom/.local/bin/pibot avoids writing into the inode the running process is executing (the practice analyses/2026-11-21 records)."
+      ]
     }
   },
   "stages": {
