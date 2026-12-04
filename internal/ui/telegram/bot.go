@@ -5716,7 +5716,12 @@ func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contra
 		log.Printf("pibot: chat %d: the agent side reported %q and this interface has no word for it", chatID, block.Report.Kind)
 		return
 	}
-	rm := map[string]any{"blocks": []map[string]any{{"type": "paragraph", "text": ToTelegram(line)}}}
+	// A rich block carries its text as written. The rich API reads no MarkdownV2 inside a block
+	// (reference/telegram/core_telegram_org_bots_api_types_richblockparagraph.md, and the same fact this line used
+	// to ignore is written in internal/ui/telegram/rich_inline.go:11), so an escape here guards no marker - it puts a
+	// backslash in front of the reader. The MarkdownV2 doors (Send, SendNotifying, SendMarkup, the menu screens) are
+	// where an escape has something to guard, and they keep it.
+	rm := map[string]any{"blocks": []map[string]any{{"type": "paragraph", "text": line}}}
 	if err := b.SendRich(ctx, chatID, rm, true); err != nil {
 		log.Printf("bot: sendRichMessage agent report chat %d: %v", chatID, err)
 	}

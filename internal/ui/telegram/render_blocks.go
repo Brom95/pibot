@@ -331,7 +331,10 @@ func RenderBatchBlock(block *contract.Block, paragraphLimit int) (map[string]any
 		if line == "" {
 			return nil, false
 		}
-		return ReportFooterBlock(ToTelegram(line)), true
+		// The line is this interface's own sentence, or wording the agent side already spoke. A rich block carries
+		// text as written, so no MarkdownV2 escape belongs here; the other report-footer door reaches the same plain
+		// text through ProseRichText, which takes the escapes back out.
+		return ReportFooterBlock(line), true
 	case contract.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {
