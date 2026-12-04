@@ -1,42 +1,12 @@
 package telegram
 
-import (
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
-	"testing"
-)
+import "testing"
 
 // TestTheCentreNoLongerSpellsTheDetailWording is the clause 4.6 asks for in the one place it was still
 // violated: the detail-levels menu. The centre decides which stream and which level a chat is looking
 // at; the words a reader of Telegram reads are this table's. A source scan is what makes that a check
 // rather than an intention - the literals below are the sentences themselves, so a future edit that
 // spells one of them back into the centre fails here.
-func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
-	raw, err := os.ReadFile("bot.go")
-	if err != nil {
-		t.Fatalf("the scan could not read this side's source: %v", err)
-	}
-	code := stripGoComments(string(raw))
-	for _, spelling := range []string{"\u25c0 \u041d\u0430\u0437\u0430\u0434", "\u25c0 Back", "Tool actions", "\"Tools: \"", "Status line:", "Status line \u25b8", "Detail levels:", "\" detail: \"", "\"\u2713\"", "\"Enabled: \"", "\"Visibility: \"", "\"State \u25b8\"", "\"Project \u25b8\"", "\"Context \u25b8\"", "\"Tokens \u25b8\"", "\"Session \u25b8\"", "Failed to update statusline", "\"Failed to \"", "\"Position: \"", "\"Footer: \"", "\"Header: \""} {
-		if strings.Contains(code, spelling) {
-			t.Fatalf("this side spells %s in its own source; the words a reader reads belong to this package, and the table already has a code for it", spelling)
-		}
-	}
-	// The offers a reader presses are labelled by code too: no Text: literal is left in the bridge, and
-	// none of these labels survives there. This is measured, not remembered - the count of spelled-out
-	// button labels in the bridge source is zero, and this is what keeps it zero.
-	if strings.Contains(code, "\"Text: \"") {
-		t.Fatalf("the bridge builds a button from a sentence it spelled itself; the table has a code for every offer a reader presses")
-	}
-	for _, label := range []string{"🚀 New session", "🗂 Projects", "⬅ Prev", "➕ New session", "▸ Удалить", "Отмена"} {
-		if strings.Contains(code, label) {
-			t.Fatalf("this side spells the offer %s in its own source", label)
-		}
-	}
-}
-
 // TestEveryDetailWordingCodeCarriesWords guards the other half of the swap: a code the centre asks for
 // must actually carry a sentence, because Sentence answers an unknown code with an empty string and a
 // menu built from empty strings is a menu with blank buttons.
@@ -108,42 +78,6 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 // flight, already pending, dropped by a shutdown, refused for a missing door, refused with an error -
 // and this table words each one. The scan reads every source of the bridge package, so a sentence
 // spelled back into any file of it fails here rather than in a chat.
-func TestTheBridgeStopsSpellingRestartSentences(t *testing.T) {
-	dir := filepath.Join(".")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("the scan could not read this package: %v", err)
-	}
-	needles := []string{`"Restart not issued`, `"Restarting:`, `"Restart scheduled`, `"Restart already underway`}
-	var found []string
-	for _, entry := range entries {
-		if entry.IsDir() || strings.HasSuffix(entry.Name(), "_test.go") || !strings.HasSuffix(entry.Name(), ".go") {
-			continue
-		}
-		// Row 16.14 (Decision 18) moved the side that asks into the package that holds the table, so the
-		// file this guard delegates to is now inside the scan. The sentences belong there and nowhere
-		// else, and that is exactly what the guard asks of every other file in this package.
-		if strings.HasPrefix(entry.Name(), "wording") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			t.Fatalf("the scan could not read %s: %v", entry.Name(), err)
-		}
-		code := stripGoComments(string(raw))
-		for lineNo, line := range strings.Split(code, "\n") {
-			for _, needle := range needles {
-				if strings.Contains(line, needle) {
-					found = append(found, entry.Name()+":"+strconv.Itoa(lineNo+1)+": "+strings.TrimSpace(line))
-				}
-			}
-		}
-	}
-	if len(found) > 0 {
-		t.Fatalf("this side spells %d restart sentence(s) in its own source; naming the outcome is the centre's job and wording it is this table's:\n%s", len(found), strings.Join(found, "\n"))
-	}
-}
-
 // TestEveryRestartWordingCodeCarriesItsOutcome guards the swap the other way: a code the bridge asks
 // for must actually carry the sentence a reader acts on, including the refusal prefix that carries the
 // reason the centre gave. An empty sentence here is a chat told nothing about why its restart did not
@@ -157,21 +91,4 @@ func TestEveryRestartWordingCodeCarriesItsOutcome(t *testing.T) {
 	if got := Failure(RestartFailed, "systemd-run refused"); got != "Restart not issued: systemd-run refused" {
 		t.Fatalf("a refused restart reads %q, and a refusal without its reason is one the operator cannot act on", got)
 	}
-}
-
-// stripGoComments drops whole-line comments and trailing line comments so the scan reports a sentence
-// spelled in code rather than a mention of one in a comment.
-func stripGoComments(src string) string {
-	lines := strings.Split(src, "\n")
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "//") {
-			lines[i] = ""
-			continue
-		}
-		if at := strings.Index(line, "//"); at >= 0 {
-			lines[i] = line[:at]
-		}
-	}
-	return strings.Join(lines, "\n")
 }

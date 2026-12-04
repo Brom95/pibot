@@ -41,11 +41,7 @@
       ],
       "notes": [
         "Rejected in design.md decision 4: a de-duplicating filter over outgoing text - identical text twice is legitimate for two blocks of one run, and a filter hides the door instead of naming it."
-      ],
-      "block": {
-        "reason": "row 6.2 closed naming one legitimate door - sendRichContent splitting one oversized draft after RICH_MESSAGE_TEXT_TOO_LONG - and no witness this project holds can show the same sentence sent twice: 446 of the 527 send pairs have no split line behind them, and the send line names no content. This row waits on the instrument row 6.19 names, or on a live instance the reader points at in his chat.",
-        "whose": "the run working this change, behind row 6.19"
-      }
+      ]
     },
     "6.4": {
       "files": [
@@ -243,6 +239,17 @@
         "Red first over the code as committed (HEAD in a throw-away worktree): the rebuild target \"$HOME/.local/bin/pibot\" is not an absolute path. The suite was green on it because restart_plain_build_test.go:26 pinned the shell spelling.",
         "The fix reads the artifact from the running process (installedArtifactPath(os.Executable)) and refuses the restart when it cannot be named; the artifact travels to the unit as the argument it already was.",
         "Not live yet: pibot.service still runs the 09:12 artifact; the fix lands at the next restart of the unit."
+      ]
+    },
+    "6.21": {
+      "files": [
+        "internal/ui/telegram/wording_codes_test.go",
+        "internal/ui/telegram/wording_centre_scan_test.go",
+        "internal/agent/pi/report_concept_test.go",
+        "internal/ui/telegram/draft_only_blocks_test.go"
+      ],
+      "notes": [
+        "The reader named these three shapes as the extra ones on 2026-12-04 (the question 'Какие тесты считать лишними и удалить?' he answered by choosing all three options). The rules the cuts rest on stand in 'What a test is held to' of pi-workbench/skills/working-with-code/SKILL.md: one use case is guarded by the one test that states it; a test states a presence and no test is written for an absence; a guard holding a sentence a tool prints, not the use case that sentence states, is not kept. The line drawn and kept for the next session: guards over a boundary the specs state stay - architecture_test.go's arrow checks, TestTheCentreBuildsNoTelegramKeyboardOrKey, TestTheWordsTheAgentIsAskedWithNeverReachAChat, and internal/config/leftover_translator_section_test.go, which is the named scenario of requirement 'The runtime configuration file has one authority' and states what the loader does, not what it no longer does."
       ]
     }
   },
