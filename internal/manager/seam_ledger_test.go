@@ -91,6 +91,7 @@ var addedAfterTheSeam = map[string]string{
 	"NameChatSession":   "row 13.4: the reader door for putting a name on the session a conversation works in",
 	"ChatSessionName":   "row 13.4: asking whether the session has a name, kept apart from the first-message fallback",
 	"NoteCutRun":        "row 12.7: telling the agent its session was restarted",
+	"DeleteProject":     "delete-a-project-with-its-sessions row 3.1: the whole deletion - the project with every session record of it",
 }
 
 func TestEveryMemberOfTheSeamTheBridgeHeldHasAnAnswerToday(t *testing.T) {

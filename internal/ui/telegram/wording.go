@@ -358,7 +358,15 @@ const (
 	PagerManage       Code = "pager-manage"
 	PagerNext         Code = "pager-next"
 	SessionsDeleteAll Code = "sessions-delete-all"
-	ConfirmDelete     Code = "confirm-delete"
+	// DeleteProject, ConfirmDeleteProject, ConfirmDeleteProjectText and ProjectDeleted are the words the
+	// whole deletion speaks (row 3.1 of delete-a-project-with-its-sessions): the control that starts it on
+	// the manage submenu, the button that confirms, the question that names both losses, and the word the
+	// confirmed press answers with.
+	DeleteProject            Code = "delete-project"
+	ConfirmDeleteProject     Code = "confirm-delete-project"
+	ConfirmDeleteProjectText Code = "confirm-delete-project-text"
+	ProjectDeleted           Code = "project-deleted"
+	ConfirmDelete            Code = "confirm-delete"
 	// ConfirmDeleteSessions is the question the chat is shown before its settled sessions are removed.
 	// It stood as a sentence written at the door that draws the dialog; row 6.13 brought it into the table
 	// with the rest of what a reader reads.
@@ -536,6 +544,10 @@ var sentences = map[Code]string{
 	PagerManage:                  "⚙ Manage",
 	PagerNext:                    "➡ Next",
 	SessionsDeleteAll:            "🗑 Delete all sessions",
+	DeleteProject:                "🗑 Delete project",
+	ConfirmDeleteProject:         "▸ Delete project and all its sessions",
+	ConfirmDeleteProjectText:     "Delete this project with every one of its sessions? The chats working in it are unbound, and the folder on disk is kept.",
+	ProjectDeleted:               "Project deleted.",
 	ConfirmDelete:                "▸ Delete",
 	ConfirmDeleteSessions:        "Delete the finished sessions of this project? The sessions that are still working are kept.",
 	Cancel:                       "Cancel",

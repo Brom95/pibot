@@ -1253,11 +1253,14 @@ type stubAgent struct {
 	// waits for sendPark itself to be closed. Row 12.14 of emergency-stop-for-runs needs a working side
 	// that is standing inside the very run a drain is asked to stand behind, because that is the only way
 	// to find the poll loop parked where no fetch context reaches it - handing an update to a busy side.
-	sendPark         chan struct{}
-	sendParked       chan struct{}
-	sendOnce         sync.Once
-	createdDirs      []string
-	lastDir          string
+	sendPark    chan struct{}
+	sendParked  chan struct{}
+	sendOnce    sync.Once
+	createdDirs []string
+	lastDir     string
+	// deletedProjects records the projects the whole deletion was asked to remove (row 3.1 of
+	// delete-a-project-with-its-sessions).
+	deletedProjects  []string
 	dirs             []string
 	sessions         []agent.SessionMeta
 	attachedSessions []string
@@ -1498,6 +1501,12 @@ func (f *stubAgent) Sessions(ctx context.Context, dir string) ([]agent.SessionMe
 // DeleteCompletedSessions answers with the number of records removed. The bridge hands no set of live
 // sessions to spare: which sessions are live is the centre's own knowledge (row 3.4).
 func (f *stubAgent) DeleteCompletedSessions(projectDir string) (int, error) {
+	return 1, nil
+}
+
+// DeleteProject answers with the number of records the whole deletion removed, the way the centre answers it.
+func (f *stubAgent) DeleteProject(projectDir string) (int, error) {
+	f.deletedProjects = append(f.deletedProjects, projectDir)
 	return 1, nil
 }
 

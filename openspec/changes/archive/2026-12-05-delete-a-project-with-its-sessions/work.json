@@ -1,0 +1,96 @@
+{
+  "goal": null,
+  "tasks": {
+    "3.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/manager_test.go",
+        "internal/manager/session_catalog.go"
+      ],
+      "notes": [
+        "Mechanism from the explore: walk m.bindings.All() for chats whose BoundDir() equals the directory; end each such chat's live session through the teardown Close/removeLocked already uses, and the same for a detached-pool session whose Dir matches; unbind with BindDir(\"\") (settings stay - SetRegistered(chatID, \"\") would Unbind the whole record including settings) and persistLocked; then remove every record with recordReading().ClearUnheld(dir, nil) - the existing agent-side primitive (internal/agent/pi/sessions.go:345) with an empty held list.",
+        "Red first: the test names Manager.DeleteProject before it exists, so the first failure is the compile refusal of the missing method; after the code it passes with a live session ended, the chat unbound with its settings kept, a detached session ended, and every record of the project gone."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/ui/telegram/seam_doors.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/testports_test.go"
+      ],
+      "notes": [
+        "The door seamSessionStore in seam_doors.go:131 declares ClearFinishedSessions(dir) (int, error); DeleteProject(dir) (int, error) joins it. Wiring follows the ClearFinishedSessions path: the stub seamSessionStore in testports_test.go and the stubAgent in bot_test.go answer it, and wireAllPorts hands the real centre's Manager.",
+        "Verified by the suite building and the seam-consumption test answering the new door."
+      ]
+    },
+    "3.4": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/navigation.go"
+      ],
+      "notes": [
+        "manageMenuRows (bot.go:3552) gains the control beside SessionsDeleteAll; a new action callback in navigation.go follows DeleteAllActionCallback; the confirmation dialog follows confirmDelete's shape; wording keys join wording.go's table in English, the dialog text naming both losses (every session record deleted, chats working in the project unbound).",
+        "After deletion the answer word lands on the pressed message and the controls it leaves are the projects browser's, not the manage menu's - the manage menu would point at a project that no longer exists.",
+        "Red first: the bridge test presses the new control before it exists and fails on the missing key/callback, then passes with the whole press path."
+      ]
+    },
+    "1.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/manager_test.go",
+        "internal/manager/session_catalog.go"
+      ],
+      "notes": [
+        "Mechanism from the explore: walk m.bindings.All() for chats whose BoundDir() equals the directory; end each such chat's live session through the teardown Close/removeLocked already uses, and the same for a detached-pool session whose Dir matches; unbind with BindDir(\"\") (settings stay - SetRegistered(chatID, \"\") would Unbind the whole record including settings) and persistLocked; then remove every record with recordReading().ClearUnheld(dir, nil) - the existing agent-side primitive (internal/agent/pi/sessions.go:345) with an empty held list.",
+        "Red first: the test names Manager.DeleteProject before it exists, so the first failure is the compile refusal of the missing method; after the code it passes with a live session ended, the chat unbound with its settings kept, a detached session ended, and every record of the project gone.",
+        "Context moved from the mis-keyed duplicate row 3.2, closed as such."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/seam_doors.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/testports_test.go"
+      ],
+      "notes": [
+        "The door seamSessionStore in seam_doors.go:131 declares ClearFinishedSessions(dir) (int, error); DeleteProject(dir) (int, error) joins it. Wiring follows the ClearFinishedSessions path: the stub seamSessionStore in testports_test.go and the stubAgent in bot_test.go answer it, and wireAllPorts hands the real centre's Manager.",
+        "Verified by the suite building and the seam-consumption test answering the new door.",
+        "Context moved from the mis-keyed duplicate row 3.3, closed as such."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/navigation.go"
+      ],
+      "notes": [
+        "manageMenuRows (bot.go:3552) gains the control beside SessionsDeleteAll; a new action callback in navigation.go follows DeleteAllActionCallback; the confirmation dialog follows confirmDelete's shape; wording keys join wording.go's table in English, the dialog text naming both losses (every session record deleted, chats working in the project unbound).",
+        "After deletion the answer word lands on the pressed message and the controls it leaves are the projects browser's, not the manage menu's - the manage menu would point at a project that no longer exists.",
+        "Red first: the bridge test presses the new control before it exists and fails on the missing key/callback, then passes with the whole press path.",
+        "Context moved from the mis-keyed duplicate row 3.4, closed as such."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T17:43:34Z",
+      "set_by": "the reader",
+      "reason": "нужен интерфейс удаления проектов вместе с вложенными в них сессиями; на вопрос о живых чатах его выбор: удалить всё и отвязать чаты (tap of this run)"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: нужен интерфейс удаления проектов вместе с вложенными в них сессиями; на вопрос о живых чатах его выбор: удалить всё и отвязать чаты (tap of this run)",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T17:43:34Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

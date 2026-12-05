@@ -41,6 +41,7 @@ type sessionStoreReader interface {
 	LastSession(chatID int64) string
 	SessionName(chatID int64) string
 	DeleteCompletedSessions(projectDir string) (int, error)
+	DeleteProject(projectDir string) (int, error)
 }
 
 // sessionNamerDoor is the naming pair. It stays keyed by a chat rather than by a conversation because the
@@ -230,6 +231,17 @@ func (c *Centre) ClearFinishedSessions(dir string) (int, error) {
 		return 0, err
 	}
 	return store.DeleteCompletedSessions(dir)
+}
+
+// DeleteProject removes a project whole through the store the centre already holds, and answers how many
+// session records went. Which sessions are live and which chats are bound is the orchestration's own
+// knowledge (Manager.DeleteProject), so the centre forwards rather than composing the deletion itself.
+func (c *Centre) DeleteProject(dir string) (int, error) {
+	store, err := c.storeDoor("DeleteProject")
+	if err != nil {
+		return 0, err
+	}
+	return store.DeleteProject(dir)
 }
 
 // SessionRecords answers which session records the agent's store holds for one project directory,

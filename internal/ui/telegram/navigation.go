@@ -187,6 +187,18 @@ func DeleteAllActionCallback(index int) string {
 	return "nav:action:delete-all:" + strconv.Itoa(index)
 }
 
+// DeleteProjectActionCallback builds the callback that starts the whole deletion of one project (row 3.1
+// of delete-a-project-with-its-sessions), using a short index like the deletion of the finished sessions.
+func DeleteProjectActionCallback(index int) string {
+	return "nav:action:delete-project:" + strconv.Itoa(index)
+}
+
+// ConfirmDeleteProjectCallback builds the confirmation callback of the whole deletion, carrying the
+// project's directory the way ConfirmDeleteCallback carries it for the finished sessions.
+func ConfirmDeleteProjectCallback(projectDir string) string {
+	return "confirm-delete-project:" + projectDir
+}
+
 // DetailActionCallback builds a detail level action callback.
 func DetailActionCallback(stream string) string {
 	return "nav:action:detail:" + stream

@@ -391,6 +391,7 @@ type sessionStorePort interface {
 	LastSession(chatID int64) string
 	SessionName(chatID int64) string
 	DeleteCompletedSessions(projectDir string) (int, error)
+	DeleteProject(projectDir string) (int, error)
 }
 
 type sessionNamerPort interface {
@@ -468,6 +469,10 @@ func (s seamSessionStore) ChatSessionTitle(c contract.ConversationID) string {
 
 func (s seamSessionStore) ClearFinishedSessions(dir string) (int, error) {
 	return s.ports.DeleteCompletedSessions(dir)
+}
+
+func (s seamSessionStore) DeleteProject(dir string) (int, error) {
+	return s.ports.DeleteProject(dir)
 }
 
 type seamSessionRecords struct{ catalog agent.SessionCatalog }

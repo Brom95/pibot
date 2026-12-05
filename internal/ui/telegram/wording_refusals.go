@@ -22,6 +22,7 @@ const (
 	FailedOpenSession         Code = "failed-to-open-session"
 	FailedLoadSessionAnswers  Code = "failed-to-load-session-answers"
 	FailedDeleteSessions      Code = "failed-to-delete-sessions"
+	FailedDeleteProject       Code = "failed-to-delete-project"
 	FailedCreateProjectFolder Code = "failed-to-create-project-folder"
 	FailedCreateNewSession    Code = "failed-to-create-new-session"
 	FailedCreateDirectory     Code = "failed-to-create-directory"
@@ -63,6 +64,7 @@ var refusalSentences = map[Code]string{
 	FailedOpenSession:             "Failed to open session: ",
 	FailedLoadSessionAnswers:      "Failed to load session answers: ",
 	FailedDeleteSessions:          "Failed to delete sessions: ",
+	FailedDeleteProject:           "Failed to delete the project: ",
 	FailedCreateProjectFolder:     "Failed to create project folder: ",
 	FailedCreateNewSession:        "Failed to create new session: ",
 	FailedCreateDirectory:         "Failed to create directory: ",

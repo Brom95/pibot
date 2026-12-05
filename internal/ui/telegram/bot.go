@@ -2549,6 +2549,8 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		return b.confirmDelete(ctx, cb, arg)
 	case "confirm-delete":
 		return b.doDelete(ctx, cb, arg)
+	case "confirm-delete-project":
+		return b.doDeleteProject(ctx, cb, arg)
 	case "newfolder":
 		return b.HandleNewFolderCallback(ctx, cb, arg)
 	case "detail":
@@ -2737,6 +2739,8 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.startSession(ctx, cb, n.ID)
 	case "delete-all":
 		return b.confirmDelete(ctx, cb, n.ID)
+	case "delete-project":
+		return b.confirmDeleteProject(ctx, cb, n.ID)
 	case "detail":
 		return b.handleDetailCallback(ctx, cb, n.ID)
 	case "statusline-menu":
@@ -3552,6 +3556,7 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 func (b *Bot) manageMenuRows(index int) []Row {
 	rows := []Row{
 		Row{Button{Text: Sentence(SessionsDeleteAll), CallbackData: DeleteAllActionCallback(index), StylePrimary: false}},
+		Row{Button{Text: Sentence(DeleteProject), CallbackData: DeleteProjectActionCallback(index), StylePrimary: false}},
 		Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenProjects), StylePrimary: true}},
 	}
 	return rows
@@ -3590,6 +3595,35 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 	// The word is the answer this press gives (decision 2), and it goes on the message the reader pressed
 	// on. The controls it leaves are the submenu he was standing on, so the rows are that screen's rows.
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.replyMarkup(b.manageMenuRows(b.projectIndex(projectDir))))
+}
+
+// confirmDeleteProject asks the second, explicit confirmation the whole deletion requires (row 3.1 of
+// delete-a-project-with-its-sessions): the question names both losses - every session record of the
+// project is removed and the chats that worked in it are unbound - and says the folder on disk is kept.
+// It edits the message the press was made on, the way the deletion of the finished sessions asks.
+func (b *Bot) confirmDeleteProject(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDir string) error {
+	rows := []Row{
+		{Button{Text: Sentence(ConfirmDeleteProject), CallbackData: ConfirmDeleteProjectCallback(projectDir), StylePrimary: true}},
+		{Button{Text: Sentence(Cancel), CallbackData: BackToProjectsCallback(), StylePrimary: false}},
+	}
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(ConfirmDeleteProjectText), "", b.keyboard(rows))
+}
+
+// doDeleteProject carries out the confirmed whole deletion: the centre removes the project with every
+// session record of it and unbinds the chats that worked in it - the centre's door, not a listing this
+// bridge works out of. The answer word goes on the message the reader pressed on, and the control it
+// leaves is the way back to the projects browser, because the manage submenu would name a project that
+// no longer exists.
+func (b *Bot) doDeleteProject(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDirOrIndex string) error {
+	projectDir := b.resolveProjectID(projectDirOrIndex)
+	removed, err := b.catalog.DeleteProject(projectDir)
+	if err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedDeleteProject, err.Error()), "MarkdownV2", nil)
+	}
+	log.Printf("pibot: project %s deleted with %d session record(s)", projectDir, removed)
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(ProjectDeleted), "", b.replyMarkup([]Row{
+		{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenProjects), StylePrimary: true}},
+	}))
 }
 
 // RegisterProject stores the project directory for a chat.

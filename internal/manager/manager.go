@@ -654,6 +654,49 @@ func (m *Manager) DeleteCompletedSessions(projectDir string) (int, error) {
 	return m.recordReading().ClearUnheld(context.Background(), projectDir, refs)
 }
 
+// DeleteProject removes a project whole and reports how many session records went: every record of
+// the project directory is removed - including the records a live conversation is on - the live
+// sessions of the chats working in it are ended in both pools, and those chats are unbound while
+// their records, and so their settings, are kept. A chat unbound this way keeps its chat; the whole
+// record going is Bindings.Unbind, which this ask does not use. The project's source directory on
+// disk is never touched: this centre owns records and bindings, not the reader's code.
+func (m *Manager) DeleteProject(projectDir string) (int, error) {
+	// The sessions first, because a process still writing a record is a record that comes back.
+	// Both pools are walked: the detached pool holds chats between runs, and a session of this
+	// project waits there exactly as it stands routed.
+	m.mu.Lock()
+	for conv, s := range m.sessions {
+		if s.Dir == projectDir {
+			m.removeLocked(context.Background(), s)
+			delete(m.sessions, conv)
+		}
+	}
+	for conv, s := range m.detached {
+		if s.Dir == projectDir {
+			m.endSessionLocked(context.Background(), s)
+			delete(m.detached, conv)
+		}
+	}
+	m.mu.Unlock()
+
+	// Then the bindings: the chats working in the project lose the project and the record it
+	// pointed at, and keep everything else. The record is read through All's copy, never the live
+	// map, and each unbind takes the centre's own state lock the way SetRegistered does.
+	for chatID, st := range m.bindings.All() {
+		if st == nil || st.BoundDir() != projectDir {
+			continue
+		}
+		m.stateMu.Lock()
+		kept := m.bindings.Ensure(chatID)
+		kept.BindDir("")
+		kept.BindSession("")
+		m.persistLocked()
+		m.stateMu.Unlock()
+	}
+
+	return m.recordReading().ClearUnheld(context.Background(), projectDir, nil)
+}
+
 func (m *Manager) Init(ctx context.Context) error {
 	m.stateMu.Lock()
 	if m.loaded {

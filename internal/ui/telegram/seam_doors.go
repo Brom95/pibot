@@ -129,6 +129,7 @@ type sessionStoreDoor interface {
 	ChatSessionPath(c contract.ConversationID) string
 	ChatSessionTitle(c contract.ConversationID) string
 	ClearFinishedSessions(dir string) (int, error)
+	DeleteProject(dir string) (int, error)
 }
 
 type sessionRecordDoor interface {
