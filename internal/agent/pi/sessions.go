@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
@@ -58,6 +59,41 @@ type SessionRecord struct {
 // state location is settled gets an empty answer, not an error.
 type SessionStore struct {
 	Dir string
+	// cache is the store's memory of what it has parsed, behind a pointer so the value copies the
+	// wiring makes (internal/app/app.go raises the store once and hands the value on) share the one
+	// cache (row 1.1 of a-press-stops-reading-the-whole-session-store). A store raised as a plain
+	// literal carries no cache and parses on every read, which is what it did before this change.
+	cache *recordCache
+}
+
+// recordCacheEntry is one parsed record beside the stat of the file it was parsed from: the file's own
+// modification time and size are what says whether the cached parse is the file as it stands.
+type recordCacheEntry struct {
+	mtime time.Time
+	size  int64
+	meta  sessionMeta
+}
+
+// recordCache is the store's own parse cache. A record file is appended to by the agent and never edited
+// in place, so a file whose mtime and size match the cached entry is the file that entry parsed; a
+// changed file is re-parsed and replaces its entry, and a removed file simply stops being listed.
+// The cache holds parsed metas - a handful of strings and timestamps - not file content.
+type recordCache struct {
+	mu      sync.Mutex
+	entries map[string]recordCacheEntry
+	parsed  int64
+}
+
+// parses reports how many files this store has actually parsed since it was raised.
+func (c *recordCache) parses() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.parsed
+}
+
+// NewSessionStore raises the store for dir with the parse cache every copy of it shares.
+func NewSessionStore(dir string) *SessionStore {
+	return &SessionStore{Dir: dir, cache: &recordCache{entries: map[string]recordCacheEntry{}}}
 }
 
 // sessionFile is one .jsonl session record, with its recorded working directory,
@@ -67,6 +103,36 @@ type sessionFile struct {
 	path  string
 	meta  sessionMeta
 	mtime time.Time
+}
+
+// readMeta answers the parsed meta of one record file: from the cache when the file's own stat says
+// the cached parse is the file as it stands, and by parsing the file when it is not (row 1.1 of
+// a-press-stops-reading-the-whole-session-store). A store raised as a plain literal carries no cache
+// and parses on every read, which is what it did before this change.
+func (s SessionStore) readMeta(path string) (sessionMeta, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return sessionMeta{}, err
+	}
+	if s.cache != nil {
+		s.cache.mu.Lock()
+		entry, ok := s.cache.entries[path]
+		s.cache.mu.Unlock()
+		if ok && entry.mtime.Equal(info.ModTime()) && entry.size == info.Size() {
+			return entry.meta, nil
+		}
+	}
+	meta, err := parseSessionMeta(path)
+	if err != nil {
+		return meta, err
+	}
+	if s.cache != nil {
+		s.cache.mu.Lock()
+		s.cache.entries[path] = recordCacheEntry{mtime: info.ModTime(), size: info.Size(), meta: meta}
+		s.cache.parsed++
+		s.cache.mu.Unlock()
+	}
+	return meta, nil
 }
 
 // readFiles walks the store and returns every session record it holds.
@@ -96,7 +162,7 @@ func (s SessionStore) readFiles() ([]sessionFile, error) {
 				continue
 			}
 			p := filepath.Join(group, f.Name())
-			meta, err := parseSessionMeta(p)
+			meta, err := s.readMeta(p)
 			if err != nil || meta.cwd == "" {
 				continue
 			}

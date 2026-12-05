@@ -173,7 +173,10 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 	// session records, arrive as ports. The centre no longer names an adapter and no longer derives
 	// where an agent keeps its records.
 	centre.SetLiveAgent(agentpi.NewLauncher(cfg.PiCLIPath, cfg.PiArgs))
-	centre.SetSessionRecords(agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)})
+	// The store is raised through NewSessionStore so the parse cache every copy of it shares is the one
+	// the centre's listings read through (row 1.1 of a-press-stops-reading-the-whole-session-store): a
+	// plain literal would carry no cache and re-parse the whole store on every menu redraw.
+	centre.SetSessionRecords(agentpi.NewSessionStore(agentpi.DefaultStoreDir(cfg.StateFile)))
 	// The planning reader (agent-works-until-the-change-closes, 8.3): the leaf reads a project's checklist and
 	// the work record its door writes, and this root maps that into the centre's own projection. Without it
 	// the centre refuses to say what a project's work stands on, and a chat's status line simply carries no
