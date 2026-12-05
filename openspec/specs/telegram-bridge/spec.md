@@ -3269,3 +3269,8 @@ When the user confirms the deletion of a project, the system SHALL remove every 
 
 - **WHEN** the user presses the control that starts the deletion of a project
 - **THEN** the system shows a confirmation dialog and removes nothing until the deletion is confirmed a second time
+
+#### Scenario: A confirmed deletion leaves the reader on the project browser
+
+- **WHEN** the user confirms the deletion of a project
+- **THEN** the message the deletion was confirmed on is redrawn as the project browser without the deleted project, and no intermediate word is left on it

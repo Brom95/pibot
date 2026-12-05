@@ -2,15 +2,17 @@ package telegram
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
 // TestTheManageMenuCarriesTheDeletionOfTheProject states the reader's ask for a whole deletion
 // (delete-a-project-with-its-sessions, row 3.1): the management submenu carries a control that starts
 // the deletion of the project itself, a second explicit confirmation names what is lost, and the
-// confirmed press removes the project through the centre's door and answers with a word on the message
-// that was pressed on - its controls leading to the projects browser, because the manage menu would
-// name a project that no longer exists.
+// confirmed press removes the project through the centre's door and leaves the reader on the project
+// browser - drawn on the message the deletion was confirmed on, without an intermediate word (the
+// reader's ask of 2026-12-05, a-deleted-project-leaves-the-reader-on-the-projects-list row 1.1),
+// because the manage menu would name a project that no longer exists.
 func TestTheManageMenuCarriesTheDeletionOfTheProject(t *testing.T) {
 	dir := t.TempDir()
 	h := &stubAgent{dirs: []string{dir}, lastDir: dir}
@@ -60,7 +62,8 @@ func TestTheManageMenuCarriesTheDeletionOfTheProject(t *testing.T) {
 		t.Fatalf("the deletion reached the centre before the confirmation: %v", h.deletedProjects)
 	}
 
-	// The confirmed press removes the project through the door and answers with a word, not a menu.
+	// The confirmed press removes the project through the door and leaves the reader on the project
+	// browser, drawn on the message the deletion was confirmed on - no intermediate word waits there.
 	if err := b.HandleCallbackQuery(ctx, pressedOn(731, ConfirmDeleteProjectCallback("0"))); err != nil {
 		t.Fatalf("HandleCallbackQuery(confirm-delete-project): %v", err)
 	}
@@ -68,20 +71,25 @@ func TestTheManageMenuCarriesTheDeletionOfTheProject(t *testing.T) {
 		t.Fatalf("the deletion reached the centre for %v, want exactly the project %q", h.deletedProjects, dir)
 	}
 	ft.mu.Lock()
-	answered := ""
-	if len(ft.editedTexts) > 0 {
-		answered = ft.editedTexts[len(ft.editedTexts)-1]
+	richEdits := len(ft.editedRich)
+	var lastRich map[string]any
+	if richEdits > 0 {
+		lastRich = ft.editedRich[richEdits-1]
 	}
-	var answeredMarkup map[string]any
-	if len(ft.editedTextMarkup) > 0 {
-		answeredMarkup = ft.editedTextMarkup[len(ft.editedTextMarkup)-1]
+	plainEdits := len(ft.editedTexts)
+	var lastPlain string
+	if plainEdits > 0 {
+		lastPlain = ft.editedTexts[plainEdits-1]
 	}
 	ft.mu.Unlock()
-	if answered != Sentence(ProjectDeleted) {
-		t.Fatalf("the answer word was %q, want %q", answered, Sentence(ProjectDeleted))
+	if richEdits != 1 {
+		t.Fatalf("the confirmed press made %d rich and %d plain edits, want exactly one rich edit: the project browser", richEdits, plainEdits)
 	}
-	if data := keyboardCallbackData(answeredMarkup); !containsString(data, BackCallback(ScreenProjects)) {
-		t.Fatalf("the answer left the controls %v, want the way back to the projects browser", data)
+	if got := richFlatten(lastRich); !strings.Contains(got, "Select project:") {
+		t.Fatalf("the confirmed press left %q on the message, want the project browser", got)
+	}
+	if lastPlain == Sentence(ProjectDeleted) {
+		t.Fatalf("the word %q was left on the message, want the project browser instead", lastPlain)
 	}
 }
 

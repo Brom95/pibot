@@ -3621,9 +3621,10 @@ func (b *Bot) doDeleteProject(ctx context.Context, cb *telegram.TelegramCallback
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedDeleteProject, err.Error()), "MarkdownV2", nil)
 	}
 	log.Printf("pibot: project %s deleted with %d session record(s)", projectDir, removed)
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(ProjectDeleted), "", b.replyMarkup([]Row{
-		{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenProjects), StylePrimary: true}},
-	}))
+	// The reader asked on 2026-12-05 that the return to the project list happen on its own: the
+	// browser is drawn on the message the deletion was confirmed on, the way the Back control drew it,
+	// and the browser without the deleted project is the confirmation itself.
+	return b.editToProjectList(ctx, cb, b.projectRoot())
 }
 
 // RegisterProject stores the project directory for a chat.

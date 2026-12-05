@@ -1,0 +1,35 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/delete_project_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "Red first: the confirmed-press assertion of delete_project_test.go states the last edit of the pressed message is the project browser and no Project deleted word is left; then doDeleteProject redraws the browser through editToProjectList, and the sentence leaves when nothing uses it."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T19:26:30Z",
+      "set_by": "the reader",
+      "reason": "The reader asked on 2026-12-05: after a project deletion the return to the project list must happen on its own, instead of waiting for the Back button."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: The reader asked on 2026-12-05: after a project deletion the return to the project list must happen on its own, instead of waiting for the Back button.",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T19:26:30Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}
