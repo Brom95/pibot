@@ -1,16 +1,5 @@
 {
-  "goal": {
-    "state": "active",
-    "reason": "armed by his approval of explore: The reader reported the project-list menu running terribly slow and asked whether it is network overhead or a real cause (2026-12-05). The measurement answered: not the network - every menu redraw re-reads and JSON-parses the whole session store (~/.pi/agent/sessions, 153 files, 559 MB; one full pass measured at 3.2 s, the manage screen pays it twice), because parseSessionMeta scans each record file to its end for the newest name and the last message time and no read is cached. Asked whether to open a change for the fix (a cache keyed by path+mtime+size and one pass per screen), the reader tapped «Да, открывай изменение».",
-    "at": "2026-12-05",
-    "set_at": "2026-12-05T18:25:58Z",
-    "set_by": "the reader",
-    "holder": "",
-    "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
-  },
+  "goal": null,
   "tasks": {
     "1.1": {
       "files": [
@@ -39,5 +28,16 @@
       "set_by": "the reader",
       "reason": "The reader reported the project-list menu running terribly slow and asked whether it is network overhead or a real cause (2026-12-05). The measurement answered: not the network - every menu redraw re-reads and JSON-parses the whole session store (~/.pi/agent/sessions, 153 files, 559 MB; one full pass measured at 3.2 s, the manage screen pays it twice), because parseSessionMeta scans each record file to its end for the newest name and the last message time and no read is cached. Asked whether to open a change for the fix (a cache keyed by path+mtime+size and one pass per screen), the reader tapped «Да, открывай изменение»."
     }
-  }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: The reader reported the project-list menu running terribly slow and asked whether it is network overhead or a real cause (2026-12-05). The measurement answered: not the network - every menu redraw re-reads and JSON-parses the whole session store (~/.pi/agent/sessions, 153 files, 559 MB; one full pass measured at 3.2 s, the manage screen pays it twice), because parseSessionMeta scans each record file to its end for the newest name and the last message time and no read is cached. Asked whether to open a change for the fix (a cache keyed by path+mtime+size and one pass per screen), the reader tapped «Да, открывай изменение».",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T18:25:58Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
 }
