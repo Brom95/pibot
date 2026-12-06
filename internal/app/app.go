@@ -164,7 +164,11 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 	if cfg.TelegramBotToken == "" {
 		return nil, nil, fmt.Errorf("telegram bot token is not configured")
 	}
-	centre := manager.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
+	// The root resolves the CLI through the agent layer: the harness selection against the configured
+	// CLI path (rows 1.x-3.x of pibot-selects-its-agent-harness). The centre and the launcher are handed
+	// the resolved command name exactly as they were handed the configured path.
+	cliName := resolvedAgentCLI(cfg)
+	centre := manager.NewManager(cliName, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	// The reader may name the rate a chain of ordered sessions may run at; an unstated one leaves the centre
 	// default (row 4.4 of bridge-doors-and-session-handoff).
 	centre.SetHandoffWindow(time.Duration(cfg.HandoffWindowMs) * time.Millisecond)
@@ -172,7 +176,7 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 	// Rows 16.5 and 14.5: the side that raises live agents, and the agent side's reading of its own
 	// session records, arrive as ports. The centre no longer names an adapter and no longer derives
 	// where an agent keeps its records.
-	centre.SetLiveAgent(agentpi.NewLauncher(cfg.PiCLIPath, cfg.PiArgs))
+	centre.SetLiveAgent(agentpi.NewLauncher(cliName, cfg.PiArgs))
 	// The store is raised through NewSessionStore so the parse cache every copy of it shares is the one
 	// the centre's listings read through (row 1.1 of a-press-stops-reading-the-whole-session-store): a
 	// plain literal would carry no cache and re-parse the whole store on every menu redraw.
@@ -281,7 +285,21 @@ func settingsForConfig(cfg *config.Config) (*bridge.Settings, bridge.SettingsSto
 		MaxSessions:           cfg.MaxSessions,
 		LogFile:               cfg.LogFile,
 		TempDir:               cfg.TempDir,
+		// Row 3.1 of pibot-selects-its-agent-harness: the settings carry the reader's harness
+		// selection and the harnesses this machine has, both restated here - the settings file stays
+		// behind the wiring (Decision 18 of layered-module-architecture), and the agent layer owns the
+		// harness knowledge the detection reads (row 1.x).
+		Harness:   cfg.Harness,
+		Harnesses: agentpi.InstalledHarnesses(),
 	}, settingsStore{cfg: cfg}
+}
+
+// resolvedAgentCLI answers the CLI command name this daemon starts for the configuration it loaded:
+// the agent layer resolves the harness selection against the configured CLI path (rows 1.x-3.x of
+// pibot-selects-its-agent-harness). The root names the harness knowledge's home and decides nothing
+// else about the resolution.
+func resolvedAgentCLI(cfg *config.Config) string {
+	return agentpi.ResolveAgentCLI(cfg.Harness, cfg.PiCLIPath)
 }
 
 // settingsStore is the root's answer to the store the interface side is handed: it writes where the
@@ -293,6 +311,20 @@ type settingsStore struct{ cfg *config.Config }
 // and what it lets stand are the same as they were while it held the settings itself.
 func (s settingsStore) KeepAllowedUser(userID int64) error {
 	s.cfg.TelegramAllowedUserID = userID
+	if err := config.Save(s.cfg); err != nil {
+		if errors.Is(err, config.ErrNoConfigFile) {
+			return bridge.ErrNoSettingsFile
+		}
+		return err
+	}
+	return nil
+}
+
+// KeepHarness states the harness selection the interface side learned and writes it back where the
+// settings came from - the same hand KeepAllowedUser holds, for the same refusal (row 3.1 of
+// pibot-selects-its-agent-harness).
+func (s settingsStore) KeepHarness(harness string) error {
+	s.cfg.Harness = harness
 	if err := config.Save(s.cfg); err != nil {
 		if errors.Is(err, config.ErrNoConfigFile) {
 			return bridge.ErrNoSettingsFile

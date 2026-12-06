@@ -142,7 +142,7 @@ func ScreenIDs() []string {
 		"start", "projects", "manage-project", "dir-browser", "sessions",
 		"file-listing",
 		"detail", "detail-stream",
-		"statusline", "statusline-element", "cadence",
+		"statusline", "statusline-element", "cadence", "harness",
 	}
 }
 
@@ -201,6 +201,11 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 			if c.state == nil {
 				view.Available, view.Barrier = false, "no-chat-document"
 			}
+		case "harness":
+			// The harness submenu lists the harnesses this machine has - a fact about the deployment's
+			// search path the interface reads for itself - and writes the tap back through the settings
+			// store, so nothing this centre holds excludes the view.
+
 		case "start", "dir-browser":
 			// Nothing this centre holds excludes these. Browsing a directory is a walk of the
 			// filesystem the deployment allows, and the start view is where a reader who has bound

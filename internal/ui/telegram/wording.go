@@ -197,6 +197,15 @@ const (
 	CadenceEachBlock  Code = "delivery-each-block"
 	CadenceWindows15  Code = "delivery-windows-15"
 	CadenceWindows    Code = "delivery-windows"
+	// HarnessSubmenu is the settings-menu button that opens the harness choice, HarnessLabel names the
+	// setting without stating a choice, HarnessMenuHeader opens the submenu, and HarnessRestartNote says
+	// the fact the tap alone cannot: the daemon starts its CLI at launch, so a new harness applies on the
+	// next start. The options are the harness names a machine carries (pi, omp), so they are not table
+	// sentences the way the cadence windows are.
+	HarnessSubmenu     Code = "harness-submenu"
+	HarnessLabel       Code = "harness-label"
+	HarnessMenuHeader  Code = "harness-header"
+	HarnessRestartNote Code = "harness-restart-note"
 	// BackToMenu returns to the menu a reader came from; BackShort returns one screen back. They are
 	// different buttons, so they get different words.
 	BackToMenu Code = "back-to-menu"
@@ -462,6 +471,10 @@ var sentences = map[Code]string{
 	CadenceEachBlock:           "each block as its own message",
 	CadenceWindows15:           "blocks gathered into 15-second windows",
 	CadenceWindows:             "blocks gathered into 30-second windows",
+	HarnessSubmenu:             "Agent harness ▸",
+	HarnessLabel:               "Agent harness",
+	HarnessMenuHeader:          "Agent harness the daemon starts:",
+	HarnessRestartNote:         "Applies after the daemon restarts",
 	BackToMenu:                 "◀ Back",
 	BackShort:                  "◀ Back",
 	StatusLineMenuHeader:       "Status line:",
@@ -1038,6 +1051,24 @@ func CadenceMenu(current Code) string {
 		}
 		lines = append(lines, Sentence(code))
 	}
+	return strings.Join(lines, "\n")
+}
+
+// HarnessMenu is the block a reader reads at the top of the harness submenu: the menu's own line, then
+// every harness this machine has, with the one the daemon is set to start marked. The harness names a
+// machine carries (pi, omp), so the option words are the names themselves and not table sentences, and
+// the last line says the fact the tap alone cannot: the daemon starts its CLI at launch, so a new
+// harness applies on the next start.
+func HarnessMenu(current string, harnesses []string) string {
+	lines := []string{Sentence(HarnessMenuHeader)}
+	for _, h := range harnesses {
+		if h == current {
+			lines = append(lines, ControlMark(true)+" "+h)
+			continue
+		}
+		lines = append(lines, h)
+	}
+	lines = append(lines, Sentence(HarnessRestartNote))
 	return strings.Join(lines, "\n")
 }
 

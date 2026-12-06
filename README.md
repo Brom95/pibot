@@ -88,6 +88,7 @@ variable, which the defaults read at start:
 | `telegramBotToken` | `TELEGRAM_BOT_TOKEN` | - | The BotFather token. |
 | `telegramAllowedUserId` | `TELEGRAM_ALLOWED_USER_ID` | `0` (fixed at first contact) | The single allowed Telegram user id. |
 | `telegramProjectRoot` | `TELEGRAM_PROJECT_ROOT` | `$HOME` | Root the project browser offers. |
+| `harness` | `PIBOT_HARNESS` | `pi` | The agent harness to run - `pi` or `omp`. An explicit `piCliPath` that is not a harness's own command outranks it; an unknown value falls back to `pi`, named in the journal. |
 | `piCliPath` | `PI_CLI_PATH` | `pi` | The pi CLI - a command name resolved on PATH, or a path. |
 | `piArgs` | `PI_ARGS` (comma-separated) | - | Extra arguments passed to pi. |
 | `piProvider` | `PI_PROVIDER` | - | Provider pi runs with. |
@@ -108,6 +109,7 @@ Things worth knowing about the settings:
   `stateFile` that can no longer be used (a path that is gone, a zero count) is replaced with the
   default at load, the repair is named in the journal, and the file is rewritten - so a settings file
   copied from another machine keeps the bot running instead of bricking it.
+- **The harness choice.** `harness` (`PIBOT_HARNESS`) names the agent the bot runs - `pi` or `omp` - and the settings menu offers only the harnesses this machine has. What differs under omp: it keeps its own state in `~/.omp` where pi keeps it in `~/.pi`, the model is configured on omp's side, and the agent extension this repository ships stands in the pi agent home (`~/.pi/agent`).
 - **The file is private.** It holds the bot token and is written with mode 600; nothing in this
   repository records a real token or user id.
 - A leftover `translator` section from old versions is dropped from the file on load and written

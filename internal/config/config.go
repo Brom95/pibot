@@ -16,15 +16,20 @@ import (
 // was loaded from is the only file it may be written back to, and a configuration that was loaded
 // from no file has no file to write to at all. It is unexported so it never enters the JSON.
 type Config struct {
-	TelegramBotToken      string   `json:"telegramBotToken"`
-	TelegramAllowedUserID int64    `json:"telegramAllowedUserId"`
-	TelegramProjectRoot   string   `json:"telegramProjectRoot"`
-	PiCLIPath             string   `json:"piCliPath"`
-	PiArgs                []string `json:"piArgs"`
-	PiProvider            string   `json:"piProvider"`
-	PiModel               string   `json:"piModel"`
-	WorkingDir            string   `json:"workingDir"`
-	MaxSessions           int      `json:"maxSessions"`
+	TelegramBotToken      string `json:"telegramBotToken"`
+	TelegramAllowedUserID int64  `json:"telegramAllowedUserId"`
+	TelegramProjectRoot   string `json:"telegramProjectRoot"`
+	// Harness carries the reader's agent-harness selection - the value of PIBOT_HARNESS, or a runtime
+	// file's own recorded value - unchanged. The config package names no harness but the default and maps
+	// no harness to a CLI: the agent layer owns the table, the refusal of an unknown value and the
+	// resolution against the CLI path (row 2.x of pibot-selects-its-agent-harness).
+	Harness     string   `json:"harness"`
+	PiCLIPath   string   `json:"piCliPath"`
+	PiArgs      []string `json:"piArgs"`
+	PiProvider  string   `json:"piProvider"`
+	PiModel     string   `json:"piModel"`
+	WorkingDir  string   `json:"workingDir"`
+	MaxSessions int      `json:"maxSessions"`
 	// HandoffWindowMs is PIBOT_HANDOFF_WINDOW_MS: how long an act of ending one host and raising another stands
 	// against the next order read for the same conversation. It is read from the environment and written to the
 	// document only when the reader stated it; zero leaves the centre default (manager.defaultHandoffWindow).
@@ -234,13 +239,11 @@ func defaultConfig() *Config {
 	c.TelegramBotToken = getenv("TELEGRAM_BOT_TOKEN", "")
 	c.TelegramAllowedUserID = int64(atoiEnv("TELEGRAM_ALLOWED_USER_ID", 0))
 	c.TelegramProjectRoot = getenv("TELEGRAM_PROJECT_ROOT", homeDir())
-	// The managed pi launcher rather than one copy of pi's dist under one node version: the launcher
-	// resolves the install's current release itself, so updating pi moves the daemon along with it
-	// instead of leaving it aimed at a path the update removed.
-	// A command name, not a location: the operating system resolves it against the PATH the process
-	// is given, so a pi update - or a different machine - moves the daemon along with it. The adapter
-	// names the same word as its own protocol default (internal/agent/pi DefaultCLIName); an operator
-	// keeps the choice through PI_CLI_PATH or piCliPath in the runtime file.
+	// The harness selection is carried, not judged: PIBOT_HARNESS arrives unchanged, and the config
+	// names no harness but the default CLI. The agent layer resolves the selection against the CLI path
+	// at start (internal/agent/pi ResolveAgentCLI); an operator keeps an explicit choice through
+	// PI_CLI_PATH or piCliPath in the runtime file, which outranks the selection.
+	c.Harness = strings.TrimSpace(os.Getenv("PIBOT_HARNESS"))
 	c.PiCLIPath = getenv("PI_CLI_PATH", "pi")
 	if c.PiCLIPath == "" {
 		c.PiCLIPath = "pi"

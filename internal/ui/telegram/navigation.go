@@ -229,6 +229,19 @@ func CadenceSetActionCallback(mode string) string {
 	return "nav:action:cadence-set:" + mode
 }
 
+// HarnessActionCallback builds the harness submenu action callback - the settings-menu row that opens the
+// harness choice (row 3.2 of pibot-selects-its-agent-harness).
+func HarnessActionCallback() string {
+	return "nav:action:harness-menu"
+}
+
+// HarnessSetActionCallback builds the callback that states the harness the reader tapped. The value it
+// carries is the harness's own name, because the tap asks the wiring to write that name into the settings
+// and the name is the one the agent layer resolves a CLI from.
+func HarnessSetActionCallback(harness string) string {
+	return "nav:action:harness-set:" + harness
+}
+
 // StatuslineOptionActionCallback builds a statusline option toggle callback.
 func StatuslineOptionActionCallback(option string) string {
 	return "nav:action:statusline-option:" + option

@@ -1,0 +1,95 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "pibot/internal/agent/pi/cli_resolution.go",
+        "pibot/internal/agent/pi/harness_test.go"
+      ],
+      "notes": [
+        "Test-first: the config tests name the selection before the field exists. Config lives in internal/config/config.go (Config struct, defaultConfig, Load). Env names: PIBOT_HARNESS for the selection, PI_CLI_PATH keeps precedence.",
+        "Reader's word 2026-12-06: the omp integration lives in the agent layer; upper layers carry the choice but no harness knowledge. Tests name: ResolveAgentCLI(harness, cliPath) precedence, unknown harness named in the journal, detection of installed harnesses."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "pibot/internal/agent/pi/cli_resolution.go"
+      ],
+      "notes": [
+        "Loader repair: an unknown harness value logs and falls back to pi. defaultConfig maps omp -> PiCLIPath \"omp\", pi -> \"pi\" unless PI_CLI_PATH set. Keep the existing usablePiCLI repair working over the harness-aware default.",
+        "Known harnesses: pi (DefaultCLIName) and omp (HarnessOMP). Detection = exec.LookPath per CLI name. ResolveAgentCLI: explicit cliPath that is not a harness's own command name wins; else the selection; unknown selection falls back to pi with a journal line."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "pibot/internal/config/harness_selection_test.go"
+      ],
+      "notes": [
+        "Pattern to copy: raise_read_timings_test.go (env-gated via PIBOT_RAISE_PROBE). Start(ctx, cliPath, args, dir) then cli.SessionInfo(...) (get_state) and the stats read (get_session_stats). omp 19.4.5 installed at /home/brom/.bun/bin/omp; it answers get_state with sessionId, sessionFile, contextUsage.",
+        "Config is a pass-through: Harness field, env PIBOT_HARNESS, recorded value carried unchanged. No omp knowledge in this package. Rewrite the existing harness_selection_test.go to the pass-through shape."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "pibot/internal/app/app.go",
+        "pibot/internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "Settings table row for harness/PIBOT_HARNESS; notes: omp keeps state in ~/.omp, needs its own configured model, and this repo's agent extensions stand in the pi agent home (~/.pi/agent), not omp's.",
+        "app.go raiseInterfaceAndCentre: resolve cfg.PiCLIPath through agentpi.ResolveAgentCLI(cfg.Harness, ...). bridge.Settings gains Harness + detected harnesses; SettingsStore gains KeepHarness; app settingsStore implements it via config.Save."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "pibot/internal/config/config.go"
+      ],
+      "notes": [
+        "Revert the omp mapping/harnessCLIName/knownHarness/harnessFromEnv and the Load repair added earlier this session; keep only the opaque Harness field and its env read."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "pibot/internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "Settings-menu control following the delivery-control pattern (SendDetailMenu, callback rows). Lists only detected harnesses; tap persists through SettingsStore.KeepHarness and says a restart applies it."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "pibot/internal/agent/pi/live_harness_status_test.go"
+      ],
+      "notes": [
+        "Pattern: raise_read_timings_test.go env-gated. Start(ctx, cliPath, args, dir) then SessionInfo (get_state) and the stats read. omp 19.4.5 at /home/brom/.bun/bin/omp answers both; get_state carries sessionId, sessionFile, contextUsage."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "pibot/README.md"
+      ],
+      "notes": [
+        "Settings table row harness/PIBOT_HARNESS; notes: omp keeps state in ~/.omp, needs its own configured model, extensions stand in the pi agent home; the settings menu offers the harnesses the machine has."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-06",
+      "set_at": "2026-12-06T08:41:52Z",
+      "set_by": "the reader",
+      "reason": "Нужно добавить в pibot поддержку omp (oh my pi). В настройках пользователь может указать, какой харнесс использовать, это должно быть отражено в ридми. Проверить, что отработает считывание основных статусов и проблем вопросов пользователю. На вопрос об установке omp он выбрал «Через bun» — omp 19.4.5 установлен на этой машине."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Нужно добавить в pibot поддержку omp (oh my pi). В настройках пользователь может указать, какой харнесс использовать, это должно быть отражено в ридми. Проверить, что отработает считывание основных статусов и проблем вопросов пользователю. На вопрос об установке omp он выбрал «Через bun» — omp 19.4.5 установлен на этой машине.",
+      "at": "2026-12-06",
+      "set_at": "2026-12-06T08:41:52Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

@@ -674,8 +674,9 @@ func TestHandleCallbackQueryDetailInvalidOptionEditsMessage(t *testing.T) {
 // settings menu back button navigates to the main menu instead of re-opening
 // the settings menu.
 // TestDetailMenuBackReturnsToMainMenu verifies the settings menu keyboard: one row
-// per stream showing its current level, the statusline entry, and a back button
-// that returns to the start menu through the unified navigation callback.
+// per stream showing its current level, the statusline entry, the delivery entry, the
+// harness entry, and a back button that returns to the start menu through the
+// unified navigation callback.
 func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
@@ -688,8 +689,8 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 		t.Fatalf("SendDetailMenu: %v", err)
 	}
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 5 {
-		t.Fatalf("expected 5 keyboard rows (the two stream levels each on their own row, status line, delivery, back), got %v", ft.lastMarkup)
+	if !ok || len(rows) != 6 {
+		t.Fatalf("expected 6 keyboard rows (the two stream levels each on their own row, status line, delivery, harness, back), got %v", ft.lastMarkup)
 	}
 	found := map[string]string{}
 	for _, row := range rows {

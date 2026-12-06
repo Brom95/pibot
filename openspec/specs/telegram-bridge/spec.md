@@ -1642,10 +1642,12 @@ interruption, so a half-finished run is never the last word the user receives.
 
 ### Requirement: The daemon starts the pi CLI the deployment manages
 
-The system SHALL default its pi CLI path to the managed Pi launcher of the deployment rather than to a copy
-of pi's distribution under a particular Node version, so that updating pi cannot leave the daemon aimed at
-a path the update removed. The configured value and the `PI_CLI_PATH` environment variable keep their
-precedence, and the agent child is still started in RPC mode.
+The system SHALL default the CLI path of the selected harness to the command name the deployment
+manages rather than to a copy of the harness distribution under a particular Node version, so that
+updating the harness cannot leave the daemon aimed at a path the update removed. The selected
+harness is the one the reader names in the runtime configuration; the configured value and the
+`PI_CLI_PATH` environment variable keep their precedence, and the agent child is still started in
+RPC mode.
 
 #### Scenario: Updating pi leaves no dead path behind
 
@@ -3274,3 +3276,22 @@ When the user confirms the deletion of a project, the system SHALL remove every 
 
 - **WHEN** the user confirms the deletion of a project
 - **THEN** the message the deletion was confirmed on is redrawn as the project browser without the deleted project, and no intermediate word is left on it
+
+### Requirement: The reader selects the agent harness in the runtime configuration
+
+The system SHALL let the reader name which agent harness the daemon runs - `pi` or `omp` - through the runtime configuration field `harness` or the `PIBOT_HARNESS` environment variable, defaulting to `pi`, and SHALL start the selected harness's CLI in RPC mode. An explicitly configured `piCliPath` or `PI_CLI_PATH` value keeps its precedence over the selection.
+
+#### Scenario: omp is selected
+
+- **WHEN** the runtime configuration or the environment names `omp` as the harness and no CLI path is configured explicitly
+- **THEN** the daemon starts `omp` in RPC mode, and the journal names the executable the search path resolved the name to
+
+#### Scenario: An explicit CLI path outranks the selection
+
+- **WHEN** the harness is named and `piCliPath` or `PI_CLI_PATH` also names a CLI
+- **THEN** the daemon starts the explicitly named CLI, and the selection changes nothing about it
+
+#### Scenario: An unknown harness value is refused with its replacement named
+
+- **WHEN** the configuration or the environment names a harness value the system does not know
+- **THEN** the daemon starts the default harness, and the journal names the value it refused and the harness it started instead

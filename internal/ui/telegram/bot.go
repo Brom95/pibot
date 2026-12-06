@@ -660,14 +660,24 @@ type Settings struct {
 	MaxSessions           int
 	LogFile               string
 	TempDir               string
+	// Harness carries the reader's agent-harness selection and Harnesses the harnesses this machine
+	// has, both restated by the wiring from the side that owns the settings file (row 3.1 of
+	// pibot-selects-its-agent-harness): the settings menu offers what the machine has, and a tap is
+	// written back through SettingsStore.
+	Harness   string
+	Harnesses []string
 }
 
-// SettingsStore hands back the one setting this side learns from the traffic: the id of the user
-// allowed to speak to it. The store writes the settings where they came from, and answers with
-// ErrNoSettingsFile when they came from no file at all - a refusal this side logs rather than treats
-// as a failure, exactly as it did while it held the settings file itself.
+// SettingsStore hands back the settings this side learns from the traffic: the id of the user
+// allowed to speak to it, and the harness selection a settings tap states. The store writes the
+// settings where they came from, and answers with ErrNoSettingsFile when they came from no file at
+// all - a refusal this side logs rather than treats as a failure, exactly as it did while it held the
+// settings file itself.
 type SettingsStore interface {
 	KeepAllowedUser(userID int64) error
+	// KeepHarness states the harness selection this side learned from a tap and asks the wiring to
+	// write it back where the settings came from (row 3.1 of pibot-selects-its-agent-harness).
+	KeepHarness(harness string) error
 }
 
 // ErrNoSettingsFile says the settings this side was handed came from no file, so asking for them to be
@@ -2749,6 +2759,10 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.SendCadenceMenu(ctx, cb.Message.Chat.ID, cb)
 	case "cadence-set":
 		return b.handleCadenceSet(ctx, cb, n.ID)
+	case "harness-menu":
+		return b.SendHarnessMenu(ctx, cb.Message.Chat.ID, cb)
+	case "harness-set":
+		return b.handleHarnessSet(ctx, cb, n.ID)
 	// The switch control of the statusline submenu: the state it names is the state it does not currently hold,
 	// so the mark on it and the value it stores agree.
 	case "statusline-toggle":
@@ -3130,6 +3144,7 @@ func (b *Bot) detailMenuRows(levels manager.DetailLevels) []Row {
 		Row{Button{Text: StreamLevelLabel(DetailStreamToolsShort, detailLevelCode(levels.ToolAction)), CallbackData: DetailActionCallback(detailStreamToolAction), StylePrimary: false}},
 		Row{Button{Text: Sentence(StatusLineSubmenu), CallbackData: StatuslineActionCallback(), StylePrimary: true}},
 		Row{Button{Text: Sentence(CadenceSubmenu), CallbackData: CadenceActionCallback(), StylePrimary: true}},
+		Row{Button{Text: Sentence(HarnessSubmenu), CallbackData: HarnessActionCallback(), StylePrimary: true}},
 		Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenStart), StylePrimary: true}},
 	}
 	return rows
@@ -3224,6 +3239,58 @@ func (b *Bot) handleCadenceSet(ctx context.Context, cb *telegram.TelegramCallbac
 		return b.SendCadenceMenu(ctx, chatID, cb)
 	}
 	return b.SendCadenceMenu(ctx, chatID, cb)
+}
+
+// SendHarnessMenu shows the harness submenu: the harnesses this machine has, the one the daemon is set
+// to start marked, and the note that a restart applies the selection (row 3.2 of
+// pibot-selects-its-agent-harness). The press that led here, when there was one, names the message this
+// screen is redrawn on.
+func (b *Bot) SendHarnessMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
+	return b.drawMenuScreen(ctx, cb, chatID, HarnessMenu(b.cfg.Harness, b.cfg.Harnesses), b.harnessMenuRows())
+}
+
+// harnessMenuRows builds the harness submenu: one row per harness this machine has, each carrying the
+// harness name the tap writes into the settings, plus the way back to the settings menu.
+func (b *Bot) harnessMenuRows() []Row {
+	rows := make([]Row, 0, len(b.cfg.Harnesses)+1)
+	for _, h := range b.cfg.Harnesses {
+		rows = append(rows, Row{Button{Text: MarkedControl(h, h == b.cfg.Harness), CallbackData: HarnessSetActionCallback(h), StylePrimary: true}})
+	}
+	rows = append(rows, Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenDetail), StylePrimary: true}})
+	return rows
+}
+
+// handleHarnessSet writes the harness the reader tapped into the settings and re-shows the submenu so the
+// mark moves to the choice now held. A name this machine does not have is not absorbed: the submenu is
+// sent again and the log keeps what arrived. The selection applies on the next start - the submenu's own
+// line says so - because the daemon starts its CLI at launch.
+func (b *Bot) handleHarnessSet(ctx context.Context, cb *telegram.TelegramCallbackQuery, harness string) error {
+	chatID := cb.Message.Chat.ID
+	if !b.harnessInstalled(harness) {
+		log.Printf("bot: harness press chat %d named a harness this machine does not have: %q", chatID, harness)
+		return b.SendHarnessMenu(ctx, chatID, cb)
+	}
+	if b.store == nil {
+		log.Printf("bot: harness press chat %d, but this bridge holds no settings store to write the selection to", chatID)
+		return b.SendHarnessMenu(ctx, chatID, cb)
+	}
+	if err := b.store.KeepHarness(harness); err != nil {
+		log.Printf("bot: harness press chat %d: %v", chatID, err)
+		return b.SendHarnessMenu(ctx, chatID, cb)
+	}
+	b.cfg.Harness = harness
+	return b.SendHarnessMenu(ctx, chatID, cb)
+}
+
+// harnessInstalled says whether the harness a tap named is one this machine has - the list the submenu
+// was drawn from. A name outside it is refused rather than written, the way a value naming no cadence is.
+func (b *Bot) harnessInstalled(harness string) bool {
+	for _, h := range b.cfg.Harnesses {
+		if h == harness {
+			return true
+		}
+	}
+	return false
 }
 
 // SendDetailLevelMenu shows the level submenu for a single stream, offering

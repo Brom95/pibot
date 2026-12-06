@@ -7,12 +7,18 @@ import (
 // recordingSettingsStore is the wiring's stand-in: it says what it was asked to remember, and can
 // refuse the way the wiring refuses when the settings it holds came from no file.
 type recordingSettingsStore struct {
-	kept []int64
-	err  error
+	kept          []int64
+	harnessesKept []string
+	err           error
 }
 
 func (s *recordingSettingsStore) KeepAllowedUser(userID int64) error {
 	s.kept = append(s.kept, userID)
+	return s.err
+}
+
+func (s *recordingSettingsStore) KeepHarness(harness string) error {
+	s.harnessesKept = append(s.harnessesKept, harness)
 	return s.err
 }
 
