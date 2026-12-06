@@ -41,9 +41,14 @@ The installer asks for the bot token on the prompt (paste the BotFather token), 
 - builds the binary into `~/.local/bin/pibot`;
 - writes the runtime settings file `~/.pi/agent/pibot.json` (mode 600) with your token;
 - writes and starts the systemd user unit `pibot.service`;
-- installs the pi agent extensions this repository ships (the workbench and the reader-question door)
-  and the machine-wide agent rules they declare - skip this with `--no-agent-extensions`;
+- installs the pi agent extension this repository ships - the bridge integration: the
+  reader-question door, the journal reader, the one host restart - and the machine-wide agent rules
+  they declare - skip this with `--no-agent-extensions`. The workbench is a separate project
+  (pi-workbench) with its own installer; pibot's installer does not carry it;
 - smoke-checks the token against Telegram's `getMe` and fails loudly if it does not answer.
+
+Right after the install, message the bot yourself: it answers no one until the first contact fixes
+you as its user - [Who may talk to the bot](#who-may-talk-to-the-bot).
 
 Re-running the installer updates the binary and the unit and leaves an existing settings file
 untouched. Other useful modes:
@@ -144,6 +149,10 @@ Pushing a tag like `v1.0.0` triggers the release workflow
 arm64, packs each into a `.tar.gz` (Linux) or `.zip` (Windows), and attaches them to the GitHub
 release with generated notes.
 
-The installer and the daemon's service-shaped doors (the systemd unit, `/restart`'s rebuild, the
-drain) are Linux features. The Windows artifact carries the same bridge; on Windows it stops on
-Ctrl+C, and the restart door has no service manager to drive.
+The bash installer and the daemon's service-shaped doors (the systemd unit, `/restart`'s rebuild,
+the drain timing) are Linux features. A Windows machine installs the bridge the plain way: unpack
+`pibot-windows-amd64.exe.zip`, put the settings file at
+`%USERPROFILE%\.pi\agent\pibot.json` (or point `PI_CONFIG_FILE` at one), and run `pibot.exe` -
+the bridge, the first-contact user lock and the chat commands all work; Ctrl+C stops it. On Windows
+set `logFile` (or `PI_LOG_FILE`) to a path of your drive: the default names `/tmp`. The Windows
+binary is measured by compilation; no Windows host has run it.
