@@ -132,3 +132,18 @@ journalctl --user -u pibot -f    # follow the journal
 The unit drains a restart instead of cancelling it: it gets up to 120 seconds to finish the answer in
 flight before systemd stops it, which is why `TimeoutStopSec` in the unit is longer than the drain
 window.
+
+## Releases
+
+Releases follow semantic versioning: `vMAJOR.MINOR.PATCH` tags - MAJOR when a change breaks the
+reader's machine or settings, MINOR when a capability is added without breaking either, PATCH for a
+fix.
+
+Pushing a tag like `v1.0.0` triggers the release workflow
+(`.github/workflows/release.yml`): it builds the `pibot` binary for Linux and Windows on amd64 and
+arm64, packs each into a `.tar.gz` (Linux) or `.zip` (Windows), and attaches them to the GitHub
+release with generated notes.
+
+The installer and the daemon's service-shaped doors (the systemd unit, `/restart`'s rebuild, the
+drain) are Linux features. The Windows artifact carries the same bridge; on Windows it stops on
+Ctrl+C, and the restart door has no service manager to drive.
