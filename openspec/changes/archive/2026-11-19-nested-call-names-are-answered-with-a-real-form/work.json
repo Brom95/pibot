@@ -1,0 +1,50 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "All three rows closed with measured evidence (1ac0616 and its tests); the change is finished work waiting on the reader's named word to archive.",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T17:15:16Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T14:53:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "paused",
+        "reason": "All three rows are closed with their measured evidence and the fix is committed (1ac0616 with its tests taken red first); what remains is the archive, which is the reader's named word and not this side's to take. Until then this change holds no active goal, so the project's active goal belongs to the change still being worked.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T15:28:42Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "paused",
+        "reason": "All three rows are closed with their measured evidence and the fix is committed (1ac0616, its tests taken red first); what remains is the archive, which is the reader's named word and not this side's to take. Until then this change holds no active goal, so the project's active goal belongs to the change still being worked.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T15:28:59Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (All three rows are closed with their measured evidence and the fix is committed (1ac0616, its tests taken red first); what remains is the archive, which is the reader's named word and not this side's to take. Until then this change holds no active goal, so the project's active goal belongs to the change still being worked.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T16:05:21Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ef67-d0f2-712e-9885-1d63f394bc10"
+      }
+    ]
+  },
+  "tasks": {}
+}

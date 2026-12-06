@@ -1,0 +1,69 @@
+{
+  "goal": null,
+  "tasks": {
+    "4.1": {
+      "files": [
+        "openspec/changes/merge-the-docs-the-bridge-and-its-interfaces-carry/specs/agent-message-streaming/spec.md",
+        "internal/agent/live.go"
+      ],
+      "notes": [
+        "the comment this requirement replaces is quoted at internal/agent/live.go:119-121 (NoticeWords)",
+        "the paused change the-run-stream-stays-live-and-each-block-is-sent-once is the one that will modify this heading",
+        "no Go file is edited by this row"
+      ]
+    },
+    "4.2": {
+      "files": [
+        "openspec/changes/merge-the-docs-the-bridge-and-its-interfaces-carry/specs/agent-stream-reports/spec.md",
+        "openspec/changes/merge-the-docs-the-bridge-and-its-interfaces-carry/specs/agent-message-streaming/spec.md",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "the code half is already true: internal/ui/telegram/bot.go:4632 fills the buffer only under if !eachBlock, and :4638-4643 names what it gathers - thinking, tool actions, reports and section anchors",
+        "a per-block chat fills no accumulator at all (bot.go:4629-4631)",
+        "the MODIFIED body of agent-stream-reports stays under the 500-character bound the strict check warns at"
+      ]
+    },
+    "4.3": {
+      "files": [
+        "openspec/changes/merge-the-docs-the-bridge-and-its-interfaces-carry/specs/message-slot-coalescing/spec.md"
+      ],
+      "notes": [
+        "REMOVED + ADDED, not MODIFIED: a MODIFIED delta must copy the heading it replaces, and both headings are the defect",
+        "precedent quoted from 2026-12-03-the-chat-chooses-15-or-30-second-delivery-windows (its design D6 retired and re-added the buffer requirement)",
+        "measured limit: the archive rewrites requirement text only - the Purpose line of this spec still reads fixed 30-second slots because 2026-12-03 changed bodies and left it"
+      ]
+    },
+    "4.4": {
+      "files": [
+        "openspec/changes/merge-the-docs-the-bridge-and-its-interfaces-carry/specs/telegram-bridge/spec.md",
+        "internal/ui/telegram/render_blocks.go"
+      ],
+      "notes": [
+        "measured 2026-12-04: no match for expandable_blockquote in internal/ui/telegram/ or internal/telegram/",
+        "details blocks at internal/ui/telegram/render_blocks.go:66, :296, :483, :537 and internal/ui/telegram/bot.go:4930",
+        "the surviving contract is Deliver agent thinking as collapsible block in the same capability"
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T04:54:08Z",
+      "set_by": "the reader",
+      "reason": "the reader gave his word on this explore on 2026-12-04 and named the order himself: \"Сначала merge\" for this change against the-run-stream-stays-live-and-each-block-is-sent-once, and \"Я даю разрешение на все, вешай цель на то, над чем сейчас работаешь\" for the goal. Findings he was shown: 4859 lines of delivery text across six capabilities (telegram-bridge 3181/153, agent-message-streaming 858/43, run-interruption 452/16, chat-detail-settings 218/17, agent-stream-reports 83/5, message-slot-coalescing 67/4); three capabilities state opposite things about whether a report joins the window buffer; the cadence stands in three homes with one stale requirement title (\"Accumulate blocks into a 30-second slot\" over a body that reads 15 or 30 seconds); telegram-bridge carries two different render contracts for thinking (details block open in the live stream vs expandable_blockquote with a one-line placeholder); and the rule that a reader is shown only a finished piece of working text stands today as a code comment at internal/agent/live.go:119-121, not as a requirement."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: the reader gave his word on this explore on 2026-12-04 and named the order himself: \"Сначала merge\" for this change against the-run-stream-stays-live-and-each-block-is-sent-once, and \"Я даю разрешение на все, вешай цель на то, над чем сейчас работаешь\" for the goal. Findings he was shown: 4859 lines of delivery text across six capabilities (telegram-bridge 3181/153, agent-message-streaming 858/43, run-interruption 452/16, chat-detail-settings 218/17, agent-stream-reports 83/5, message-slot-coalescing 67/4); three capabilities state opposite things about whether a report joins the window buffer; the cadence stands in three homes with one stale requirement title (\"Accumulate blocks into a 30-second slot\" over a body that reads 15 or 30 seconds); telegram-bridge carries two different render contracts for thinking (details block open in the live stream vs expandable_blockquote with a one-line placeholder); and the rule that a reader is shown only a finished piece of working text stands today as a code comment at internal/agent/live.go:119-121, not as a requirement.",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T04:54:08Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf"
+    }
+  ]
+}

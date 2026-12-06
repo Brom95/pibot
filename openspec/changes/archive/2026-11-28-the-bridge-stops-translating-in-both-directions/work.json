@@ -1,0 +1,33 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 3.1",
+    "at": "2026-11-28",
+    "set_at": "2026-11-28T04:23:04Z",
+    "set_by": "agent",
+    "holder": "01a21de7-5eb9-72f1-b007-ba9d43130088",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "The delta was written in the previous run and committed (f22848b); the MODIFIED block keeps its migration scenario because the validator refuses a modified requirement that drops a scenario the spec holds - design decision 3 records that, and its body now says a leftover translator section goes nowhere."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "openspec/changes/the-bridge-stops-translating-in-both-directions/specs/layer-boundaries/spec.md",
+        "openspec/specs/layer-boundaries/spec.md",
+        "architecture_test.go",
+        "internal/app/replaceability_test.go"
+      ],
+      "notes": [
+        "The guard test TestTheSpecTableNamesEveryEdgeTheGuardCarries compares the two Go guard tables against the table in the capability spec, so the row for the removed package leaves both at the same time."
+      ]
+    }
+  }
+}

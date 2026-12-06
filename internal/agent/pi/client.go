@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
@@ -122,6 +121,11 @@ type Client struct {
 	pending   map[string]chan rpcReply
 	listeners []func(map[string]any)
 	stopped   bool
+	// framesRead counts the protocol lines this client has read from the process, and exited says the
+	// process is gone. A raise that gives up reports both, because a timeout says different things when
+	// nothing came back, when something else came back, and when the process is no longer there.
+	framesRead int
+	exited     bool
 	// onExit, when set, runs once the underlying pi process has exited.
 	onExit func()
 	// dialogHost, when set, receives a question the agent asked its reader and returns the
@@ -280,22 +284,16 @@ func piCommand(ctx context.Context, cliPath string, args []string, cwd string) (
 	}
 	cmd := exec.CommandContext(ctx, exe, argv...)
 	cmd.Dir = cwd
-	// The adapter owns the processes its child starts, not only the child itself. An agent that
-	// spawns a tool or a server of its own leaves those descendants in the child's process group, and a
-	// daemon that kills only the direct child hands them to the supervisor: measured live, a ripwire
-	// process outlived the session process that started it and was killed by systemd at the end of the
-	// stop job rather than by the process that created it.
-	//
-	// Setpgid makes the child the leader of a group that contains exactly the adapter's subtree, which
-	// is what makes a signal to the group safe - it cannot reach the daemon, because the daemon is not
-	// in it - and what makes Cancel reach everything the child started. Without Setpgid the child sits
-	// in the daemon's own group, and a group signal would be a self-kill.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// The adapter owns the processes its child starts, not only the child itself: the child leads a
+	// group that contains exactly its own subtree, which is what makes a cancel to the group safe and
+	// complete. How the group is made and how it is asked to end is the platform's answer
+	// (process_unix.go, process_windows.go).
+	setChildProcessGroup(cmd)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return os.ErrProcessDone
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		return cancelChild(cmd.Process.Pid)
 	}
 	// Bounded on purpose: a child that ignores the shutdown signal is terminated by os.Process.Kill
 	// after this delay rather than holding the process open (os/exec, Cmd.WaitDelay).
@@ -343,11 +341,17 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 		// Whatever the child left without a trailing newline dies with it unless this drains it; the
 		// tail stays available to the owner through StderrTail for the exit answer.
 		stderr.flushStderrTail()
-		// The record that says the process is gone carries the tail of its error stream: the lines are
-		// logged as they arrive, and a death can still outrun the last of them. Written only when the
-		// child actually spoke, so a quiet process leaves no line behind.
-		if tail := strings.TrimSpace(stderr.StderrTail()); tail != "" {
-			log.Printf("pibot: %s ended; its error stream tail follows: %s", stderr.label(), tail)
+		// The record that the process is gone names the process and stops there, and it is written only
+		// when the child actually spoke, so a quiet process leaves no line behind. The tail of the stream
+		// is not printed into this line: every complete line of it was already logged as it arrived
+		// (stderrSink.Write), the owner reads the kept bytes through StderrTail, and journald splits a
+		// multi-line write at its newlines - so re-printing the tail made one extension line stand twice
+		// in the daemon journal, the copies after the first arriving without the daemon's prefix and
+		// without a stamp, which read as a second writer of the same sentence. Measured over an accepted
+		// self-restart act (row 6.11) and removed here (row 6.12 of
+		// the-bridge-says-everything-in-english-and-says-less-on-a-restart).
+		if strings.TrimSpace(stderr.StderrTail()) != "" {
+			log.Printf("pibot: %s ended", stderr.label())
 		}
 		// The process is gone, so no response line can ever arrive for a request still waiting
 		// on it. Release those senders first, with the identity that says so, and only then tell
@@ -355,6 +359,7 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 		// session whose senders have already been answered.
 		c.releasePending(ErrProcessGone)
 		c.mu.Lock()
+		c.exited = true
 		fn := c.onExit
 		c.mu.Unlock()
 		if fn != nil {
@@ -390,6 +395,9 @@ func (c *Client) handleLine(line string) {
 	if strings.TrimSpace(line) == "" {
 		return
 	}
+	c.mu.Lock()
+	c.framesRead++
+	c.mu.Unlock()
 	var raw map[string]any
 	if err := json.Unmarshal([]byte(line), &raw); err != nil {
 		return
@@ -521,31 +529,6 @@ func (c *Client) releasePending(err error) {
 	c.mu.Unlock()
 	for _, ch := range waiters {
 		ch <- rpcReply{err: err}
-	}
-}
-
-// endChildGroup ends a started child and asks its group to end with it, giving the child the grace it
-// needs to close the processes it spawned. A child that ignores the ask gets the hard signal, and a
-// child with no group of its own gets the direct kill. The grace is a parameter rather than a constant
-// because the two callers mean different things by it: a retiring client gives the child its measured
-// window (retireChildGrace), while a cut that is out of options has only the room it took back from its
-// own ceiling (cutValveEscalation).
-func endChildGroup(pid int, grace time.Duration) {
-	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
-	}
-	const poll = 100 * time.Millisecond
-	for waited := time.Duration(0); waited < grace; waited += poll {
-		if syscall.Kill(pid, 0) != nil {
-			return
-		}
-		time.Sleep(poll)
-	}
-	if syscall.Kill(pid, 0) != nil {
-		return
-	}
-	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 }
 
@@ -801,6 +784,21 @@ func (c *Client) GetState(ctx context.Context) (*RpcResponse, error) {
 
 // SessionInfo returns the current session file path and id via get_state.
 // new_session only returns {cancelled}, so the reference must be captured here.
+// ChannelState says what the channel to this client's process produced and whether that process is still
+// there: how many protocol lines were read, whether the process exited, and the tail of its error stream.
+// A raise that gives up reports it, because three different failures - a process that is gone, a process
+// that says nothing, and a process that says something other than the reply asked for - all arrive at the
+// caller as the same timeout.
+func (c *Client) ChannelState() (framesRead int, exited bool, stderrTail string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	tail := ""
+	if sink, ok := c.stderr.(*stderrSink); ok && sink != nil {
+		tail = strings.TrimSpace(sink.StderrTail())
+	}
+	return c.framesRead, c.exited || c.stopped, tail
+}
+
 func (c *Client) SessionInfo(ctx context.Context) (sessionPath string, sessionID string, err error) {
 	resp, err := c.GetState(ctx)
 	if err != nil {
@@ -865,7 +863,7 @@ func (c *Client) GetAvailableThinkingLevels(ctx context.Context) (*RpcResponse, 
 }
 
 func (c *Client) SetSteeringMode(ctx context.Context, mode string) (*RpcResponse, error) {
-	return c.Send(ctx, map[string]any{"type": "set_steering_mode", "mode": mode})
+	return c.Send(ctx, SteeringModeCommand(mode))
 }
 
 func (c *Client) SetFollowUpMode(ctx context.Context, mode string) (*RpcResponse, error) {

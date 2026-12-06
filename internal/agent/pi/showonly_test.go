@@ -17,6 +17,17 @@ import (
 // answer frame is ever written for a method that waits for nothing, and a reader is not turned into a
 // status bar - terminal chrome (a widget, a window title, an editor buffer) is not a message, while a
 // status the asking side restates every turn is one line and not a stack of them.
+// publishRecorder is the centre's published-status door as this test reads it: it keeps what was handed over,
+// in the order it was handed, and never messages anything.
+type publishRecorder struct {
+	sink *[]string
+}
+
+func (p publishRecorder) PublishStatus(key, text string) error {
+	*p.sink = append(*p.sink, key+"|"+text)
+	return nil
+}
+
 func TestAOneWayShowRequestIsCarriedAsAConceptAndNeverAnswered(t *testing.T) {
 	reader := NewShowOnlyReader()
 
@@ -37,18 +48,22 @@ func TestAOneWayShowRequestIsCarriedAsAConceptAndNeverAnswered(t *testing.T) {
 		t.Fatalf("the adapter spelled a sentence into the block (%q); wording belongs to the interface that shows it", notice.Text)
 	}
 
-	status := reader.Block(map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": "Turn 3 running..."})
-	if status == nil || status.Report.Kind != contract.ReportAgentStatus {
-		t.Fatalf("a status line the asking side set carried %v, want a status report", status)
+	// A published status is not something a reader is messaged about: it stands in the chat's status line, held by
+	// the centre. The reader hands it to the centre's door and carries no block for it - restated, changed or
+	// cleared - because the centre replaces one part rather than stacking messages (row 1.2 of
+	// the-status-an-extension-publishes-reaches-the-one-live-line).
+	var published []string
+	withDoor := NewShowOnlyReaderWithPublisher(publishRecorder{sink: &published})
+	for _, text := range []string{"Turn 3 running...", "Turn 3 running...", "Turn 4 running...", ""} {
+		if block := withDoor.Block(map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": text}); block != nil {
+			t.Fatalf("a published status arrived as a block (%+v); a published status belongs to the status line", block)
+		}
 	}
-	if again := reader.Block(map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": "Turn 3 running..."}); again != nil {
-		t.Fatalf("a status restated unchanged reached the reader twice; a status bar would arrive as a stack of identical messages")
+	if len(published) != 4 {
+		t.Fatalf("the centre was handed %d published status(es) %v, want one hand per record the asking side sent", len(published), published)
 	}
-	if changed := reader.Block(map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": "Turn 4 running..."}); changed == nil {
-		t.Fatalf("a status that changed was not carried at all: the reader keeps a line they already answered and never sees the new one")
-	}
-	if cleared := reader.Block(map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": ""}); cleared != nil {
-		t.Fatalf("clearing a status produced a message (%v); clearing is not news to a reader", cleared)
+	if published[3] != "goal|" {
+		t.Fatalf("the clear did not reach the centre as the key with an empty text: %q", published[3])
 	}
 
 	for _, chrome := range []map[string]any{

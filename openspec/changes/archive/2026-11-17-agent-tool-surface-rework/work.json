@@ -1,0 +1,121 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Assembled on the reader's word at 17:34 from this session's review of the tool surface; all four rows are workable now, while the other change's only open row belongs to the reader.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T12:09:32Z",
+    "set_by": "agent",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/journal-core.js",
+        "tools/agent-extensions/journal-core.test.mjs",
+        "tools/agent-extensions/journal.wiring.test.mjs",
+        "tools/agent-extensions/journal.live.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured 2026-11-17 14:27-14:28: count, then find, then find again, then around, then count with anchor:true for one question about draft-refusal lines; only the fifth answered it - 3 matched, 3 dropped as quoted payload.",
+        "The guard must not hide what it removed: both numbers stay in the answer, beside the window read and the program run.",
+        "Existing tests assert raw counts; each must state which reading it asks for rather than being retuned to the new number.",
+        "The payload trap is why the default flips: a phrase the caller wrote into a logged payload matches, and tonight three of six such matches were the session's own answer text.",
+        "The description of the tool already warns that a shown list is not the count and a ceiling says at least; that invariant survives the merge of around into find.",
+        "Live reading 2026-11-17 17:4x found a real defect the unit tests had never caught: the neighbourhood reading sliced the tail of the window it read (54 lines read, last 7 shown, the match's own line not among them), so the agent read a sequence that never happened around the event. The slice is now taken around the match's entry in actionAround, and the test 'the neighbourhood shown is the lines either side of the match, not the tail of the window read' guards it.",
+        "In journalAnswer the withdrawn `around` action must be checked BEFORE the generic unknown-action line, or the teaching refusal never arrives: the generic branch matched first and the wiring test saw only 'unknown action'.",
+        "The refusal keeps the leading words 'unknown action' so the wiring's existing refusal detector (/^unknown action/) still marks it refused; do not reword that prefix without changing the detector."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/journal-core.js",
+        "tools/agent-extensions/journal-core.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "go version -m over the artifact prints vcs.revision and vcs.modified; the modified flag can be honest (an uncommitted documentation tree), and the answer names it as stamped rather than claiming a clean build.",
+        "The agent-side half is already computed in this extension's reboot notice: the loaded copy md5 and the host start stamp. Tonight: 14:25:21 loaded 52b47b7b against a host started 14:21:14, with build stamps read at 14:24:37 and 14:24:38.",
+        "Do not add a tool for this: the state reading already resolves the artifact path from the unit and already reads the artifact bytes for the marker question.",
+        "Keep the trace rule - the answer names the program it ran, so the revision and the md5 are each traceable to a command."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Measure the whole file, not the tool objects: an extraction that walked per-tool spans undercounted twice tonight, missing descriptions defined in separate parameter-building functions and reporting openspec_work, service_journal and openspec_row_close as zero.",
+        "Tonight per tool, own description only: openspec_query 2502 characters, restart_own_host 1838 for a tool with one action, service_journal 103 with its 14 parameter descriptions as the shape to aim at.",
+        "What must survive a trim is the trap that was measured: openspec_query synonym note (2 of 14 refused calls were the same question asked twice, 127731 and 25508 characters); restart_own_host (one measured no-op where the guard was prose); service_journal (a payload match is not signal).",
+        "A description is what makes a work row say: call this tool with this parameter. A trim that removes an argument meaning trades tokens for later refusals, so the failure message names the largest description and the prose before the traps.",
+        "The extension is installed machine-wide into every project, so the cost is multiplied by every session on the machine, not by this repository.",
+        "Use the reproducible method, not tonight's first figure: a balanced scan of every `description:` key in tools/agent-extensions/workbench.ts, counting the characters inside the string literals. It answers 66 keys and 24483 characters at HEAD before row 1.1, and 66 keys and 24854 characters after it. The 65-strings / 21607-characters figure quoted in the row's Verify line came from the span method that missed descriptions built outside the tool objects; correct the baseline in the Verify line rather than chasing the old number.",
+        "Row 1.1 made the surface BIGGER, by 371 characters: the `around` action and the opt-in `anchor` parameter are gone, but the `unanchored` escape and the find-with-around wording cost more than they saved. The budget row therefore has a real increase to pay for, and it comes from a row that removed an action and a parameter.",
+        "Largest five after row 1.1 (characters, line in workbench.ts): 2517 at 1180, 2346 at 1916 (service_journal), 1838 at 2020 (restart_own_host), 1572 at 1643, 1299 at 1477. Smallest: 55, 43, 32 - the parameter descriptions are the shape to aim at.",
+        "The test measures the objects buildTools returns (imported from workbench.ts), not spans of the file: the first extraction undercounted twice and reported 21607 across 65 strings, the figure this row's Verify line quotes. The honest baseline is 36721 characters for ten doors, about 9180 tokens, recorded at commit 40ad6a6.",
+        "Per-door cost from the passing measure() (description, parameters, guidelines, snippet): openspec_query 7846 (3069/2599/2046/132), openspec_work 7094 (2217/3193/1577/107), service_journal 5763 (2608/2169/831/155), openspec_write 3608, restart_own_host 3385 (1838/267/1144/136), openspec_change 2606, openspec_row_close 2057, openspec_project 1983, openspec_install_update 1322, openspec_install_state 1057.",
+        "Four descriptions sit over the 1800 cap and are the only prose the trims should touch: openspec_query 3069, service_journal 2608, openspec_work 2217, restart_own_host 1838. The reader's tap at 17:5x chose finishing the trims to the 34000 total and the 1800 cap.",
+        "The 30-day usage ranking of these doors: openspec_row_close 313, openspec_query 278, service_journal 81, openspec_work 63, openspec_change 58, openspec_write 19, restart_own_host 19, and zero for openspec_project, openspec_install_update, openspec_install_state.",
+        "Defect class to avoid while trimming: multi-line string concatenation in workbench.ts loses a space at each wrap unless the continuation literal starts with a space. Four runs were wasted on this on 2026-11-17, and one python splice wrote a block that failed to parse (tsc error at the description of openspec_query). Trims that rewrite a description go in through one splice per tool with the round-trip check in /tmp/splice_desc.py, or through edit calls that keep the leading space."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "The installer already holds the map: its check compares installed against source byte for byte and answers differs, same or absent, and names what it installed. Measured 2026-11-17 16:55: 0 differs, 16 up to date, the rules-file line reported installed and the extensions same.",
+        "The surfaces are machine-wide: the extension in the agent extensions directory, the skills in the agent skills directory, the rules file as the agent AGENTS.md. A session in any project reaches the same map.",
+        "Stamp the checkout path at install time and answer absent when it is not present; an invented path sends a session to edit the wrong tree.",
+        "A session working in another project has no door that writes rows into this repository, so this answer is what lets it record the source path in its own row notes instead of losing a defect found in the installed surface.",
+        "The harness-boundary seam is not crossed: the daemon installs nothing; the map comes from the reader running the installer himself."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
+        "tools/agent-rules/AGENTS.md",
+        "/home/brom/.pi/agent/extensions/workbench/index.ts",
+        "/home/brom/.pi/agent/AGENTS.md"
+      ],
+      "notes": [
+        "pi release 1.5.2, docs/extensions.md section \"Tool Exposure\" (read 2026-11-17): exposure \"deferred\" keeps a door registered and callable - a codemode script reaches it the moment it is registered - while leaving it undeclared to the model, and the built-in tool_search ranks undeclared doors and declares a match for the next call. namespace { name, aliases, description, instructions }: the description is listed under one heading, the instructions are not sent and are read with describeNamespace(name).",
+        "Measured 2026-11-17 over this machine's own session transcripts (48 files, 12 projects, 14732 tool calls, 30 days): openspec_project 0 calls, openspec_install_update 0, openspec_install_state 0. Their cost from the budget test's own measure(): 1983 + 1322 + 1057 = 4362 characters of the 36721 every request pays. Deferring them satisfies the 34000 total bound with no prose cut at all.",
+        "Measured in the same window: tool_search 119 calls and the MCP doors it found called over 200 times; codemode 2224 calls; pi_lens_activate_tools (a hand-made activation meta-tool) 0 calls. That is why this row adds no meta-tool and routes discovery through the built-ins.",
+        "Trap: pi warns once, not every time, when neither tool_search nor codemode is active and non-direct doors exist - then a deferred door is unreachable to the model. settings.json on this machine carries defaultTools [\"+codemode\", \"+tool_search\"] (read 2026-11-17). The visible doors' text must therefore name the hidden door's exact call, and the rules file already does for stores (openspec_project action=stores) and for init (openspec_project).",
+        "Wiring tests already quote sentences out of these descriptions (7.1, 7.2, 7.3, 13, 4.1, 6.1): when a hidden door's text moves into namespace instructions, the sentence a test quotes must move with it or the test moves, and the refusal that sends a caller to that door must keep naming it.",
+        "The deferral is installed: tools/agent-environment/agent-env.sh install reported the workbench copies `same` (5 identical, 0 differ, 0 absent) and the rules file installed (source and copy both md5 ffeb890b). Commits 8efdae2 (code) and b8553cd (record).",
+        "A NEW pi process is what loads the new surface; a running pi keeps the tools it started with. The process that wrote this note still sees all ten doors declared, so the live reading could not be done from it - the session was restarted for exactly that.",
+        "The live reading has two candidate paths and both must be tried, in this order: (1) tool_search with a query in the words an agent would type - \"openspec store list\", \"openspec templates\", \"openspec version update\" - which should declare the deferred door for the next call; (2) a codemode script calling tools.openspec_project({ action: \"stores\" }) directly, which works the moment the door is registered. Measured 2026-11-18: tool_search 119 calls and codemode 2224 calls over 30 days, so path 2 is the one the agent already walks.",
+        "What to read back after the restart before claiming anything: service_journal action=state answers the agent-side pair (installed copy md5 and write time against the answering process start). Quote that pair, then say which of the two paths the stores question took and how many calls it cost.",
+        "Guard already green and worth not breaking: the budget test's naming guard refuses a deferred door that no always-read text names; the rules paragraph in tools/agent-rules/AGENTS.md (\"Three OpenSpec doors are registered deferred...\") is what satisfies it. If that paragraph is ever trimmed, the guard goes red on purpose."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/journal.live.mjs",
+        "/home/brom/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/"
+      ],
+      "notes": [
+        "Measured 2026-11-18 14:06 in the process restarted for row 2.2: the installed copy is byte-identical to tools/agent-extensions/workbench.ts (md5 210839e7bb08f05acb8681db3744ec96), carries exposure \"deferred\" three times and the openspec_setup namespace, and the answering process started 14:06:10 after that file was written 14:00:43 - so the registration text is loaded.",
+        "All ten doors were nevertheless still declared to that resumed process: tool_search answered \"No matching tools found.\" to four different queries, including the exact name `openspec_project`. pi's own searchAndLoad (dist/extensions/tool-search/tool.js) filters candidates by isSearchable(exposure) AND !active.includes(name), so an empty candidate list is what an all-active session returns. The resumed session keeps its loadout because pi stores the initial prompt and tool set in the transcript's first system message - docs/extensions.md, \"Dynamic Tool Loading\".",
+        "The path that did work in one call: a codemode script calling tools.openspec_project({ action: \"stores\" }) returned {\"stores\": [], \"status\": []} with no search. A deferred door is callable from a script the moment it is registered, whatever the session's declared set looks like.",
+        "describeNamespace(\"openspec_setup\") answers from a codemode script with the class description and the instructions, which is how a script reaches the long guidance without the description carrying it.",
+        "What is still unmeasured, and this row exists to measure it: in a session that starts fresh after the deferral, how many of the extension's doors pi declares (expected: 7 declared of 10 registered) and what the request actually costs then. Do it in a NEW session (a new chat through the bridge, or a one-shot `pi -p` in this project directory), not in a resumed one.",
+        "Trap for whoever works it: the extension cannot read the declared set from a codemode script (ALL_TOOLS entries carry no exposure field here), so the count has to come from the extension's own session-start view (pi.getActiveTools() and pi.getAllTools()) and reach an answer or a log line, or from the transcript's tool entries."
+      ]
+    }
+  }
+}

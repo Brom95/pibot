@@ -1,0 +1,15 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T11:45:28Z",
+    "set_by": "agent",
+    "holder": "01a2177e-1816-75ef-ae6e-2f1ef60018d3",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {}
+}

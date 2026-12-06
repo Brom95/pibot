@@ -22,11 +22,27 @@ const MaxRows = 10
 // The number is reported, not enforced, for the same reason MaxRows is.
 const MaxButtonsPerRow = 1
 
+// DirectoryMaxRows is the row budget of a screen that lists a directory tree - the project picker, a file
+// listing, the projects screen - as opposed to a menu of actions. Row 1.2 of
+// the-directory-picker-walks-deeper-and-names-where-it-is gives it a longer column than a menu, on the reader's
+// word of 2026-11-20 that a page of the picker was too small («размер страницы в пагинации слишком маленький»):
+// a directory like /, 18 entries wide, paginated at 4 directories and never showed media on the page he was
+// given. A row is one control in either budget; only the number of rows changes, and the keyboard shape report
+// reads the budget of the screen that draws the keyboard (wire.go's Assemble takes it as an argument).
+const DirectoryMaxRows = 30
+
 // Validate reports what breaks the screen rule: a keyboard longer than the budget, or a row that carries
-// something other than one control.
-func Validate(rows []Row) error {
-	if len(rows) > MaxRows {
-		return fmt.Errorf("keyboard has %d rows, exceeds max %d", len(rows), MaxRows)
+// something other than one control. The budget is the one the screen that draws this keyboard states - MaxRows
+// for a menu, DirectoryMaxRows for a directory screen (row 1.2 of
+// the-directory-picker-walks-deeper-and-names-where-it-is) - so a longer column is not reported as a broken
+// screen, and a screen that really runs over is named with the budget it ran over.
+func Validate(rows []Row, budget ...int) error {
+	limit := MaxRows
+	if len(budget) > 0 {
+		limit = budget[0]
+	}
+	if len(rows) > limit {
+		return fmt.Errorf("keyboard has %d rows, exceeds the %d-row budget of this screen", len(rows), limit)
 	}
 	for i, row := range rows {
 		if len(row) > MaxButtonsPerRow {

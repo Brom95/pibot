@@ -45,6 +45,10 @@ func TestDeclaredCommandSetsAreThingsTheInterfaceOwns(t *testing.T) {
 		// daemon answers it - in two shapes, the command text and the tap on the start screen's emergency row -
 		// and not because a declaration felt like a good place to write a name (emergency-stop-for-runs row 8).
 		"reboot": 0,
+		// /files is told to the guard the way /name and /reboot were: it is in the set because this daemon answers it
+		// (Bot::HandleUpdate case "files"), and the spec chat-file-transfer requires the bridge to own a command that
+		// lists the files of the project the chat works in (files-travel-between-the-chat-and-the-project row 2.1).
+		"files": 0,
 	}
 	offered := map[string]bool{}
 	for _, set := range [][]Command{home, session} {

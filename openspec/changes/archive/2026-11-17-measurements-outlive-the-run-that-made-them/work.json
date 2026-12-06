@@ -1,0 +1,150 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Row 4.1 is carried in this chat, which has a shell: the scan over the newest session, the extension suite and the surface-pair reading are all runnable here. The block was set by a nested probe session whose shell I withheld myself, and a nested session does not own the parent change's goal.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T16:54:43Z",
+    "set_by": "agent",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": [
+      {
+        "state": "active",
+        "reason": "The session analysis named four reworks of existing tools and norms; the reader told the run to open the change and write the artifacts.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T15:59:19Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "The only open row, 4.1, asks for three readings that all need a shell - the scan over the newest real session, the extension test suite, and the md5 of the installed workbench index against a fresh process's start time. This chat's surface has no exec door: ALL_TOOLS names 20 doors and none runs a command, and two tool_search queries for one found nothing. The change waits for a run taken where a shell is present.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T16:49:31Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ea65-5a02-7167-a990-bbdff22adc2b"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "The loadout entry's shape has not been read yet: probe the newest JSONL under ~/.pi/agent/sessions/ before writing any classifier.",
+        "The scan already walks toolCall and toolResult entries and prints four numbers per window; extend it, do not write a second walker.",
+        "Session files live under ~/.pi/agent/sessions/<project-slug>/*.jsonl; this project's newest is 21 MB, so keep the reading streaming.",
+        "Measured on this machine before any code: the newest transcript holds 5 848 entries and NONE carries a tool set - entry 1 is type=session with keys type,version,id,timestamp,cwd. So declared is fixture-testable but reads 'not recorded' for every real session here.",
+        "Consequence for the answer's shape: registered comes from the repository's own registry list, called from toolCall blocks, declared only from an entry that exists; the three numbers must not be printed as if they had one source.",
+        "Grep for exposure, deferred, availableTools, activeTools found nothing tool-shaped in the file - do not go looking again on this pi 1.5.2 install."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "Three sources, three labels: declared from the loadout entry, called from toolCall blocks, registered from the eleven-name list the loader test in tools/agent-extensions/workbench.wiring.test.mjs holds to.",
+        "Trap: a resumed session restores the declared set of its own transcript - measured 2026-11-17 as 10 of 11 declared while 11 were registered. Do not read one session's set as the machine's.",
+        "agent_surface action counts answers this question for the RUNNING process only; that answer must not be merged into the transcript figures."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "Match pi -p / pi --print only at the command position; the file header of session-scan.mjs already records two classifier traps (a program name anywhere in a command, another tool's error text as a refusal).",
+        "Do not follow into the nested transcript: the last probes produced two sessions with different tool surfaces, and merging them into the parent window would make one number mean two machines.",
+        "Last night's probe cost 3 runs of this shape (CrossPost, /tmp/cpb with --deny-tools read,edit,bash,...); the scan counted each as one bash call."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "openspec/changes/measurements-outlive-the-run-that-made-them/research-reach-2026-11-17.md",
+        "tools/measure/session-scan.mjs"
+      ],
+      "notes": [
+        "The figures to re-take, taken from a script that is now gone: 48 transcripts, 12 projects, 14 732 tool calls over 30 days; openspec_project, openspec_install_state and openspec_install_update 0 calls each, costing 1983 + 1322 + 1057 = 4362 characters of the 36 721.",
+        "The dead script was /tmp/surface_usage.mjs: do not look for it, and do not quote its numbers as re-runnable.",
+        "tool_search is the other half of the reach story: 119 calls in the same window, and pi_lens_activate_tools 0 - the reason this change adds no meta-tool.",
+        "Already printed by the widened tool on 2026-11-17, one project's directory (13 sessions): 11 of 29 tools registered by the source, 3 deferred; declared not recorded for 13 of 13; openspec_project / openspec_install_state / openspec_install_update called 0 times each.",
+        "The run to quote in the note covers every session directory under ~/.pi/agent/sessions/ (the --<project>-- ones), not one project: that is what makes the 30-day claim re-runnable.",
+        "Reading is heavy (this project's newest transcript is 21 MB, 13 files here): run it once, capture the output, and do not re-run per row.",
+        "The note carries the window and the counts; the run that re-takes them is: node tools/measure/session-scan.mjs --reach <each --project-- dir>, registry read from tools/agent-extensions/workbench.ts.",
+        "Measured window: 56 transcripts, 15 project directories, 2026-10-16 to 2026-11-17 (33 days). The three deferred planning doors: 0 calls each.",
+        "The cost half comes from the budget test's printed line (declared 30593 characters over 7 doors, about 7648 tokens, bound 34000; 4 deferred doors carry 6839) - quote the test, not this note, for a cost claim.",
+        "declared is NOT readable from any transcript on this pi: 0 of 56 sessions record a tool set. Never quote a declared figure for a past session; the live agent_surface counts answer is the only one.",
+        "The figures from the dead /tmp/surface_usage.mjs are named in the note as not re-runnable, so nobody cites them again.",
+        "The run is heavy (56 transcripts, one 21 MB): run it once, keep the output, do not re-run it per row."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-provenance.test.mjs"
+      ],
+      "notes": [
+        "pi's tool entries carry sourceInfo.path; a built-in tool's path lies inside the harness package, so take the directory the built-ins share - never a constant.",
+        "The remembered path that failed twice in one run was /media/brom/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent/dist; the machine's copy is under /home/brom/.pi/agent/install/releases/1.5.2/... - say the second only because it was read.",
+        "Trap: the budget test bounds any description at 1800 characters and agent_surface sits at 1797. Put the new fact in the answer text, not in the description."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-skills/review-agent-tools/SKILL.md",
+        "tools/agent-skills/install.sh",
+        "/home/brom/.pi/agent/skills/review-agent-tools/SKILL.md"
+      ],
+      "notes": [
+        "The probe to quote was run in another project (the CrossPost checkout, and a /tmp/cpb copy of a real repo) with read, edit and bash denied, so the only way out was the door itself.",
+        "The skill is installed machine-wide from this repository; the installed copy is what every project's sessions read, so the edit belongs to the source file and the installer check is the proof it landed.",
+        "Keep it a paragraph, not a new tool: the skill already forbids standing routing or measuring apparatus.",
+        "Measured by the widened instrument: this session started 4 nested harness sessions - three of them timeout 420 pi -p --exclude-tools read,edit,write,bash,ls,grep,find in the CrossPost checkout, one timeout 600 pi -p in /tmp/pibot-surface-probe.",
+        "The paragraph should say the probe is wrapped in timeout on this machine, and that a probe started from inside a codemode script leaves no toolCall of its own in the transcript - a review that counts nested runs from bash calls alone reads a floor.",
+        "Quote the withheld tools exactly as they were withheld: --exclude-tools, not --tools, which is the flag name that worked on pi 1.5.2.",
+        "The skills installer has no --check verb (measured: ERROR on --check); its check is the guard itself plus a byte comparison against the source. Do not go looking for a flag.",
+        "The record line for review-agent-tools lagged: it held 30f5452f... while the installed copy was e44616f4..., which is byte-identical to git show HEAD of the source. So the guard fired on a file that was in fact ours. After --force the record reads cd752ab2..., matching the copy.",
+        "Before any --force on a skill or extension: prove the copy equals the committed source (git show HEAD:<path> | diff - <copy>), otherwise the guard is protecting somebody else's edit."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "What this session measured: the red it first quoted from memory was a crash - deps.surfaceRecords is not a function - while the row's Verify line asked for a figure; reproducing against the parent commit in a worktree printed 'testFAILURE red: 1 failed | 17 passed (18)'.",
+        "Do not move this norm into the row-closing door: the door cannot tell a quoted run from a remembered one, and a refusal built on that guess would be the standing apparatus the review skill forbids.",
+        "The rules file is installed machine-wide from tools/agent-rules by the agent-environment installer; the copy in ~/.pi/agent/AGENTS.md is what sessions read."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The extension suite to beat: 159 tests, 158 pass, 1 cancelled - the cancelled one is the named live test that never runs under --test.",
+        "A fresh process is required for the surface pair to mean anything: read md5 of the installed workbench index against the answering process's start time first.",
+        "This session's surface holds no shell and no filesystem door: ALL_TOOLS names 20 doors and none of them runs a command, and two tool_search queries ('run shell command bash execute script in working directory', 'bash') both answered 'No matching tools found' - so neither Verify command can be run from this chat.",
+        "The widened instrument is already in the tree: tools/measure/session-scan.mjs is 557L at HEAD d14efe4b and holds nestedRuns@139, reachView@309, reachText@341, reachProjects@369, planningPair@416, report@435 - so row 4.1 is a reading of runs, not a piece of code to write.",
+        "The review graph is stale against HEAD: module_report stamps graphBuiltAt 2026-11-17T16:35:35Z at commit 8341dd1b while HEAD is d14efe4b, so read the file itself rather than trust the graph's outline.",
+        "The surface map cannot show the file this row asks about: agent_surface surface=extension files counts 23 lines (same 5, differs 0, not installed 18, of which 17 name no source in this checkout) but shows only 12 with 'and 11 more', and its arguments carry no per-file filter - the workbench line is unreadable from that answer. Record path it read: /home/brom/.pi/agent/extensions/.pibot-installed",
+        "The surface pair, quoted apart in this process: before a real tool_search it printed registered 11 / declared 7 / hidden 4 (three reads, all identical); after one search that loaded openspec_project, openspec_install_state, openspec_install_update, agent_surface it printed registered 11 / declared 11 / hidden 0.",
+        "Only the harness tool_search moves that pair: a searchTools(...) called from inside a codemode script for the same phrase left the pair at 11/7/4. A fresh process was not taken - restart_own_host reloads installed extension text but not the harness's own tool set, so it cannot hand this chat a shell.",
+        "A probe session inherits this repository's work-loop. Run inside this checkout it saw row 4.1 open, tried to work it, and set the change goal to blocked saying no shell exists on its surface - because the probe itself had bash withheld by --exclude-tools. A nested probe belongs in a directory with no OpenSpec root: in /tmp/pibot-surface-probe the loop answered 'none - no OpenSpec root to ask about' and wrote nothing.",
+        "Fresh-session surface pair, read in that probe: registered 11 / declared 7 / hidden 4, and the eleven names it listed match the loader test list in tools/agent-extensions/workbench.wiring.test.mjs exactly.",
+        "The fresh answer already carries the row 2.1 line: 'the harness that runs this session: pi 1.5.2, version read from /home/brom/.pi/agent/install/current-version; its code sits at /home/brom/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent'. This chat's own process does not: it started at 15:36 with index md5 3d6abbd0 while the disk holds c4082a4b, so a resumed host shows the older answer - read the pair before quoting either."
+      ]
+    }
+  }
+}

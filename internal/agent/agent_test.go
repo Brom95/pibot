@@ -374,7 +374,17 @@ var portShape = map[string][]string{
 	// what its own conversation owes its reader. The row's own reason for asking is that a bridge starting
 	// after an ending cannot remember it, and a second copy of the ending in the bridge's storage would be
 	// one fact in two places (design.md D9).
-	"SessionRecords": {"ClearUnheld", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
+	// SessionRecords gains EndingStatement with row 2.2 of run-ending-policy-belongs-to-the-extension (added
+	// 2026-11-18): what the agent side wrote about how its own run ended is read out of the record the agent
+	// keeps, and that read joins this port rather than becoming a second way a centre reaches an agent's
+	// files - the same reason TurnEnding is here. Row 5.2 of the same change carried the same sentence into the
+	// architecture document of that day, which this repository no longer holds; the sentence stands in
+	// openspec/specs/layer-boundaries/spec.md, under the requirement naming the order between stating an ending
+	// and closing a draft.
+	// The seventh ask arrives with change bridge-doors-and-session-handoff, row 4.1: the order one run placed
+	// for its own next session is a fact about a record, so it is read through this port rather than by a centre
+	// opening the agent's file - the same reason EndingStatement and TurnEnding are here.
+	"SessionRecords": {"ClearUnheld", "EndingStatement", "HandoffOrder", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
 	"ProjectSource":  {"MergedProjects", "Projects"},
 	"CommandSource":  {"Commands", "RefreshCommands"},
 	// RuntimeFacts embeds LiveFigures: the figures are declared once, in LiveFigures, which a centre can
@@ -397,6 +407,10 @@ var portShape = map[string][]string{
 	// error, sitting beside the Abort the drain asks through, which answers with an error and nothing else.
 	"HarnessLauncher": {"Raise", "Release", "Revive"},
 	"RunNotices":      {"Notice"},
+	// StatusPublisher arrives with row 1.2 of the-status-an-extension-publishes-reaches-the-one-live-line: a
+	// status an extension published is held by the centre and drawn in the status line, so the door it stands
+	// behind is named apart from the notices door - a published status is not a thing the chat is messaged about.
+	"StatusPublisher": {"PublishStatus"},
 	"ParkedQuestions": {"ParkedQuestions"},
 	// DialogHost arrives with change telegram-dialog-bridge, row 1.2: the question a worker wants its
 	// reader to answer is carried as a value the centre resolves. `AskDialog` is the asking and the answer;
@@ -406,6 +420,11 @@ var portShape = map[string][]string{
 	// value, which is what keeps this from being a second way to answer: a port that could only ask and
 	// answer leaves a question standing in front of the reader after the run behind it has gone.
 	"DialogHost": {"AskDialog", "DeclineUnsupported", "ReleaseDialog"},
+	// FreshSessionOpener arrives with row 1.1 of a-hand-off-successor-opens-its-own-session-record: asking a
+	// harness to open a record of its own is a capability not every harness has, so it is declared apart
+	// from raising and replacing one - a centre that cannot ask it says so rather than guessing which
+	// record a successor reads.
+	"FreshSessionOpener": {"OpenFreshSession"},
 }
 
 // TestPortsHaveTheMethodSetsTheDesignDeclares.
@@ -547,7 +566,7 @@ func TestAbstractionImportsOnlyContractAndStdlib(t *testing.T) {
 			t.Errorf("internal/agent depends on %s; it may import only internal/contract and the standard library", p)
 		}
 	}
-	for _, banned := range []string{"github.com/brom/pibot/internal/pi", "github.com/brom/pibot/internal/bot"} {
+	for _, banned := range []string{"github.com/brom/pibot/internal/manager", "github.com/brom/pibot/internal/agent/pi", "github.com/brom/pibot/internal/ui/telegram"} {
 		for _, p := range project {
 			if p == banned {
 				t.Errorf("internal/agent depends on %s, which would make the abstraction depend on the implementation", banned)

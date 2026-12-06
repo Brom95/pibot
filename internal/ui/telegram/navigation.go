@@ -11,6 +11,14 @@ const (
 	ScreenSessions = ScreenKind("sessions")
 	ScreenManage   = ScreenKind("manage")
 	ScreenDetail   = ScreenKind("detail")
+	// ScreenFileListing is the file listing of files-travel-between-the-chat-and-the-project. The identity is
+	// the one the centre names in ScreenIDs, and the paging controls of the listing carry it: the screen the
+	// reader is on is what his page control has to name.
+	ScreenFileListing = ScreenKind("file-listing")
+	// ScreenDirBrowser is the project-choice browser, which walks directories to pick a project. Its page
+	// controls name the directory they continue by the key this bridge issued for it, exactly as the file
+	// listing's page controls do (row 1.2 of one-directory-screen-for-files-and-projects).
+	ScreenDirBrowser = ScreenKind("dir-browser")
 )
 
 // NavAction categorizes a navigation callback.
@@ -85,6 +93,28 @@ func NewActionCallback(key string) string {
 	return "nav:action:new:" + key
 }
 
+// FileDirActionCallback builds the control that opens one directory of a file listing: nav:action:files:<key>,
+// where the key is the one DirKeys handed out for that directory. The press resolves back through that same
+// mapping (HandleNavAction case "files"), so a directory no listing ever showed is refused, not opened.
+func FileDirActionCallback(key string) string {
+	return "nav:action:files:" + key
+}
+
+// FileSendActionCallback builds the control that asks for one file of a listing: nav:action:file:<key>, where
+// the key is the one FileKeys handed out for that file. Row 3.1 of files-travel-between-the-chat-and-the-project
+// answers the press; the key is issued with the listing, because the listing is what named the file.
+func FileSendActionCallback(key string) string {
+	return "nav:action:file:" + key
+}
+
+// FilePutActionCallback builds the control that sits under a document the reader sent: nav:action:fileput:<key>,
+// the LandingDocs key for that document. Row 4.2 of files-travel-between-the-chat-and-the-project answers the
+// press by writing the document into the project directory the chat works in; the key is issued when the document
+// arrives, because that is the moment the bridge learned the document existed.
+func FilePutActionCallback(key string) string {
+	return "nav:action:fileput:" + key
+}
+
 // LastActionCallback builds the last working session callback.
 func LastActionCallback() string {
 	return "nav:action:last"
@@ -155,6 +185,18 @@ func ManageActionCallback(index int) string {
 // DeleteAllActionCallback builds the delete-all callback using a short index.
 func DeleteAllActionCallback(index int) string {
 	return "nav:action:delete-all:" + strconv.Itoa(index)
+}
+
+// DeleteProjectActionCallback builds the callback that starts the whole deletion of one project (row 3.1
+// of delete-a-project-with-its-sessions), using a short index like the deletion of the finished sessions.
+func DeleteProjectActionCallback(index int) string {
+	return "nav:action:delete-project:" + strconv.Itoa(index)
+}
+
+// ConfirmDeleteProjectCallback builds the confirmation callback of the whole deletion, carrying the
+// project's directory the way ConfirmDeleteCallback carries it for the finished sessions.
+func ConfirmDeleteProjectCallback(projectDir string) string {
+	return "confirm-delete-project:" + projectDir
 }
 
 // DetailActionCallback builds a detail level action callback.

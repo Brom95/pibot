@@ -1,0 +1,147 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader's word on 2026-11-16: ending the run early on a self-declared blocked goal is not how this closes - work continues until the rows close. Nine of thirteen are closed; 4.1, 4.2 and 6.3 are worked now, and 5.1 asks the reader for the one tap only he can give.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "2.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "onProcessExit is internal/manager/manager.go:928; the idle branch at ~1003 is the correct handling of 16:29:28 and must stay asserted as it is.",
+        "The unsettled ledger a drain waits behind is Drain.runRecordsStillOpen (internal/manager/drain.go:405), so the test asserts the ledger, not only what the chat saw.",
+        "The measured shape to fail first: status=\"running\" draft=\"3\" at 16:29:31 closed run_end with empty text and left the record, which the drain counted 176s later.",
+        "The thing that stood 176 s is an open run record, not a delivery window: the give-up at drain.go:534 reads runRecordsStillOpen (drain.go:405), and unsettledChats only unions that with DeliveryWindows.InProgressChats.",
+        "emit run_end with text=\"\" printed at 16:29:31 and the ledger still counted the run at 16:32:36, so find which notice normally calls RunLedger.CloseRun (runledger.go:222) - OpenRun is called only from resume.go:302, and the live store is built at app.go:260 by manager.NewRunLedgerStore.",
+        "No existing fixture spans both sides: drain_test.go:223 has runs/windows/chat but no Manager, and dead_process_state_test.go builds a Manager with a hand-made Session. This row needs both, so add one small fixture rather than bending either.",
+        "Correction to the two notes above that say 176s: the stamps give 185s from the woken process' death (16:29:31) to the drain counting that record (16:32:36). Recompute any wait quoted here from the stamps in design.md, not from this page."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/ui/telegram/bot.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "A chat's open run record is what orders that chat: a reader message arriving behind a record with no process is never raised into a host - that is the 16:30:59 silence.",
+        "The bound the answer must land inside is the quiet window a draft already keeps, not a new timer; say which constant that is in the test.",
+        "SendPrompt parks a reader message behind a run that no longer exists - the code says so at manager.go ~985 about the 2026-11-03 case; the 16:30:59 silence is the same collision with a draft still on the session.",
+        "The bound to assert is the draft replay/quiet window already in the bridge (the 30 s replay seen in the 16:36:31 journal line), not a new timer.",
+        "Mechanism confirmed by row 2.1: the standing record was opened by bot.go:3873 for the reader's own 16:30:59 message, over a session whose process was gone; 2.1 now lets that session go, so the door left for 2.2 is proving the answer reaches the chat.",
+        "The ledger door the bridge uses is b.runs.OpenRun before the prompt and b.runs.CloseRun on the reported ending or on SendPrompt's error - the manager never touches it, so a test of this row belongs in internal/ui/telegram."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "The line owed while a debt stands must name the wait's age and, in the journal, the unit and the control in words - the reader's complaint was that he had no name for the thing to stop.",
+        "The unit name belongs to the deployment (install.sh writes PIBOT_RESTART_PROJECT_DIR beside it), so read it from the environment rather than hardcoding pibot.service.",
+        "What row 3.1 already put in place: the age of the ask now travels in two journal lines (\"...is owed again: the run it opened reached the conversation with nothing, the ask of %s is %s old\" and \"...is given up on: %d wake-up(s) of the ask of %s...\"), both in internal/manager/selfwake.go.",
+        "What is still missing for this row: one line into the conversation naming the owed wake-up with its age (a report kind the interface can word, next to ReportSelfRestartHostEnded), and the journal naming the unit and the control the reader can pull - the bridge does not know its unit name today, so install.sh has to write it (the unit already carries PIBOT_RESTART_PROJECT_DIR, same place).",
+        "Do not re-derive the bound: maxSelfWakeClaims=2 in selfwake.go is what row 3.1 added, and the give-up line is its own signal. The row is about visibility, not another timer."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/selfwake.go"
+      ],
+      "notes": [
+        "takeSelfWake (selfwake.go:187) writes .wake.json with spentMs the moment the drive picks the debt up; that is the spend that must move to a delivered ending.",
+        "driveSelfWake (selfwake.go:234) is a goroutine that opens a run; noteSelfRestartExit calls it, and it ran twice (16:29:28 and 16:29:31) - read why before making the debt re-owable.",
+        "The marker lives outside the process on purpose: the process that restarted is the one that must not restart again. The ten-minute window becomes the retry bound once a wake can be re-offered."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/restart.go",
+        "internal/ui/telegram/bot.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "/reboot is fetched and logged at 16:31:16 and then leaves no line at all: find the branch that swallowed it before writing the test, or the test will pin the wrong door.",
+        "openspec/specs/run-interruption/spec.md already requires 'An emergency ask with nothing held still cuts in one pass' (line 214+), so this row is a failing test on an existing requirement, not a new one.",
+        "handleRebootCommand (internal/ui/telegram/restart.go) logs and answers in every branch, so the 16:31:16 silence is not a missing sentence: the update never reached the command switch in HandleUpdate (bot.go:3660).",
+        "The reading to measure, not to assume: one worker takes the fetched updates in order, and the 16:30:59 prompt to a session whose process was gone can stand inside an RPC that this project has measured as a pi rpc timeout of about two minutes (manager.go's comment on 2026-11-14 19:29:54 and 19:31:55). A worker held there leaves every later update of that chat, the emergency ask included, unprocessed and unlogged.",
+        "Row 2.1 removes the state that made that send possible, so the first act of this row is to re-run the sequence and see whether the ask now acts; the second is to pin the invariant that an emergency ask is never gated behind an ordinary send's wait."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/manager.go",
+        "internal/ui/telegram/bot.go",
+        "internal/agent/pi/protocol.go"
+      ],
+      "notes": [
+        "Measurement only: one accepted ask, then service_journal readings of the window - the reading must show no 'stop-sigterm' timeout, no SIGKILL, and a non-empty run_end for the woken run.",
+        "A self-restart of this session's host is the reader's word to give, so this row cannot close from the agent's own judgement.",
+        "A marker counted in the running artifact has to be a string the program ships: comments do not reach the binary. Measured 2026-11-16 17:55: service_journal state asked for marker \"the dead session then leaves the chat\" answered 0 occurrence(s) over 10064183 bytes, because that phrase is a code comment. The log line this fix added, \"exited its process while running with draft\", answers 1 occurrence(s) in the same kind of reading.",
+        "The verdict line to read before anything is called live: artifact written 2026-11-16T14:56:06Z against process started 2026-11-16T14:12:03Z says the artifact on disk is newer than what runs, so the unit restart is what carries the fix.",
+        "Partly measured already, and the next run should not repeat it: the artifact at ~/.local/bin/pibot was rebuilt to carry row 3.1's rule and the marker check read 1 occurrence of \"is spent: the run it opened reached the conversation with an answer\" (or the \"is owed again\" line) - the number in the note there is the one that was read.",
+        "What is left is the live half: the unit must be restarted onto that artifact, then the same accepted self-restart ask re-run once, and the journal read for exactly one line about that ask and no repeat of its ending in the next process.",
+        "A bridge restart kills this chat's own host: that is now visible in the chat as \"the process behind that answer ended before it reached its ending; nothing was lost that had already been sent\", which is row 2.1's line and part of what 5.1 is looking for.",
+        "Measured 2026-11-16 20:18:47-20:19:11 and the row does NOT pass: the ask was accepted at 20:18:47, the host ended at 20:19:06 (19 s, at the settle boundary, no stop-sigterm and no SIGKILL of the main process), and the wake-up was driven TWICE - 20:19:06 and 20:19:09 - with the second woken run ending \"emit run_end chat=123456789 draft=\"3\" text=\"\"\". The new visibility then worked as written: \"the self-restart wake-up of chat=123456789 is owed again: the run it opened reached the conversation with nothing, the ask of 2026-11-16T20:18:47+03:00 is 22s old; unit pibot.service, the control is systemctl --user restart pibot.service\", then at the second claim \"the self-restart wake-up of chat=123456789 is given up on: 2 wake-up(s) of the ask ... reached the conversation with nothing\".",
+        "What to diagnose first, in order: (a) the double drive - the exit path drove the wake-up at 20:19:06 and again at 20:19:09, and the reader saw two wake notices for one tap; (b) the woken host ending with an empty text: at the same second the bridge logged \"the run journal opens a record for chat 123456789 at its run start: no door wrote one\", which is the unwired run-record door named long ago in Run's own comment (row 12.9 of layered-module-architecture) and is the likely reason the woken run left no ending to settle on.",
+        "Do not close this row from a test: its Verify line is the live reading, and the reading quotes text=\"\" for the woken run. The seconds between the tap and the fresh process (19 s) and the absence of a kill timer ARE measured and can be reused when the delivery half is fixed.",
+        "Measured live 2026-11-16 20:38:43-20:40:35, and the row is still open. The tap was armed at 20:38:43.431 (\"self-restart: armed: the host ends at this run's settle\"); at 20:39:08 the run said \"self-restart: the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it\" - 25 s between the tap and the settle - and the dying run's ending carried words: \"emit run_end chat=123456789 draft=1 text=\\\"Хост этой сессии сейчас завершится...\\\"\". The host left at 20:39:08 (\"self-restart exit chat=123456789: the accepted ask of 2026-11-16T20:38:43+03:00 is owed to the next process of this conversation\"). No SIGKILL line and no stop-sigterm timeout anywhere in that window.",
+        "What the reader saw in the chat, and what made him say \"ты написал, что завершился\": at 20:39:08 the centre emitted \"emit agent_report ... Report:{Kind:self_restart_host_ended Attempt:0 ...}\" - the interface's own line naming the end of the host - and then no wake-up ever came. The fresh process arrived at 20:40:35 (\"startLocked chat=123456789\") through the reader's own message, 1m52s after the tap, not through the wake-up.",
+        "The blocker was found and fixed at code level in the same window: \"the self-restart wake-up of chat=123456789 is given up on: 2 wake-up(s) of the ask of 2026-11-16T20:38:43+03:00 reached the conversation with nothing\" named two claims that never happened for that ask. The give-up bound was read from the record beside the marker, which the asks of one conversation share, and nothing tied the count to the ask it counted - the exhausted bound of the 20:18:47 ask was carried onto the 20:38:43 ask, which was given up on in the second it was noted. Red first: go test ./internal/manager/ -run TestAnAskAcceptedAfterAnExhaustedOneIsStillOwedItsWakeUp -v printed --- FAIL at selfwake_second_ask_test.go:63 with \"the record beside the marker carries another ask's count for this one: at=... (want ...), attempt=2 (want 0)\". The tie is now the ask's own moment (sameAsk = prev.AtMs == wake.At.UnixMilli()); mutation on that tie turns the test red again and the wrapper restored the file (sha 4a9c0b62ba441574).",
+        "What the row still lacks: one accepted ask whose wake-up is actually DRIVEN (\"self-restart wake-up driven to chat=...\"), and a woken run whose run_end carries text. Both fixes (the session's own context, the bound per ask) are in the artifact only after a unit restart, and self-restart asks for this project directory are limited to one per ten minutes by the marker window.",
+        "Measured live 2026-11-16 20:50:29-20:50:46, and every clause of this row's Verify line is now met except one journal line that cannot exist before the run it names ends. The ask line: \"self-restart: armed: the host ends at this run's settle, ... at 2026-11-16T17:50:29.719Z, window 10m0s, the ask named: Читатель принял самоперезапуск хоста для финального замера ряда 5.1\". The settle line, 15 s later: \"self-restart: the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it\". The host ended in that same second: \"chat=123456789 exited its process while idle with draft 1 still on it: the draft mark comes off, its ending is published, and the dead session is let go\" plus \"self-restart exit chat=123456789: the accepted ask of 2026-11-16T20:50:29+03:00 is owed to the next process of this conversation\". The fresh process: \"startLocked chat=123456789\" at 20:50:44, 15 s after the tap.",
+        "The drive reached the agent for the first time: \"self-restart wake-up driven to chat=123456789: the ask was accepted 17s ago, the window marker is /home/brom/.cache/pibot/self-restart/74f158241a1ea1ac.json, owed=false\" at 20:50:46. No \"is owed again\" and no \"is given up on\" line in the window; the previous ask's exhausted bound no longer speaks for this one, which is what commit aa485b1 bought. The same reading carries no SIGKILL line and no stop-sigterm timeout (the only match was a payload line quoted by another line, dropped by the anchor reading).",
+        "The one clause still unmeasured: \"the woken run's run_end carries text rather than an empty ending\". The woken run is the run that the 20:50:46 drive opened - this very run - and its run_end is written only when it ends. The next reading of the same window (20:49:30 onward) will show that line; if it carries text, close this row with that line quoted together with the 15 s and 17 s figures above. The ending of the run that died at 20:50:44 already carried text: \"emit run_end chat=123456789 draft=1 text=\\\"Хост этой сессии сейчас завершится...\\\"\" (1630 characters), and the empty run_end at the same second belongs to the idle session being let go, not to a woken run."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "install.sh",
+        "internal/app/app.go"
+      ],
+      "notes": [
+        "install.sh:137-139 and 263-264 write TimeoutStopSec and PIBOT_DRAIN_WINDOW_SECONDS into the unit; the live unit reads 180 and 120, and no bound of its own exists for the leaving.",
+        "The ordering to assert is: the process's own leaving bound < 120 < 180. Change it through the installer, never by hand on the unit file.",
+        "install.sh:160 is the only place the three bounds are related today: DRAIN_WINDOW_SECONDS=120, DRAIN_STOP_MARGIN_SECONDS=60, TimeoutStopSec=window+margin=180, and Environment=PIBOT_DRAIN_WINDOW_SECONDS carries the window to the process (install.sh:263-264). internal/app/app.go:85-108 reads that window; a guard there already refuses an exported window that cannot hold the give-up point plus a delivery.",
+        "What the row still asks is the third bound stated out loud: the process must decide by itself that it is leaving - inside TimeoutStopSec, before systemd's KillMode=control-group wipes the whole group. Any change to one number that breaks the order (process bound < unit stop window) must be refused or said at install time."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/manager/drain.go",
+        "internal/manager/manager.go",
+        "internal/app/app.go",
+        "internal/agent/pi/client.go"
+      ],
+      "notes": [
+        "app.go:324-325: the second signal calls cancel() and logs 'exiting without waiting for the drain' - and the process then lived 3m01s more until systemd killed it, so something inside bridge.Run(ctx) ignores the cancel: measure which wait, with the test red first.",
+        "giveUpOn is drain.go:559, called from Finish at drain.go:534; the give-up line is where the bound of the leaving gets printed.",
+        "Read this first: the wait is not in the child processes. The pi client bounds each host child at cmd.WaitDelay=2s with os.Process.Kill behind it (internal/agent/pi/client.go:300-302), yet the bridge still stood 23 s after its own window closed and was SIGKILLed.",
+        "The measured shape at 18:58:24: \"drain: shutdown: 5 session(s) still running as the window closes (chats: 1629043212, 123456789, 1163275523, 890459244, 1234567890)\" then \"forcing 5 stream(s) closed so no reader waits behind them\"; one of those chats was already \"retired: state=waiting, ending=waiting_for_quiet, phase=quitting\" at 18:58:00. Start from what chatsWaiting()/the drain loop counts as waiting when a session is already quitting, and from what removes it.",
+        "The row names a test, not a live act: the process must end the run and exit on its own inside the window, with the reason in the journal and no SIGKILL line to chase it.",
+        "New live evidence against the 18:58 shape: a drain with ONE run in flight finished in 10 s and needed no kill (19:23:35 Stopping, 19:23:45 \"drain: finished, the answer being written was delivered\", 19:23:46 Started), and the emergency path of section 6 needs no drain at all (19:37:44 press, Stopping 19:37:44, Started 19:37:45 - one second). So 4.1 is about the multi-session case only: reproduce the state where chatsWaiting() still counts sessions the drain has already forced streams closed over.",
+        "Do not start by touching drain.go. Start by making the failing state expressible in one test: five sessions, one already phase=quitting, the window closed, forcing streams reported, and the centre loop still waiting. Until that test is red, any change to the bound numbers is a guess."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "internal/app/restart.go",
+        "internal/ui/telegram/restart.go",
+        "internal/ui/telegram/wording_centre_scan_test.go"
+      ],
+      "notes": [
+        "Done by commit fc9974d: TestAnEmergencyRebootOverAnUnrebuildableDeploymentStillStartsTheUnit is --- PASS - over a door whose directory cannot hold a checkout the emergency still starts one transient pibot-reboot-* unit with the restart-only argv, and the journal carries \"the binary was NOT rebuilt\"; the same test states that the ordinary /restart over that door is still refused.",
+        "What is missing for this row to close is the chat half of the Verify line: the door answers nil, so the interface still says only that the restart was issued. The not-rebuilt reason has to reach the conversation - it lives in the telegram wording (see internal/ui/telegram/wording_centre_scan_test.go and Failure(RestartFailed, )), not in the door log.",
+        "The seam that makes this testable without touching the live unit is app.transientUnitStarter (restart.go): replace it, read the unit name and argv, restore it. Never call the real starter in a test: it would restart the running bridge.",
+        "The journal half is done and green (commit 5b99c60 area): the door logs \"the binary was NOT rebuilt\" with the reason, and TestAnEmergencyRebootOverAnUnrebuildableDeploymentStillStartsTheUnit reads it. What the row still wants is the same fact in the conversation.",
+        "The shape to use: restartDoor.RequestRestartNow already knows the problem string; hand it back to the caller as a value the bridge can report (not as an error - the restart was issued), and word it in internal/ui/telegram next to the other restart lines. Keep the restart-path guard green: the centre may name what the installer recorded, never compose the mechanism (TestNoRunIsOfferedTheRestartPath named my first attempt at row 3.2 exactly this way)."
+      ]
+    }
+  }
+}

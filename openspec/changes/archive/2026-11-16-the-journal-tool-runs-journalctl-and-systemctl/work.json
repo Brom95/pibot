@@ -1,0 +1,9 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Eight of eight rows are closed and the strict validation passes. What waits on the reader is the archive. Two measured findings came out of the same readings and are not part of this change: the stop of pibot.service at 16:32 burned the whole 180s stop deadline and was SIGKILLed although the drain had already said it was exiting, and this session's two hosts (a console process and the bridge's own) both closed row 4.2, the bridge's host committing first as aa120d6.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {}
+}

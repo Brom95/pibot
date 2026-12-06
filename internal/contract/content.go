@@ -84,6 +84,29 @@ const (
 	// are report kinds of their own and not a sentence glued onto a run ending.
 	ReportSelfRestartHostEnded ReportKind = "self_restart_host_ended"
 	ReportSelfRestartWakeUp    ReportKind = "self_restart_wake_up"
+	// The two halves of what this centre did with the order one run placed for its own next session (row 5.1 of
+	// bridge-doors-and-session-handoff): the session it opened for the order, and the order it refused because
+	// another act of the same conversation still stands inside the window. Both are facts about the bridge own
+	// act and neither is a run ending. The centre spells no sentence: the refusal carries the age it stands
+	// inside as a measured interval, and the interface words it.
+	ReportSessionHandoffOpened  ReportKind = "session_handoff_opened"
+	ReportSessionHandoffRefused ReportKind = "session_handoff_refused"
+	// ReportSelfRestartWakeOwed says the opposite of the wake-up line: a wake-up is still standing owed,
+	// the ask that armed it is older by the reported interval, and no run of this conversation has been woken
+	// from it to a delivered ending. Row 3.2 of restart-ends-the-host-and-stop-ends-the-bridge: the wait is a
+	// fact the reader is entitled to see, not something he has to notice by the absence of an answer.
+	ReportSelfRestartWakeOwed ReportKind = "self_restart_wake_owed"
+	// ReportSelfRestartWakeBlocked says the harder fact: the wake-up never reached a session at all - the
+	// raise gave up. It carries the reason the harness gave in Detail and the control the reader can pull
+	// in Control, because a failure the chat never hears is a failure the reader discovers by noticing
+	// that nothing answers him (row 2.2 of the-self-restart-wake-up-opens-its-session).
+	ReportSelfRestartWakeBlocked ReportKind = "self_restart_wake_blocked"
+	// ReportSessionHandoffContinued names which transcript the successor of an ordered hand-off reads:
+	// the same record that carried the order. It exists because the machine was measured doing that while the
+	// reader was told a new session had been opened (row 2.4 of the-self-restart-wake-up-opens-its-session,
+	// measured 2026-11-20 at 14:34:50Z): which record a successor works in is a fact the centre measured, and
+	// it is now said rather than assumed.
+	ReportSessionHandoffContinued ReportKind = "session_handoff_continued"
 )
 
 // RunStopOutcome is what a reader's stop request turned out to be. The bridge asks its agent for a
@@ -144,6 +167,10 @@ type ReportInfo struct {
 	// interface renders it in its own words - and omitempty keeps every report that measured
 	// nothing encoding exactly as it did before this field existed.
 	Elapsed time.Duration `json:"elapsed,omitempty"`
+	// Control names, as data read from the deployment, the control that can bring the service back when a
+	// wake-up will not open a session. It is a value the centre read from the unit record, never a command
+	// the centre composed, and the interface decides whether it reaches its reader.
+	Control string `json:"control,omitempty"`
 }
 
 // Block is one unit of run content on its way from the centre to an interface.
@@ -169,6 +196,16 @@ type Block struct {
 	// Empty for every block that does not report a tool call, and for a tool-call block whose
 	// call the observing side could not name.
 	CallRef string
+	// ParentCallRef names which tool call made this call, when another call made it - the handle of
+	// the call that was running when this one began. It is a second correlation handle on the same rule
+	// as CallRef: chosen by the side that observed the call, never read by another layer, and the only
+	// thing that says that two blocks belong to one call's work rather than standing beside each other.
+	// An interface that shows the calling call shows the call it made inside that call's block; an
+	// interface that shows the call it made on its own has nothing to place it in.
+	//
+	// Empty for a call the agent itself asked for, which is the ordinary case, and for a call whose
+	// observing side was not told who made it.
+	ParentCallRef string
 	// The four fields below describe a finished tool call: that it finished, what it reported,
 	// whether it reported that as an error, and how long the agent said it ran. All four are
 	// empty for a block that is not a finished call, and for every kind but a tool call.

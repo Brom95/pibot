@@ -1,0 +1,63 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T17:43:28Z",
+    "set_by": "agent",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/web-engine-sweep.mjs",
+        "tools/measure/web-engine-sweep.test.mjs"
+      ],
+      "notes": [
+        "Node refuses type-stripping under node_modules (measured: ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING): the instrument copies the installed pi-unsloth-webtools files to a scratch directory outside node_modules and imports engines.ts from there.",
+        "The sweep to drive is autoTextSearch(query, maxResults, timeoutMs, signal, { engines: [name] }) at engines.ts:1048; EmptySweepError is what the door turns into the sentence `No results found.`.",
+        "curl alone is not the instrument: startpage answers HTTP 200 with no result markers, and only the package's own parser turns that into the empty sweep the door reports.",
+        "Measured on this machine on 2026-11-17: duckduckgo EmptySweepError in 1486ms, startpage EmptySweepError in 918ms, yandex 5 results in 1131ms.",
+        "Test first: the red run must name the missing table (one row per engine: engine, result count, milliseconds, status-or-error)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "openspec/changes/machine-web-search-answers-nothing/research-engine-reach-2026-11-17.md"
+      ],
+      "notes": [
+        "ENGINE_PATHS is [[unslothWebTools, engines], [webSearch, engines]] at the package's settings.ts:167, read per call from ~/.pi/agent/settings.json and a project .pi/settings.json, so the fix lands with no restart and survives upstream updates.",
+        "The hardcoded default pair is [duckduckgo, startpage] at engines.ts:913 and both measured dead from this network.",
+        "The mixed set [yandex, duckduckgo, startpage] measured 5 results in 5 of 5 runs, 475-1061ms each; the two dead engines cost about a second per query before yandex answers.",
+        "The settings file is the reader's own: copy it aside before the edit and name the backup path in the note written by this row."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "openspec/changes/machine-web-search-answers-nothing/research-engine-reach-2026-11-17.md"
+      ],
+      "notes": [
+        "Measured 2026-11-17 from this machine: duckduckgo html 202 / 14252 bytes / 47 block-word lines; lite 202; duckduckgo.com/html 302 into the html endpoint; Instant Answer API 200 / 1252 bytes but no web index; mojeek 200 captcha page; ecosia 403 not-a-robot; brave 429; yahoo no connection; google CSE without a key 403; marginalia 200 / 37452 bytes, not parsed here.",
+        "Do not propose an own extension built on DuckDuckGo: every DDG endpoint measured answers this IP with an anti-bot challenge.",
+        "Cite the instrument in this repository for the reach numbers, never a script under /tmp."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-environment/agent-env.sh"
+      ],
+      "notes": [
+        "The rule to widen is rule 4, the research step; the sentence to add says that an empty search answer names no engine, so the evidence for a search claim names the engine swept and the status or error seen.",
+        "The installer's check answers `installed`, `same` or `stale`: measured on this machine it said `stale` for the skills before the re-copy, so a row reads the word the check printed rather than expecting one.",
+        "A session reads the installed copy under ~/.pi/agent, so the installer runs after the source edit for a live session to see the new wording.",
+        "The row's Verify line asked for the word `same`; the machine-parts installer names `installed` as the state where the machine holds exactly what the repository holds (agent-env.sh line 12), and that is the word its `check` printed after the re-copy.",
+        "This is the second change in a row whose Verify line named a verb or a word the tool does not print: read the tool's own vocabulary before writing the criterion, the first time measured on install.sh --check (no such verb) and again here.",
+        "The installer is tools/agent-environment/agent-env.sh with verbs install|check; a bare tools/agent-environment/install.sh does not exist and the shell says so."
+      ]
+    }
+  }
+}

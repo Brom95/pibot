@@ -1,0 +1,77 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "All four rows closed (4/4), tree green at 03f5feb: go build clean, go vet silent, go test ./... 11 packages ok / 0 FAIL. What the change built: (1) the readiness probe of a raise carries which read it asked, what it answered and how long each attempt took (internal/agent/pi/live.go, stateReadAttempt, errNoUsableRead with both attempts); (2) a wake-up whose raise gave up reaches its conversation - contract.ReportSelfRestartWakeBlocked with the reason in Detail and the control in Control, worded in the Telegram interface, unit and control also named in the journal line; (3) the session identity a hand-off successor actually works in is measured and said: contract.ReportSessionHandoffContinued beside ReportSessionHandoffOpened, handOffOrder comparing the successor record with the ordering record, and captureSession asking the adapter even when this centre holds no Session - which is why the live hand-off of 14:34:50Z left the conversation on the transcript that ordered it. What waits before the archive can be offered: the preflight says design.md: absent and specs/: absent, and openspec --strict refuses the change for having no delta - the delta belongs to agent-host-restart (the readiness probe and the blocked wake-up reaching its conversation) and to change-work-continuity (the successor session identity named, not promised). Then the reader word to archive, and after the archive the session analysis. Everything here is daemon-side: live only on a restart with a rebuilt binary (install.sh --allow-restart).",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T16:30:34Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "history": [
+      {
+        "state": "active",
+        "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T15:30:52Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T15:31:45Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      },
+      {
+        "state": "active",
+        "reason": "Opened on the reader word of 2026-11-20, after the archive of the-install-record-is-read-for-its-destinations (5/5 closed, archived as 2026-11-20-the-install-record-is-read-for-its-destinations). Two measured facts start it: the self-restart wake-up failed twice today (journal 14:54:31 and 15:11:14: the harness raised for this project answered no usable read of itself, twice; the wake-up stays owed), and no new session record exists for either the hand-off or the restarts - the same session id 01a1f7fd continued through both, which is what the reader saw as a context status that did not change.",
+        "at": "2026-11-20",
+        "set_at": "2026-11-20T15:32:46Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7"
+      }
+    ]
+  },
+  "tasks": {
+    "2.1": {
+      "files": [
+        "internal/agent/pi/live.go"
+      ],
+      "notes": [
+        "Measured in the exploration: 7 journal lines match self-restart wake-up today; could not open its session appears 5 times since 2026-11-18, twice today (14:54:31, 15:11:14). The raise probes with answersAStateRead -> cli.SessionInfo bounded by probeContext (internal/agent/pi/live.go); two unusable answers end it as errNoUsableRead at live.go:202. Not yet known: whether SessionInfo never answers on a freshly raised host, answers later than the probe bound allows, or answers in a shape the client cannot read. The fix differs per answer - a longer or staged readiness wait, versus a different state read to probe with."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/self_restart.go"
+      ],
+      "notes": [
+        "Journal today: 15:10:44 self-restart exit ... the accepted ask of 2026-11-20T18:04:37+03:00 is owed to the next process of this conversation; 15:11:14 the wake-up failed and the line says the wake-up stays owed to the next ... The conversation sat idle until the reader typed. The reader had to poke the session twice today (his word 2026-11-20: you restarted but again could not start yourself)."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/agent/pi/live.go"
+      ],
+      "notes": [
+        "Measured 2026-11-20: the conversation has one session record today, 2026-11-20T08-05-26-028Z_01a1f7fd-298b-77d0-a4a5-a64eadaa65e7.jsonl, last written 18:27. The ordered hand-off at 14:27 and the self-restarts at 14:54 and 15:11 all continued that same session id - no new session file for either mechanism. The reader measured the same fact as a context status that did not change after a restart. The hand-off spec promises a fresh session of the same conversation, separate from the one that changed code."
+      ]
+    },
+    "2.4": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "Measured in research-session-identity-2026-11-20.md: the hand-off of 14:34:50Z left the conversation bound to 2026-11-20T08-05-26-028Z_01a1f7fd-...jsonl - the record that carried the order - while its own journal line and the reader-facing ReportSessionHandoffOpened («в новой сессии») name a new session. The self-restart, by contrast, continues the remembered transcript through attachPersisted -> SwitchSession and says so plainly. A host raised over the same directory with no session flag reports a fresh unsaved id (01a1f9ba, no record left after it stops), so a fresh process is not by itself a new session record. Two honest readings of the row: the hand-off should open a session the records can name as new, or the mechanism and the wording should say that it continues the transcript that ordered it. Which one the work is depends on what the hand-off is for - separating a run that changed code from one that checks it cannot be done on one transcript."
+      ]
+    }
+  }
+}

@@ -16,7 +16,7 @@ func TestIntrawordUnderscoresSurvive(t *testing.T) {
 		{"command name", "run /opsx_propose next", "run /opsx_propose next"},
 		{"two commands", "/opsx_propose /opsx_apply done", "/opsx_propose /opsx_apply done"},
 		{"identifier", "snake_case_name holds", "snake_case_name holds"},
-		{"file name", "see internal/bot/bot_test.go here", "see internal/bot/bot_test.go here"},
+		{"file name", "see internal/ui/telegram/bot_test.go here", "see internal/ui/telegram/bot_test.go here"},
 	}
 	for _, c := range cases {
 		t.Run("strip prose "+c.name, func(t *testing.T) {

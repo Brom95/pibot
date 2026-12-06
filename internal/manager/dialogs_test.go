@@ -2,11 +2,10 @@ package manager
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"testing"
+	"time"
 )
 
 // recordingHub keeps every event the centre publishes, so a test can say what reached the reader-facing

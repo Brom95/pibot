@@ -39,7 +39,7 @@ func TestRichMessageCarriesUnderscoresAndNoInventedEmphasis(t *testing.T) {
 			"stays inside one word like stop-sigterm or drainTimeout",
 		}},
 	}}
-	if _, err := c.SendRichMessage(context.Background(), 123, blocks, true, nil); err != nil {
+	if _, err := c.SendRichMessage(context.Background(), 123, blocks, true, nil, 0); err != nil {
 		t.Fatalf("SendRichMessage: %v", err)
 	}
 

@@ -48,8 +48,8 @@ type runReader struct {
 	shown *ShowOnlyReader
 }
 
-func newRunReader() *runReader {
-	return &runReader{shown: NewShowOnlyReader()}
+func newRunReader(publisher agent.StatusPublisher) *runReader {
+	return &runReader{shown: NewShowOnlyReaderWithPublisher(publisher)}
 }
 
 // RunReader is the exported face of the same reading, for the one caller that is not this package: the
@@ -66,7 +66,13 @@ type RunReader struct {
 
 // NewRunReader starts the reading of one conversation's live agent.
 func NewRunReader() *RunReader {
-	return &RunReader{inner: newRunReader()}
+	return &RunReader{inner: newRunReader(nil)}
+}
+
+// NewRunReaderWithStatusDoor starts the same reading with the centre's status door behind it: a status the agent
+// side publishes reaches the chat that holds the conversation instead of becoming a message in it.
+func NewRunReaderWithStatusDoor(publisher agent.StatusPublisher) *RunReader {
+	return &RunReader{inner: newRunReader(publisher)}
 }
 
 // Read turns one of this agent's events into the notices it says, in the order it says them. Events this
@@ -88,6 +94,11 @@ func (r *runReader) read(ev map[string]any) []agent.Notice {
 		// A new turn is a new reconstruction, whoever wrote the turn before it.
 		r.stream = NewRunStream()
 		return []agent.Notice{{Kind: agent.NoticeBegins}}
+	case t == "turn_start":
+		// One assistant turn opened. The reader's text that this side queued into the run is read at this
+		// point (docs/rpc-commands.md of the installed release: after the current turn's tool calls, before
+		// the next model request), and the centre keeps the record of how long it waited for the turn.
+		return []agent.Notice{{Kind: agent.NoticeTurnBegins}}
 	case t == "message_update":
 		if r.stream == nil {
 			// Words arrived before this side saw a turn begin. Folding them into a reconstruction of
@@ -110,6 +121,16 @@ func (r *runReader) read(ev map[string]any) []agent.Notice {
 		return []agent.Notice{{Kind: agent.NoticeEnds, Ending: endingOf(ev)}}
 	case t == "agent_settled":
 		return []agent.Notice{{Kind: agent.NoticeSettled}}
+	case t == "entry_appended":
+		// Row 2.1 of run-ending-policy-belongs-to-the-extension: an entry the agent side appended into the
+		// record it keeps. pi writes this event for any such entry, and this extension appends three kinds,
+		// so the reading in RunEndingStatementOf is what decides - an entry that is not the ending statement
+		// answers no notice here, and the question and its offer keep the doors they already have.
+		statement, stated := RunEndingStatementOf(ev)
+		if !stated {
+			return nil
+		}
+		return []agent.Notice{{Kind: agent.NoticeEndingStated, Statement: &statement}}
 	case reportEventTypes[t]:
 		block := ReportBlock(ev)
 		if block == nil {
@@ -132,11 +153,12 @@ func (r *runReader) toolBegins(ev map[string]any) []agent.Notice {
 	return []agent.Notice{{
 		Kind: agent.NoticeToolBegins,
 		Block: &contract.Block{
-			Kind:     contract.BlockToolCall,
-			Text:     FormatToolAction(action),
-			ToolName: action.Name,
-			Summary:  action.Summary,
-			CallRef:  action.CallID,
+			Kind:          contract.BlockToolCall,
+			Text:          FormatToolAction(action),
+			ToolName:      action.Name,
+			Summary:       action.Summary,
+			CallRef:       action.CallID,
+			ParentCallRef: action.ParentCallID,
 		},
 	}}
 }
@@ -153,12 +175,14 @@ func (r *runReader) toolEnds(ev map[string]any) []agent.Notice {
 	}
 	action, paired := r.ensureStream().ToolFinished(res)
 	block := &contract.Block{
-		Kind:             contract.BlockToolCall,
-		CallRef:          res.CallID,
-		ToolName:         res.Name,
-		ResultKnown:      true,
-		ResultText:       res.Text,
-		ResultIsError:    res.IsError,
+		Kind:          contract.BlockToolCall,
+		CallRef:       res.CallID,
+		ParentCallRef: res.ParentCallID,
+		ToolName:      res.Name,
+		ResultKnown:   true,
+		ResultText:    res.Text,
+		ResultIsError: res.IsError,
+		// ResultDurationMS travels beside the two handles; see contract.Block for what it measures.
 		ResultDurationMS: res.DurationMS,
 	}
 	if paired {
@@ -167,6 +191,12 @@ func (r *runReader) toolEnds(ev map[string]any) []agent.Notice {
 		block.Text = FormatToolAction(action)
 		block.ToolName = action.Name
 		block.Summary = action.Summary
+		if block.ParentCallRef == "" {
+			// Who made the call is a fact this side already saw when the call began; an end event that
+			// names no caller does not unsay it. This is the caller read off the paired call, not a parent
+			// inferred from the shape of an id.
+			block.ParentCallRef = action.ParentCallID
+		}
 	}
 	return []agent.Notice{{Kind: agent.NoticeToolEnds, Block: block}}
 }

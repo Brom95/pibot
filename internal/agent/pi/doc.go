@@ -29,7 +29,7 @@
 //
 // The package may import internal/contract and internal/agent, whose ports it
 // implements, and the standard library. It does not import internal/pi,
-// internal/bot, internal/manager or internal/telegramui, and it is not a
+// the bridge, the centre or the transport client, and it is not a
 // compatibility layer: internal/agent/pi is where the adapter's real work lives
 // as it is written, and it is where internal/agent's ports are implemented when
 // the manager is deleted.

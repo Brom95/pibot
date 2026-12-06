@@ -1,0 +1,42 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the removal is written and worked; its archive waits behind the pi-translator archive, on the reader's word",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T11:21:23Z",
+    "set_by": "agent",
+    "holder": "01a2177e-1816-75ef-ae6e-2f1ef60018d3",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "2.1": {
+      "files": [
+        "internal/translate",
+        "internal/config"
+      ],
+      "notes": [
+        "run with -count=1: a cached ok is not a fresh measurement"
+      ]
+    },
+    "1.1": {
+      "files": [
+        "openspec/changes/the-translation-requirements-move-to-their-own-root/specs/telegram-bridge/spec.md"
+      ],
+      "notes": [
+        "the CLI refuses a change with no delta, so the red run is the opening itself"
+      ]
+    },
+    "1.2": {
+      "files": [
+        "openspec/changes/the-translation-requirements-move-to-their-own-root/design.md",
+        "openspec/changes/the-translation-service-keeps-its-own-specs/design.md"
+      ],
+      "notes": [
+        "the two designs must name the same order or the behaviour can leave before it arrives"
+      ]
+    }
+  }
+}

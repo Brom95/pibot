@@ -1,0 +1,113 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader's words of 2026-11-20: archive the finished change (done as 2026-11-20-wrapper-aware-session-counts), delete the writing-for-the-reader skill, and remove from the extension everything about how to speak except that questions go through the skill that asks them. Scope fixed by two door answers the same day: instrument, bound and language count go; installers' Russian becomes the same lines in English.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T07:23:48Z",
+    "set_by": "the reader",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "5.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh"
+      ],
+      "notes": [
+        "the manifest is 14 lines, 7 of them already stale (measured 2026-11-20: machine-rules, answer-shape, how-to-work, plan-before-code, own-the-tool, self-review, plain-russian-prose are named and no longer on disk); this row removes only the line of the skill it withdraws and leaves the rest as a named finding",
+        "the skills installer walks the source directory, so the installed copy is not pruned by removing the source: the installed directory comes off by hand in this row, and whether the installer should prune withdrawn skills is a finding for a later change",
+        "an installed extension is loaded at process start: bringing the copy back changes nothing for a running agent until the service or the chat restarts, and the report says so",
+        "the reader's exception is carried here rather than written as a new rule: ask-the-master stays installed, ask_user_question keeps its transport limits, and agent-questions already sends the asking style to the asking skill"
+      ]
+    },
+    "5.2": {
+      "files": [
+        "tools/agent-measure/prose-shape.mjs",
+        "tools/agent-measure/prose-shape.test.mjs",
+        "tools/agent-extensions/standing-prose.test.mjs"
+      ],
+      "notes": [
+        "standing-prose.test.mjs is the instrument's last user: it bounded the standing rules at 40 percent of sentences over 25 words and longest 45 words, against a baseline recorded 2026-11-18 of 83 sentences, 45 over 25 (54 percent), longest 71, on a file the repository no longer installs",
+        "compaction-pointer.test.mjs writes a stub named prose-shape.mjs into a temporary root and asserts the pointer lists that path; the assertion is about a file listing, not about prose, and it stands on its own stub - do not expect the real file there"
+      ]
+    },
+    "5.3": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "this reading changed meaning under row 5.2 of the change archived today: it went from counting answers without a draft to counting answers not in English, which is why its section header speaks of the prose language rule and the shell source searches",
+        "the section header pairs the language reading with the shell source-search count; when the language part goes the header must not keep naming a rule that no longer exists"
+      ]
+    },
+    "5.4": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh"
+      ],
+      "notes": [
+        "the skills installer has no --check at all: it answers 'ERROR: Неизвестный аргумент: --check' - that asymmetry is a named finding, not this row's work",
+        "tools/agent-extensions/installer.test.mjs asserts on the installer's own output, so its expected strings move with the text; that suite answers 348 of 348 today"
+      ]
+    },
+    "5.5": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh"
+      ],
+      "notes": [
+        "an installed extension is loaded at process start: bringing the copy back changes nothing for a running agent until the service or the chat restarts, and the report says so",
+        "the reader's exception is carried here rather than written as a new rule: ask-the-master stays installed, ask_user_question keeps its transport limits, and agent-questions already sends the asking style to the asking skill"
+      ]
+    },
+    "1.1": {
+      "files": [
+        "tools/agent-skills/writing-for-the-reader/SKILL.md",
+        "tools/agent-skills/installer.test.mjs",
+        "/home/brom/.pi/agent/skills/.pibot-installed"
+      ],
+      "notes": [
+        "the manifest is 14 lines, 7 of them already stale (measured 2026-11-20: machine-rules, answer-shape, how-to-work, plan-before-code, own-the-tool, self-review, plain-russian-prose are named and no longer on disk); this row removes only the line of the skill it withdraws and leaves the rest as a named finding",
+        "the skills installer walks the source directory, so the installed copy is not pruned by removing the source: the installed directory comes off by hand in this row, and whether the installer should prune withdrawn skills is a finding for a later change"
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-measure/prose-shape.mjs",
+        "tools/agent-measure/prose-shape.test.mjs",
+        "tools/agent-extensions/standing-prose.test.mjs"
+      ],
+      "notes": [
+        "standing-prose.test.mjs is the instrument's last user: it bounded the standing rules at 40 percent of sentences over 25 words and longest 45 words, against a baseline recorded 2026-11-18 of 83 sentences, 45 over 25 (54 percent), longest 71, on a file the repository no longer installs",
+        "compaction-pointer.test.mjs writes a stub named prose-shape.mjs into a temporary root and asserts the pointer lists that path; the assertion is about a file listing, not about prose, and it stands on its own stub - do not expect the real file there"
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "this reading changed meaning under row 5.2 of the change archived today: it went from counting answers without a draft to counting answers not in English, which is why its section header speaks of the prose language rule and the shell source searches",
+        "the section header pairs the language reading with the shell source-search count; when the language part goes the header must not keep naming a rule that no longer exists"
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh"
+      ],
+      "notes": [
+        "the skills installer has no --check at all: it answers ERROR: Неизвестный аргумент: --check - that asymmetry is a named finding, not this row's work",
+        "tools/agent-extensions/installer.test.mjs asserts on the installer's own output, so its expected strings move with the text; that suite answers 348 of 348 today"
+      ]
+    }
+  }
+}

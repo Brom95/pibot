@@ -67,6 +67,15 @@ type HarnessLauncher interface {
 	Revive(ctx context.Context, conv contract.ConversationID) error
 }
 
+// FreshSessionOpener is the capability of a harness that can be asked to open a session of its own for a
+// conversation, naming the record the previous session left as its parent - the equivalent of the reader
+// typing /new, asked on a session's behalf. It stands apart from HarnessLauncher on purpose: not every
+// harness answers it, and a centre that cannot ask says so rather than guessing which record a successor
+// will read.
+type FreshSessionOpener interface {
+	OpenFreshSession(ctx context.Context, conv contract.ConversationID, parentSession string) error
+}
+
 // RunNotices is the door the centre stands behind while a live agent works. The adapter reads its own
 // agent's event shapes — no other layer in this tree reads them — and hands each thing the agent said
 // about its work through this door, in the order the agent said it.
@@ -81,6 +90,14 @@ type RunNotices interface {
 	Notice(ctx context.Context, conv contract.ConversationID, notice Notice)
 }
 
+// StatusPublisher is the door a one-way status record stands behind. An extension publishes a status for a chat;
+// the centre holds it and the interface draws it in the status line, so the record is not a notice and does not
+// ride the message stream. A door that answers this is asked; one that does not leaves the record unheld rather
+// than turning it into a message the reader never asked for.
+type StatusPublisher interface {
+	PublishStatus(key, text string) error
+}
+
 // NoticeKind is one thing a live agent said about its work, named in this project's words. Which of the
 // agent's own event names became a notice is the adapter's translation and is never asked about here;
 // Decision 17 of design.md is the reason the concepts are designed from pi's facts and named in these
@@ -92,6 +109,12 @@ const (
 	// centre's decision, and it may hold the notice back from its reader while an ending is still owed
 	// an ask.
 	NoticeBegins NoticeKind = "begins"
+
+	// NoticeTurnBegins says one assistant turn of a live run opened. It is where a queued reader text
+	// is read: the boundary pi describes sits between one turn's finished tool calls and the next model
+	// request (docs/rpc-commands.md of the installed release), and this is the event that marks it. It is
+	// not the start of a run - NoticeBegins is that - and a run opens turns inside itself without end.
+	NoticeTurnBegins NoticeKind = "turn_begins"
 
 	// NoticeWords carries one closed piece of the agent's working text or answer, in the Block's own kind.
 	// A piece closes when the agent finished writing it: a centre that showed fragments of a half-written
@@ -132,6 +155,15 @@ const (
 	// NoticeExited says the live agent is gone: the process this side was reading stopped. What a centre
 	// owes a run that never reported its end is the centre's, and this notice says only that it never will.
 	NoticeExited NoticeKind = "exited"
+
+	// NoticeEndingStated says the agent side wrote into the record it keeps what its own run reached. It is
+	// the one notice that carries a fact about how a run ended which is known on the agent's side of the
+	// pipe and nowhere else: the words the run ended with, and whether the session had asked to be restarted,
+	// are measurements made while the run is still standing, and a bridge that finds the process gone much
+	// later cannot recover either of them. What the centre does with a stated ending - and what it does when
+	// none was ever stated - is the centre's, and row 3.1 of run-ending-policy-belongs-to-the-extension
+	// moves that decision.
+	NoticeEndingStated NoticeKind = "ending_stated"
 )
 
 // Notice is one thing a live agent said about its work, translated out of the agent's own event shapes.
@@ -150,6 +182,56 @@ type Notice struct {
 	// AskedFor names what the agent's side asked for, for NoticeUncarryable, in that side's words. It is
 	// carried so the refusal can be stated about a real request rather than about nothing at all.
 	AskedFor string
+	// Statement is what the agent side wrote about its own run, for NoticeEndingStated. It carries values
+	// and no sentence, the way a report notice does: an interface that had to read prose out of it would be
+	// inheriting the agent side's wording, which the port exists to keep out.
+	Statement *RunEndingStatement
+}
+
+// RunEndingStatement is the agent side's own record of how one of its runs ended, carried across the port
+// as values. The extension in the agent's session writes it (the entry named by pi.RunEndingEntryType) on
+// the boundary that closes a run, and it is the only account of an ending that exists when the process that
+// made the ending is already gone.
+//
+// It is not the twin of Ending: Ending is what this side reads off the stream while the turn is still in
+// flight, and this is what the agent side chose to persist about the same run. Where the two disagree, the
+// centre decides which one it is answering with (spec: live-run-boundary), and a disagreement is a fact
+// worth the journal.
+type RunEndingStatement struct {
+	// Stated says a statement was actually read - from the live event or from a record. It is what tells "a
+	// record is held here and it says nothing about how the run ended" apart from "a record holds this
+	// statement", and the difference is what the honest name for an undeclared ending rests on.
+	Stated bool
+
+	// Kind is the ending the agent side named, spelled with the names internal/contract owns and empty for
+	// a run that wrote its answer. It is empty in one other case as well: the agent side named an ending
+	// this binary has never heard of, which is a version skew and is carried in StatedKind instead.
+	Kind string
+
+	// StatedKind keeps the words the agent side used, exactly as it wrote them, so a skew can be read for
+	// what it is rather than guessed at from an empty Kind.
+	StatedKind string
+
+	// WroteAnswer says the run left words behind - the measurement made on what it ended with, not on what
+	// it wrote along the way.
+	WroteAnswer bool
+
+	// StopReason is the agent's own word for why its run stopped, carried for the journal.
+	StopReason string
+
+	// AnswerRunes counts the answer words the run ended with, after the call markup and the harness's own
+	// stop marker were taken out. It is a number and not the words themselves: what crosses the port here is
+	// a fact about the ending, not the answer, which has its own way to the reader.
+	AnswerRunes int
+
+	// RestartAsked says the agent's session had asked to be restarted and had not been acted on when the run
+	// closed. It is carried because that ask outlives the host it was made in (git 7b28cb6), so an ending
+	// that follows it is a different fact from an unexplained death.
+	RestartAsked bool
+
+	// AtMs is the agent side's own stamp on the statement, in Unix milliseconds, and is what a stale
+	// statement is recognised by (row 3.4 of run-ending-policy-belongs-to-the-extension).
+	AtMs int64
 }
 
 // Ending is what one live turn of an agent reached: the words it wrote as its answer, the failure it
@@ -222,6 +304,12 @@ const (
 	// restarted, cut, given up on. It is told because this agent does not keep the cut turn where a
 	// reopened session could read it (docs/message-types.md), so nothing inside the session can say it.
 	PurposeTellCutRun PromptPurpose = "tell_about_the_cut_turn"
+
+	// PurposeStartNextSession hands a freshly raised process the command the session that just ended wrote for
+	// it. The words are the ordered run own, carried whole from its record; the frame this agent side puts them
+	// in names the session that ordered the act, and the tag at its start is what tells the extension on the
+	// other side whose hand opened the run (rows 4.2 and 4.3 of bridge-doors-and-session-handoff).
+	PurposeStartNextSession PromptPurpose = "start_the_next_session"
 
 	// PurposeTellReboot tells a process woken for a conversation whose run this bridge's restart cut that
 	// it woke in a new bridge. It is the same fact as the cut-run notice, told at the moment the process

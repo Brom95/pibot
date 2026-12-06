@@ -1,0 +1,72 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Opened on the reader word of 2026-11-20 after the hand-off of this session was measured: a fresh process was raised and handed the command, but it works in the same record that ordered it (8 063 533 bytes, the only record of the conversation that day). He wants a new session, the equivalent of /new, that the session can ask for itself.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T17:56:33Z",
+    "set_by": "agent",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/manager/manager_session_handoff_test.go",
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/client.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-20 in chat 123456789: the journal reads «the successor works in the same record that ordered it: …/2026-11-20T08-05-26-028Z_01a1f7fd-…jsonl» with report kind session_handoff_continued; that file is 8 063 533 bytes and the only record of the conversation for that day.",
+        "The door to the harness exists and is unused: Client.NewSession at internal/agent/pi/client.go:839 (RPC new_session, optional parentSession). Revive (internal/agent/pi/live.go:298-321) raises pi with the launcher args (piCommand at client.go:262-304: \"pi --mode rpc\" plus configured args) and no session flag, and the hand-off only reads which record the fresh host reports (internal/manager/session_handoff.go:41-47).",
+        "The reader word of 2026-11-20: a new session is wanted, not an inherited one - the equivalent of /new, callable by the session itself."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/contract/content.go",
+        "internal/ui/telegram/wording.go",
+        "internal/manager/manager_session_handoff_test.go"
+      ],
+      "notes": [
+        "Two honest sentences exist today and both name the record they mean (session_handoff_identity_wording_test.go, written in the-self-restart-wake-up-opens-its-session); this row makes the new-record one the common case and keeps the continued one for the fallback.",
+        "Preserve the binding rule: the conversation is bound to what the fresh host reports (the comment at session_handoff.go:41-47). A binding left naming the ordering record would let a later attach put the next process back onto the conversation that ordered its own successor."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/agent/pi/live.go",
+        "internal/manager/manager_session_handoff_test.go"
+      ],
+      "notes": [
+        "The fallback must be measured, not assumed: a host that answers no new-session command (an older harness, a probe host with no live client) keeps the continuation it has today.",
+        "Row 4.4 of bridge-doors-and-session-handoff (one order ends one host, keyed by the entry id) and the chain window stand unchanged; the test re-runs them so the new ask cannot spend one order twice."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "internal/manager/session_handoff.go",
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/client.go"
+      ],
+      "notes": [
+        "The act is installed but not yet running: the binary the live daemon started from answers 0 hits for the string \"was asked for a session of its own\", the binary built from this tree answers 1 hit for each of the four lines the act writes (measured with strings/grep -c over ~/.local/bin/pibot and the rehearsal binary at /tmp/tmp.i1zlyI1BQB/.local/bin/pibot). The harness half is already measured live: a throwaway probe (tmp/rpcprobe/main.go in the checkout, copy at /tmp/handoff-new-session-probe.go.txt, re-run as `go run ./tmp/rpcprobe <scratch-project-dir> <parent record>`) raised pi --mode rpc in a scratch directory and got sessionFile .../2026-11-20T18-24-24-264Z_01a1fa33-....jsonl before the new_session command, {\"cancelled\":false} as its answer, and sessionFile .../2026-11-20T18-24-59-169Z_01a1fa34-....jsonl after it - a different record. The answer carries no session reference, which is why the manager reads the identity afterwards with get_state. Carrying the act out here means: a session arms start_next_session, its host ends, the daemon asks the fresh process for a record of its own before handing it the ordered command. The line to look for is «the fresh process was asked for a session of its own, with <path> named as its parent».",
+        "The act of 21:38 stopped at the ask and that is fixed in the tree (commit fb3f989, row 1.5 closed): the centre now raises the process it is about to ask. The live reading this row asks for is still owed. Step one for the session that carries it: service_journal { action: \"state\", unit: \"pibot\" } - if the artifact on disk is newer than the running process, the restart comes first (PIBOT_RESTART_CONTROL read from the environment, the reader's word). Step two: arm the act with start_next_session for chat 123456789, with a command that says: read the journal for the ask line and the successor line, close row 1.4 quoting both, then stop. The chain window is 15 minutes measured from the last act (21:38:42 today). Step three: the two lines that must be there are «the fresh process was asked for a session of its own, with the ordering record named as its parent» and a successor line naming a record that is NOT the ordering one; the line that must be absent is «refused to open a session of its own». Compare with your own PI_SESSION_FILE. Close 1.4 only when the two records differ. If they are the same, put a question to the reader with the journal quoted instead of closing the row."
+      ]
+    },
+    "1.5": {
+      "files": [
+        "internal/agent/pi/live.go",
+        "internal/manager/session_handoff.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-20 21:38:38-42 in chat 123456789, read out of the unit journal in this order: 21:38:38 agent notice chat=123456789 kind=exited (the ordering host ended) 21:38:39 session hand-off chat=123456789: the fresh process refused to open a session of its own: the harness process exited while the request was waiting - the successor keeps the record it stands on 21:38:39 startLocked chat=123456789 dir=\"/media/brom/storage/Projects/personal/pibot\" (the fresh process was raised only here) 21:38:42 session hand-off chat=123456789: the ordered command was handed to the fresh process 21:38:42 session hand-off chat=123456789: the successor works in the same record that ordered it: .../2026-11-20T08-05-26-028Z_01a1f7fd-298b-77d0-a4a5-a64eadaa65e7.jsonl So the ask is reached (row 1.1 is live) but it travels on the client of the process that had just ended, and the process that actually serves the successor is raised afterwards - at the prompt delivery, not before it. The ask cannot reach it, and the fresh pi resumes the record the conversation was bound to. What the fix has to hold: the ask is answered by the raised process, and it still happens before the ordered command is delivered. Today the centre's Revive in this wiring does not leave a standing process the ask can speak to."
+      ]
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held paused (Three of four rows are closed. The one left, 1.3, asks how a catalog line names the work a tool takes over - the shell command or the kind of work - and that wording is the reader's to rule on, recorded as a block on his word. Nothing else in the change is unblocked: the reading (1.4) waits on the next session started by the bridge to show a post-catalog figure.) set by agent",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T09:39:52Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T09:07:00Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "paused",
+        "reason": "Three of four rows are closed. The one left, 1.3, asks how a catalog line names the work a tool takes over - the shell command or the kind of work - and that wording is the reader's to rule on, recorded as a block on his word. Nothing else in the change is unblocked: the reading (1.4) waits on the next session started by the bridge to show a post-catalog figure.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T09:36:39Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "modeNoticeText (tools/agent-extensions/workbench.ts:2384) composes the message: 467 characters for 11 registered names, plus 115 characters for the rule that a ready-made tool comes before the shell; the whole message is near 1 300 characters and goes with every request of a script-only session.",
+        "deps.sessionToolInventory() answers the declared, registered and hidden names of the session, which is how the catalog is built rather than kept by hand.",
+        "Measured 2026-11-19 in one session file, 573 script runs with every call going through the script tool: a shell call in 396 runs, grep in 246, sed in 149, git in 59, while symbol_search and project_report answered 2 calls between them and ast_grep_search, read_symbol, read_enclosing and module_report answered none."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "Open question the row settles by probing, not by assumption: does deps.sessionToolInventory() list tools of other extensions, or only this one's? Measured 2026-11-19: agent_surface counts reports 11 registered by this extension and 0 declared, while ALL_TOOLS read inside one script run named 27 tools, including effective_config, project_report, module_report, symbol_search, read_symbol, read_enclosing, vcc_recall and web_search, and the ask tool of the user-ask extension under the name ask_user_question.",
+        "The message must not claim a tool a script cannot call: calling tools.arrival_read in that same run was refused with \"tools.arrival_read does not exist. Did you mean tools.read?\", and that name is registered nowhere on this machine, though the census over 48 session files names it in runs elsewhere.",
+        "The notice is handed once per process, and pi answers the foreign names as of that moment: a fresh process reported five names, while a mid-session script of this session read 27 names in ALL_TOOLS - among them symbol_search, project_report, module_report, read_symbol, read_enclosing, effective_config and vcc_recall - which that process's notice never carried.",
+        "A tool registered later in a process (pi_lens_activate_tools does exactly that) therefore never reaches the catalog: row 1.3 or a later change has to answer what happens then.",
+        "Probing a fresh pi process is cheap with thinking off: pi --print --thinking off in an empty temp dir answered in 9.7 seconds, against a run aborted past 100 seconds without the flag (levels at docs/cli.md: off, minimal, low, medium, high, xhigh, max).",
+        "The extension's own log line lands in that run's stderr, which is where the live counts were read."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/measure/tool-surface.mjs",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs"
+      ],
+      "notes": [
+        "The tags follow the commands the shell carries today: grep and sed over the source lead to symbol_search and ast_grep_search; journalctl and systemctl lead to service_journal; git together with the OpenSpec command line leads to openspec_work and openspec_query; reading a whole file whole leads to read_symbol and module_report.",
+        "Cost, written as the trade: eight category lines are about 700 characters per request, against the 8 994 characters of standing rules every request already carries. Listing 27 names separately would be near 1 600 characters."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/measure/shell-versus-tool.mjs"
+      ],
+      "notes": [
+        "Baseline quoted from tools/measure/shell-versus-tool.mjs written in this change, reading /home/brom/.pi/agent/sessions/2026-11-18T23-06-29-513Z_01a1f0e9-6308-72f1-a349-31705f495b03.jsonl on 2026-11-19: 573 script runs, 396 carrying a shell call, 246 carrying grep, 149 sed, 59 git, against 2 calls to code-navigation tools.",
+        "The session file holds only the calls a run made, not their results, so this reading counts what a run asked for and cannot say whether the tool answered usefully."
+      ]
+    }
+  }
+}

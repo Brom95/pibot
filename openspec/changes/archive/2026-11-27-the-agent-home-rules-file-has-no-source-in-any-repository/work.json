@@ -1,0 +1,43 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T09:03:46Z",
+    "set_by": "agent",
+    "holder": "01a21b69-07fe-7636-8739-b95d209ceecc",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-environment/agent-env.sh",
+        "tools/agent-environment/installer.test.mjs"
+      ],
+      "notes": [
+        "Today /home/brom/.pi/agent/.installed-record carries the rules file installed from /media/brom/storage/Projects/personal/pibot/tools/agent-rules/AGENTS.md, and that checkout does not exist."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/installer.test.mjs",
+        "tools/agent-measure/tool-surface.mjs"
+      ],
+      "notes": [
+        "Read it back with agent_files { action: \"installed\" } and quote the number it answers."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/installer.test.mjs",
+        "tools/agent-extensions/pi-jiti.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-27: tools/agent-extensions/installer.test.mjs answers skipped with \"no installed pi release carries jiti\" because pi here is installed under the bun global directory and /home/brom/.pi/agent/install/releases holds none. A test that skips on every run guards nothing (the project's own rule)."
+      ]
+    }
+  }
+}

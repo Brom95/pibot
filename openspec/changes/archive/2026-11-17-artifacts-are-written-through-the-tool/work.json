@@ -1,0 +1,131 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader's word of 2026-11-16: implement the changes. The CLI upgrade in front of this one is closed, so the door is built against 2.0.0, whose hashed template directory the wrapper still resolves wrongly - recorded on row 2.2 of the upgrade change.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "The read door builds a CLI command (buildArgv, fillsRoot); artifacts are files, so the writing actions must not shell out - they write through the same root resolution the read door uses, and a store id stays an argument (args.store), never a flag copied from prose.",
+        "workbench.ts is where a tool is registered and described: the reader's rule allows rewriting an existing tool's description in the same change, and this row needs that, not an appendix.",
+        "Trap, measured on the first wiring run: locateRoot answers the PROJECT root (the directory that holds openspec/), not the openspec directory. Joining changes/ onto it refused with 'the project holds no change named \"write-door-change\" at /tmp/work-project-.../changes/...'. Artifact and capability paths go through changesDir()/tasksPath()/recordPath() and <root>/openspec/specs.",
+        "The counts an artifact answer carries are the counts AFTER the write: for kind tasks the recount comes from the content just written (core.countRows(bytes)), not from the checklist read before it. The row-creation requirement says 'after the write' in as many words.",
+        "Two existing tests hold contracts that a new door must be added to: workbench.wiring.test.mjs 'the extension registers exactly the ten tools the project keeps' and installer.test.mjs EXPECTED.workbench, which is the guard that catches a stale installed copy. Forgetting either leaves one red test that looks unrelated.",
+        "A parameter of a registered tool must be named in the tool description or carry its own description of at least 80 characters (workbench.wiring.test.mjs, 'every tool this extension registers describes its parameters and its own limits'). The new door tripped this on 'title'.",
+        "The description budget test ('the cost of the longer descriptions is printed, not assumed') counts only tool.description length and is raised by measurement with a sentence about what the raise buys. 2026-11-17: 12,500 -> 13,900, measured total 13,126 with openspec_write at 849 characters.",
+        "The installed copy at ~/.pi/agent/extensions/workbench/ was refreshed by hand (cp of workbench.ts and openspec-core.js, matching install.sh's mapping workbench.ts=workbench/index.ts); the installer itself rebuilds the binary and restarts the service, which is the reader's command, not a step to take mid-session. A running host keeps the text it loaded until its process ends."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "The spec's REMOVED requirement ('The two doors say which questions belong to which') is replaced by one covering three doors: this row is where the replacement becomes visible in the descriptions an agent reads first.",
+        "Trap: a description that names a door but not the call for the missing question leaves the agent calling a read door with a write - the scenario 'No question lives at two doors' is what fails first.",
+        "Design worth keeping: the naming text is data in openspec-core.js (DOOR_QUESTIONS, DOOR_CALLS, doorNote, doorCall, doorCrossProblems) generated from one question-to-door table, and workbench.ts appends doorNote(door) to each registered description. That is what lets row 1.2's test run under the command the Verify line names (openspec-core.test.js, no pi loaded), and it makes 'no question at two doors' a property of the data rather than of three hand-written sentences.",
+        "The other half - that the generated text actually reaches the surface an agent reads - is held by workbench.wiring.test.mjs 'the three doors carry the naming text in the description an agent reads (1.2)': each of the three descriptions must contain core.doorNote(door) and, for each other door, both its name and core.doorCall(that door).",
+        "Trap in that test, measured when it was first written: asserting that a door's own description contains its OWN call is wrong and fails (openspec_query: the description spells out a call to ask elsewhere). The requirement is about the calls of the OTHER doors.",
+        "Cost, measured by the length line in the budget test: the naming text costs 1,862 characters across openspec_query (3,069), openspec_work (2,217) and openspec_write (1,250); total for ten tools 14,736, budget raised 13,900 -> 15,600 by measurement with the reason written beside the number.",
+        "Guard proof: moving the writing door's entry in DOOR_QUESTIONS to another door turned exactly the two 1.2 tests red (254 tests, 252 pass, 2 fail); restoring from /tmp/core-1.2.bak (md5 66285abe707d74c24b1a96d0a93f9511 both sides) returned 254 pass, 0 fail."
+      ]
+    },
+    "2.4": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "nextTask (~line 693) reads tasks.md and the record together: if the record entry lands under a number the checklist does not hold, the next answer silently drops the context - assert the number is the checklist's, not the caller's."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The file's own shape is already parsed: parseTasks, findRow, indentOf, verifyTail. The written row reuses those three rather than a constant indent or a counter, and the group's next number comes from the parsed rows of that group.",
+        "The existing rows must stay byte-identical: a re-rendered file reorders notes and evidence, which is how a writer can silently rewrite a whole change's checklist."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "renderWork (~line 577) and parseWork (~line 520) are the only writers and readers of the record; reuse renderWork so stale-entry pruning (staleWorkEntries) still runs instead of a hand-written JSON blob.",
+        "A record write that fails must roll the checklist back to its previous bytes - the design's 'one act' decision is measured by a fixture whose record file is unwritable.",
+        "The writing core exists now as renderAddRow in openspec-core.js (exported, with parseGroups beside it): it refuses a row without files and notes, quotes the criterion in the refusal, and returns `context` for the record entry. Row 2.2's own work is the other half: call renderAddRow and renderWork in one handling, so the record entry lands under the returned rowId, and a record write that fails restores the checklist bytes.",
+        "The tests for this live in tools/agent-extensions/openspec-addrow.test.js, separate from openspec-core.test.js, because the fixture there is a two-group checklist built in code; keep both files when running the door's tests."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "renderClose (~line 416) is today's only checklist writer and it never refuses for missing context; the refusal must use the Verify line the CALLER supplied, since the row is not in the file yet.",
+        "The refusal must not half-write: the checklist bytes are asserted unchanged after the call, which is why 2.2's single-act write cannot be bolted on afterwards."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "install.sh"
+      ],
+      "notes": [
+        "AGENTS.md is installed to ~/.pi/agent/AGENTS.md by install.sh; editing the source without re-running the installer makes install.sh --check answer 'differs', which is the verdict the evidence must quote."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-skills/openspec-artifact-writing/SKILL.md",
+        "install.sh"
+      ],
+      "notes": [
+        "Keep the skill's shape rules; only its hand-writing commands go. Skills are installed by install.sh, so the copy under ~/.pi/agent/skills is what --check compares."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "openspec/changes/artifacts-are-written-through-the-tool/proposal.md",
+        "openspec/changes/artifacts-are-written-through-the-tool/design.md",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measurement row: openspec_query with kind=proposal and kind=design answers the CLI's own section names; the written files' headings are read back from the files and the evidence quotes both lists side by side.",
+        "What the measurement found, and what had to be fixed: design.md held six numbered decision headings (## 1. The obligation lives where the row is created ... ## 6. The skill teaches, the door obliges) and not one of the six section names the CLI's guidance gives for the kind; proposal.md held the four top-level names but not the New Capabilities / Modified Capabilities subsections the guidance calls critical. Both files were rewritten through the writing door, decisions kept as ### Decision 1..6 under ## Decisions.",
+        "The door was reached from the installed extension in a scratch process (node loading ~/.pi/agent/extensions/workbench/index.ts and calling the registered tool's execute), because a host registers its tool surface when it starts: this session's host began before openspec_write existed, so the door is absent from its own list. Worth remembering when a new door has to be used by the very change that adds it.",
+        "Trap in the answer's wording, fixed in commit b5b6e60: the door reported '(N bytes)' while counting characters of the text carried - 7,061 against a file wc counts at 7,067, because this project's prose holds em-dashes. It now says characters."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "The capability list is the read door's own answer (action list with the specs filter), not a second walk of the tree; a delta under an unknown capability writes its file today and the archive then syncs nothing.",
+        "Deviation, written down as rule 5 asks: the capability rule was written inside row 1.1's core, so its test could not be red-first on this row's own terms. The guard is proven by mutation instead, measured 2026-11-17: replacing the capability check in specsDeltaFile (caps.indexOf(cap) === -1) with a literal false turned exactly two tests red - the core delta test and the writing door's wiring test - and restoring from /tmp/core-3.1.bak (md5 66285abe707d74c24b1a96d0a93f9511 both sides) returned 254 pass, 0 fail.",
+        "The list of capability ids the refusal carries is not a constant: writeArtifactAnswer reads the directories under <root>/openspec/specs with deps.listDir filtered by deps.existsDir, so a capability the project gains is named without any change to the code. The wiring test holds that: alpha-capability is a real directory in the scratch project, beta-capability is not.",
+        "The refusal also refuses a capability that is not one directory name (a slash, a dot-dot), before the existence check, because the id becomes a path."
+      ]
+    }
+  }
+}

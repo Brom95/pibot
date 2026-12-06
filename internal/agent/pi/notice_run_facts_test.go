@@ -170,11 +170,11 @@ func TestWhatATurnEndedOnIsNotWhatItWroteAlongTheWay(t *testing.T) {
 // refilled. The refill is made from Ending.WroteAnswerWords, because raw text that turns out to be markup
 // must not spend a budget it never earned (row 12.13).
 func TestATurnThatWroteAnAnswerCarriesThoseWordsAndAsksForNothing(t *testing.T) {
-	ending := endedTurn(t, `{"type":"agent_end","messages":[`+assistant("end_turn", "", "Готово, мой властелин.")+`]}`)
+	ending := endedTurn(t, `{"type":"agent_end","messages":[`+assistant("end_turn", "", "Everything is done.")+`]}`)
 	if ending.Reached != "" {
 		t.Errorf("Reached = %q: a turn that wrote its answer is not an ending anyone owes an ask for", ending.Reached)
 	}
-	if ending.Answer != "Готово, мой властелин." {
+	if ending.Answer != "Everything is done." {
 		t.Errorf("Answer = %q", ending.Answer)
 	}
 	if !ending.WroteAnswerWords {

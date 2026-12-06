@@ -1,0 +1,19 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "all 8 rows are closed (01a22e6 plus this row's close); the change waits for the reader's named word to be archived",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "3.2": {
+      "files": [],
+      "notes": [
+        "Deployed: the binary at /home/brom/.local/bin/pibot was built at 12:17:44 from a25bd0d and the unit restarted at 12:19:58 (pid 1329948); the wake itself carries the fix's own journal line, which the old binary cannot print.",
+        "Half the Verify line is already measured: 12:20:01 'bot: the run journal opens a record for chat 123456789 at its run start: no door wrote one (session=\"...01a1e2ca-c2d8-71e9-ad08-4e5090fd9370.jsonl\")' and 12:20:31 'bot: draft replayed chat=123456789 draft_id=1 blocks=4 quiet=30s', with zero lines matching 'nothing to keep' after 12:18:40 (measured by grep -c, answer 0).",
+        "The other half - a delivery for that run's ending - is written by the bridge after the run ends, so read it in the next wake: journalctl --user -u pibot.service --since 12:20:00 | grep -E 'bot: send chat=123456789|draft closed chat=123456789' and quote the outcome=taken line for the answer of the run that opened at 12:20:01.",
+        "Then set render-agent-markdown-whole-in-telegram goal active again: rows 4.3 (emphasis markers) wait there, and one project carries one active goal."
+      ]
+    }
+  }
+}

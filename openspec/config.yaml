@@ -10,14 +10,13 @@ schema: spec-driven
 #     Write all artifacts in Spanish
 
 # Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  tasks:
+    # What a task row owes in this repository. The propose step reads these lines, so they are written
+    # where it will see them rather than in a skill an agent may not have loaded.
+    - "Each row is three sentences and no more: the question it answers, the change it makes, and the one thing that proves the rule when it is broken."
+    - "A row's Verify line names a thing a command measures - a test named and its counts, a commit, a number printed - and the row is worth writing only if its test can be made to fail for the reason the row names before the implementation exists."
+    - "What a row waits on belongs in the change's work record, written through openspec_work, and not in the row's own text: a row that waits is not a row nobody thought about."
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.

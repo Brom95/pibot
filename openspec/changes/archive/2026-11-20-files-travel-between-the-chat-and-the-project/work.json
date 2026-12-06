@@ -1,0 +1,234 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "All 15 rows are closed and the new binary is built and installed at /home/brom/.local/bin/pibot. The bridge runs the old code until the reader restarts it (systemctl --user restart pibot.service, or /restart in the chat); the archive waits on his word after that test.",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T18:09:07Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "history": [
+      {
+        "state": "active",
+        "reason": "The reader chose the chat half of file transfer on 2026-11-19; the change is written and validated, 15 rows open, work starts at row 1.1.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T13:40:50Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "The reader chose the chat half of file transfer on 2026-11-19. Row 1.1 closed with its red and green runs; 14 rows open, work resumes at row 1.2 (the document send onto the telegram.Transport seam).",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T13:48:51Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/telegram/limits.go",
+        "internal/telegram/limits_test.go"
+      ],
+      "notes": [
+        "The three numbers were read from core.telegram.org/bots/api on 2026-11-19: sendDocument 50 MiB, the File object page states the maximum file size to download is 20 MiB, send-by-URL 20 MiB for non-photo content.",
+        "Decision 15 of layered-module-architecture is what puts a Telegram-imposed budget in this package and nowhere else; quote the API sentence above each constant the way the rich-message budgets do.",
+        "The megabyte/mebibyte reading is stated, not measured: a grep of tdlib/telegram-bot-api Client.cpp found no size constant, so the 1024 reading is taken (the larger, and the one Client.DownloadFile's read cap already used). If Telegram counts decimal megabytes, a file between 50,000,000 and 52,428,800 bytes is refused by the API instead of by the bridge, and requirement Log Telegram API errors logs that status.",
+        "Row 5.3 replaces the transport's own written-out cap `50*1024*1024` at client.go:458 with these constants; that copy lives in the transport package, so the guard's needles (which scan the interface package) do not see it."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/bot_test.go",
+        "internal/ui/telegram/press_queue_test.go",
+        "internal/ui/telegram/testports_test.go"
+      ],
+      "notes": [
+        "SendDocumentFromPath (client.go:496-506) is written and has no caller anywhere in the repository; the interface lives at client.go:61 beside DownloadFile.",
+        "Three fakes implement the seam today - fakeTransport, pressQueueTransport and the ports in testports_test.go. Grep for DownloadFile(ctx context.Context to find them.",
+        "Correcting the row's first note: the seam is implemented by exactly two stand-ins, fakeTransport (bot_test.go:1539) and pressQueueTransport (press_queue_test.go:83); failingSendTransport embeds *fakeTransport and inherits the method, and testports_test.go holds agent and manager ports, not a transport. The build said so when the interface grew.",
+        "fakeTransport now records document sends in sentDocuments (documentCapture: chatID, path, filename, mimeType, caption) and answers documentErr once, the way the refused sends and edits are installed today."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_keys.go",
+        "internal/ui/telegram/file_listing_test.go",
+        "internal/ui/telegram/dir_keys_test.go"
+      ],
+      "notes": [
+        "DirKeys is the shape to copy: the map sits at bot.go:74-80 and refuseUnofferedDirKey (bot.go:2349) is the refusal wording this copies.",
+        "The command name belongs to the bridge (requirement The bridge owns the command names it answers to) and joins the contextual command set near bot.go:429, so the menu and the typed command agree.",
+        "The listing's directory labels are the wording table's Folder marker (wording.go FolderMarker, U+1F4C1 with one space): the test first expected the bare name and was amended to Folder(\"sub\") before any implementation was written, so the red run stays the missing symbol failure rather than a label mismatch.",
+        "The screen inventory test forces every drawing entry point to carry an identity the centre names, so internal/manager/centre.go ScreenIDs gained the file listing identity, with its Screens case saying nothing excludes it yet and naming row 2.3 as where a chat bound to no project gets its exclusion.",
+        "Observation, not this change's work: TestNoSilentCut in internal/ui/telegram is flaky on its own, run alone with no other test in the package. Measured 2026-11-19: at commit e937021 in a separate worktree it failed 1 iteration in 10 and 1 in the next 10; in the working tree it failed 2 iterations in 20. The failing subtest is TestNoSilentCut/long_arguments at tool_call_block_test.go:278, the line reading «what was shown is not the beginning of what was handed in», a substring check across the join between a block's summary line and its body. A package run sees each test once, so whole package and whole repo runs pass.",
+        "Correction to the flaky-test observation above, measured the same day with more runs: at commit e937021 in the worktree /tmp/pibot-flake-base, go test -count=30 ./internal/ui/telegram -run TestNoSilentCut failed 4 iterations and, re-run, 5 iterations; in the working tree at b83d8b7 the same command failed 2 and 3 iterations. So the test is flaky before this change and no worse after it. Supersedes the two 10-run and two 20-run figures quoted above, which were too few runs to say which side is worse."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing_test.go"
+      ],
+      "notes": [
+        "Requirement 52 Render project list with pagination is the pattern this copies, keys and all.",
+        "«More entries than one keyboard carries» is this project's own screen rule, MaxRows in layout.go: ten rows, one control each. It is not a Telegram limit: the InlineKeyboardMarkup page states no row count. The two page sizes the listing uses are stated once in pagination.go, 10 on a screen that fits and 8 once it paginates, because Prev and Next take two rows.",
+        "The paging control carries the directory's own DirKeys key under the nav:page:file-listing: grammar, so the press route in HandleNavCallback resolves it back and answers a key no listing ever handed out with refuseUnofferedDirKey, the refusal row 12.5 built. No new refusal wording was needed.",
+        "screen_inventory_test.go's rule made SendFileListingPage a view the centre has to name: it is mapped to the file-listing identity row 2.1 had already put in ScreenIDs."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing_test.go"
+      ],
+      "notes": [
+        "The same absence already shows at bot.go:442, where a chat with no project root offers nothing of the agent's.",
+        "The answer is the wording table's Code FileNoProject, in the language the table's status sentences already use (StatusNoSessions, RebootIssued). The table's failure sentences are English, so the new sentence stands out against Failure lines; one line in wording.go moves it to English if that reading is wanted.",
+        "The bridge answers the fact at two places, both keyed on the same state: the file command resolves no project directory for the chat, and SendFileListingPage refuses an empty directory before os.ReadDir is reached. A press on a directory control cannot carry an empty directory, because DirKeys only hands out keys for paths it was shown.",
+        "The centre's screens answer now closes the file listing view for a conversation bound to no project, naming the state the same way the sessions view does: conversation-not-bound-to-a-project, and no-conversation-bindings when the centre was raised without bindings at all."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_send_test.go"
+      ],
+      "notes": [
+        "Take the press through the callback path that resolves keys (bot.go:2347 onward), never by writing settings behind the bridge's back.",
+        "SendDocumentFromPath already builds the multipart body with filename and caption (client.go:496-506); this row only calls it.",
+        "The press path is the one Telegram delivers: nav:action:file:<key> arrives at HandleNavCallback and is routed by the screen word, so the file case sits beside the directory case in HandleNavAction and resolves through the file-key mapping the listing drew its controls from.",
+        "The transport writes the mime type into the multipart part header (internal/telegram/client.go:211), so an empty type would be a part header with no value: the bridge states application/octet-stream rather than guessing a type from a file it has not read. Row 3.4 is where the document also names itself in its caption.",
+        "Three refusal sentences were added to the wording table: FailedUnofferedFileKey and FileGoneSinceListing (no reason carried, wording_refusals_no_reason.go), and FailedReadNamedFile with FailedSendDocument (the colon family, wording_refusals.go). Each refusal logs the key it refused, so a crafted callback payload is readable in the journal without being repeated back to the reader."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_send_test.go"
+      ],
+      "notes": [
+        "Compare st_size against the budget constant from row 1.1, so the check reads as a budget and not as a number of its own.",
+        "The refusal quotes each number twice: in the units the listing already uses (fileSizeWords, 1024-based) and in exact bytes, as «50.0 MiB (52428801 B)» against «50.0 MiB (52428800 B)». Rounded alone would hide a one-byte overrun, and a reader comparing two identical rounded figures learns nothing.",
+        "The ceiling is read from the transport's own declaration (telegram.DocumentSendMaxBytes in internal/telegram/limits.go), not copied into the interface, which is what decision 15 of layered-module-architecture holds for every number Telegram imposes.",
+        "The sentence is the table's Code FileOverSendBudget, filled by fmt.Sprintf over Sentence(code), the shape the status lines already use. The refusal goes back as an edit of the pressed message, like the other file refusals, and the journal line carries chat, key, name, size and budget."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_send_test.go",
+        "internal/ui/telegram/file_keys.go"
+      ],
+      "notes": [
+        "Resolve with filepath.EvalSymlinks on both sides - the project root itself may be a link.",
+        "The dirKey map today is bridge-wide (bot.go:74-80, guarded by dirKeyMu); keying a file entry to the chat that was shown the listing is what makes the replay case fail.",
+        "staysInside resolves the listed directory through filepath.EvalSymlinks before comparing, so a project reached through a link keeps its own files, and the comparison adds a path separator to the prefix, so /srv/project-evil does not read as inside /srv/project.",
+        "Two guards, not one. The listing refuses to mint a control for a link that leaves the directory it lists, and names the skipped entry in the journal. The send repeats the check against the pressing chat's project directory, because a key is a standing request that can arrive later, from another chat, or from a keyboard drawn before this change.",
+        "Gap this row leaves on purpose: a directory control of a file listing, replayed by a chat working elsewhere, still opens the directory it names. The row holds the send, which is what leaves the machine; the directory press only shows a listing. Worth deciding in the analysis whether the same inside-check belongs on that press too."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/attachment_naming_test.go"
+      ],
+      "notes": [
+        "Take only the last element of the sender's name, and keep the fileID in the temporary directory name so two messages carrying the same name do not overwrite each other.",
+        "The name is not trusted as written: a sender can write ../x. Row 4.3 is where the name becomes one file name.",
+        "the temporary path is now TempDir/attachments/<fileID>/<name the sender wrote>. The fileID moved from the file name to the directory above it, which is what keeps two messages whose sender wrote the same name apart; before, the fileID in the name did that job, and it still does for a document sent with no name at all.",
+        "Only the last element of the sender's name is taken with filepath.Base, and the values Base yields for an empty or bare-path name (. and /) fall back to the old fileID spelling. Row 4.3 asks the larger question of when such a name is one usable file name at all.",
+        "The attachment path handed to the agent got one directory deeper. Nothing outside this package reads that path: the generalized agent side takes it as an opaque string, and the only other test naming an attachments directory (internal/agent/pi/saved_attachments_test.go) builds its own /tmp/attachments paths."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_landing_test.go"
+      ],
+      "notes": [
+        "The control carries the download's fileID, not a path: it must fit Telegram's 64 bytes of callback_data, and the fileID is already on the update (internal/telegram/types.go:292-306).",
+        "Never overwrite: the project directory is the reader's work, and replacing a tracked file without a word is the worst outcome this change can produce.",
+        "the control is offered before the download is attempted, and the press asks the transport for the document again instead of copying the temporary file. Two reasons: the temporary tree of the bridge is not a place a project file should be read out of later, and a press arriving after a restart would otherwise answer for bytes the bridge no longer holds. Asking again is also what gives a failed download a reason in the transport's own words.",
+        "The control travels in a plain message of the bridge's own, which lands under the document, because the transport seam carries no send that both names the message it answers and wears a keyboard: SendMessageWithMarkup takes markup and no reply id, SendMessage takes a reply id and no markup.",
+        "Staging is TempDir/landing/<key>, named after the key rather than after the document, so two documents whose sender wrote the same name stage in two places. The write uses O_WRONLY|O_CREATE|O_EXCL, which is the second look at a taken name: a file that appeared between the look and the write is refused, not replaced. A copy that stops short removes the part-written file.",
+        "LandingKeys are handed out per chat and Resolve refuses a key another chat was shown, before any download or write. The landing name is the last element of the name the sender wrote, and a name with nothing usable in it (. or / or empty) is refused by its own spelling: row 4.3 takes that question in full."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_landing_test.go"
+      ],
+      "notes": [
+        "filepath.Base alone is not enough: Base of .. is .., and Base of a/ is a. Decide the refusal wording with the interface, not in the transport.",
+        "the refused spellings are the results filepath.Base can answer that name no file: the empty string, the current directory, the parent directory and a bare separator. The parent joined onto a project is the directory above it, which is how the tree answered before this row: os.Stat on that parent succeeds, so the reader was told a directory name was a file name already taken.",
+        "a name that is a path keeps its last element, because that is the name the reader gave the file; no separator of a sender text is joined onto the project, so no file_name can make the project grow a subdirectory or reach into a neighbouring one.",
+        "the refusal quotes the name as it was written, with Go percent-q, because the refused text is the readers own words and he has to see which of them the bridge would not take.",
+        "correction to the evidence of this row, written the same minute it was closed: the sentence «go test -count=1 ./... answered 11 packages ok with no FAIL line in that run» is wrong about that run. What that run printed was 11 ok package lines and one failing test, TestNoSilentCut, in internal/ui/telegram. The three tests of this row passed in it, and in the run before it, which printed 11 ok and no FAIL. TestNoSilentCut is the pre-existing flake recorded under row 2.1 (measured there at 4 and 5 failing runs of 30 before this change, and 2 and 3 of 30 at b83d8b7); it was not caused by this row and is not fixed by it."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/attachment_failure_test.go"
+      ],
+      "notes": [
+        "Extract's contract is two slices today; a reason has to travel with each failed entry, and that shape is a design choice made before the code (design decision 6 names the cap half).",
+        "the shape, chosen before the code and recorded here because design.md names only the cap half of this requirement: the reason travels as the transport error, and Extract turns any error for one attachment into a named loss for that attachment. Extract keeps its two-slice contract; a loss is not a fact the caller can act on, and telling the reader is the action, so the naming lives in the layer that owns his words, in nameLostAttachment.",
+        "the photo branch and the document branch are now separate: an early return in either one used to drop the other attachment of the same message as well. The journal line carries chat, kind, fileID, name, path and the reason; the sentence carries the reason and, for a document, the name its sender wrote.",
+        "the size of the lost attachment is in the journal, not in the sentence. The scenario of this spec delta that quotes a size is the download-budget one, which rows 5.2 and 5.3 answer at the transport; if those rows need the size in the sentence, that is where the wording grows.",
+        "the reader sees a name with MarkdownV2 escapes in the raw text the bridge sends, so the test strips backslashes before matching a name: a comparison on raw bytes would measure the escaping, not the naming."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/attachment_failure_test.go"
+      ],
+      "notes": [
+        "Make the empty path an error in the transport itself, so every caller sees the same fact rather than each deciding what an empty path means.",
+        "the error is raised where the getFile answer is read, in GetFilePath, not in DownloadFile: GetFilePath had two silent returns of an empty path with a nil error (a result that is not an object, and a result whose file_path is empty or missing), and both now carry a reason naming the fileID. DownloadFile keeps propagating and answers no error of its own for an empty path.",
+        "the bridge half needed no code: nameLostAttachment from row 5.1 turns any error the transport reports into a named loss in the chat and a journal line. That is why this row is two lines of transport and three tests.",
+        "the transport test asserts the error says which fact it ran into (no file path) and that no download was attempted after a pathless answer, so a reader who sees the sentence can tell this loss from a refused size or a broken connection.",
+        "a dead function was found beside these lines: newMultipartWriter at client.go:565, nothing calls it, blame 722450f of 2026-10-23. Reported and deferred for this session rather than removed here; it belongs to a change over internal/telegram that takes the upload path with it."
+      ]
+    },
+    "5.3": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/attachment_failure_test.go"
+      ],
+      "notes": [
+        "The cap is 50 MiB today while Telegram's own download budget is 20 MiB: the cap becomes that budget plus a stated margin, and the status check moves ahead of the body read so a refused read is not mistaken for a short file.",
+        "the read limit is FileDownloadMaxBytes (Telegram's own 20 MB download budget, declared in internal/telegram/limits.go) plus downloadReadMargin of 4 MiB, the margin defined in internal/telegram/client.go because it is our number and limits.go refuses a copy of that kind there.",
+        "one byte past the limit is read on purpose: a body exactly at the limit and a body past it are different facts, and reading only to the limit could not tell them apart.",
+        "the status is answered before the body is read, so the body of a refusal is never stored and the error carries the status rather than the refusal text. That part was already answered correctly in result, only in the wrong order; the test for it is a guard against putting the order back.",
+        "a read that stops in the middle is reported in the HTTP layer's words (unexpected EOF) wrapped with the fileID: the transport cannot say how many bytes were promised, because the layer under it consumed that fact. The test therefore asks for the fileID and the EOF, not for two byte counts.",
+        "an end-to-end version of the bridge test - the real Bot API client against a test server serving 25 MiB - was written and run, and it passes, but it costs 14 seconds. About 7 of those are spent even when the body is 1 KiB, so something in the bridge's handling of a message whose document downloaded sleeps inside tests. Not chased in this row. It belongs to the whole-change check, and it is a finding worth having: a bridge run that downloads a file takes seconds it should not take."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "openspec/changes/files-travel-between-the-chat-and-the-project/tasks.md"
+      ],
+      "notes": [
+        "The archive is not this row's: it goes only on the reader's named word.",
+        "the secret scan run measured for this change: ~/.pi-lens/bin/gitleaks detect --no-git --source . over 15.66 MB reports 1 finding, fingerprint openspec/changes/archive/2026-11-19-answers-reply-to-the-readers-message/tasks.md:generic-api-key:17. The matched clause is not copied into this record, because copying it here trips the same rule in this very file: it is a clause of that evidence sentence in which the English word for a bearer token stands a few words before an assignment in a quoted log line, and one run of the scan over the named fingerprint gives the clause back. No credential value is on that line. install.sh:212 carries the rehearsal placeholder 0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT, which the same rule does not report.",
+        "that one finding is triaged in .secrets.baseline (the detect-state cache the scan reads), so the next run answers nothing new without re-reading the same prose; re-running with --baseline-path .secrets.baseline answered 0 leaks. A baseline entry carries no reason: the reason for this one is this note and the false-positive disposition on the diagnostic.",
+        "correction to the note above, from the same day: the baseline file it names was removed from the repository. It did not clear the secret scan - the scan reads that file as source too, and the description it stored of that prose was reported twice more, at .secrets.baseline:9 and :10, on top of the archived line it was meant to triage. What remains is one matched sentence in an archived change, disposition false-positive recorded twice with the reasoning, and no baseline cache in this repository.",
+        "the sentence the rule matched is an evidence line of an archived change about a journal field, not a credential: the rule reads an English word for a token followed by an assignment in a quoted log line. Verified with the same binary the check uses, over 15.66 MB of the worktree: one finding, and a pattern scan for the shape of a real Telegram bot token answers only install.sh:212, where the value is a rehearsal placeholder.",
+        "the scan is not silenced. The archived line stays as the record it is; whether the repository should carry a gitleaks allowlist entry for that one line, with the reason in it, is the readers decision and is raised in the analysis.",
+        "the secret scan was re-run for this row with the same binary and the same shape the earlier note names: gitleaks detect --no-git --source . scanned 15.74 MB in 385 ms and reported 1 leak, the same single finding, not a new one. The prose this change wrote - task rows, notes, commit messages - adds no finding of its own.",
+        "the sleep found under row 5.3 is still unfixed and is not a test-only curiosity in the obvious sense: the transport test that reads the same 24 MiB body through the same client takes 0.05 s, while the bridge reaching the same answer costs 14.2 s. What is known: the sleep is not the size of the body (a 1 KiB body through the same bridge path measured 7.0 s), and the four tests of this row pass inside it. What is not known: which part of the bridge path sleeps. It is named here rather than chased, because chasing it is a change of its own over internal/telegram/client.go and this change is about files travelling between the chat and the project.",
+        "the archived line the scan matches stays as it is, with its false-positive disposition recorded in the diagnostic. Whether the repository carries an allowlist entry for it is the reader's decision, raised in the analysis after the archive."
+      ]
+    }
+  }
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
@@ -27,40 +28,61 @@ const modulePrefix = "github.com/brom/pibot/"
 // finalArrows is the graph design.md D1 draws, enforced as a ceiling on the packages that already sit
 // at their target: an import outside the row is a violation, and so is a row nobody has filled yet —
 // the rows are ceilings today, and the tasks that have to fill them are recorded in the change.
-var finalArrows = map[string][]string{
-	"internal/contract":    nil,
-	"internal/agent":       {"internal/contract"},
-	"internal/agent/pi":    {"internal/agent", "internal/contract"},
-	"internal/ui":          {"internal/contract"},
-	"internal/ui/telegram": {"internal/ui", "internal/contract"},
-	// The centre, created by 5.1. The row is the ceiling 8.1 asks the guard to assert — the centre may
-	// reach the shared vocabulary, the agent port it drives and the presentation port it answers to —
-	// and it is a ceiling rather than a description: the package imports none of them yet, because only
-	// the idle policy has arrived. The tasks that have to fill it are 5.1 to 5.5.
-	"internal/manager": {"internal/agent", "internal/contract", "internal/ui"},
+// finalRow is one row of the final graph: the packages a package may reach, and the reason each edge
+// is allowed. 8.1 asks an edge to carry its reason; Decision 18 of layered-module-architecture asks the
+// same of a final row, so the reasons are in the table rather than in a comment above it.
+type finalRow struct {
+	imports []string
+	because string
+}
+
+var finalArrows = map[string]finalRow{
+	"internal/contract": {nil, "the shared vocabulary is a leaf: it names no layer, so it reaches none"},
+	"internal/agent":    {[]string{"internal/contract"}, "2.1: the generalized agent speaks only the shared vocabulary"},
+	"internal/agent/pi": {[]string{"internal/agent", "internal/contract"}, "3.4: an adapter answers its own abstraction and speaks the shared vocabulary, and names no other side of the boundary"},
+	"internal/ui":       {[]string{"internal/contract"}, "4.1: the presentation abstraction speaks only the shared vocabulary"},
+	"internal/manager":  {[]string{"internal/agent", "internal/contract", "internal/ui"}, "5.1 and 16.13: the centre drives the agent port, answers the presentation port and speaks the shared vocabulary - and names no implementation (14.5)"},
+	// The one concrete interface side, since row 16.14 (Decision 18) took the bridge into it. Each edge
+	// is named with its reason: the transport client is the words this side speaks; the centre is where
+	// the capabilities it renders live; the abstraction is the vocabulary of the prompt path, the command
+	// vocabulary and the notice door; the shared vocabulary is the events and identities both sides
+	// speak; and internal/ui is the presentation port whose notices this side draws. Nothing here lets
+	// the interface side name a concrete agent side - that is what 14.3 and 14.5 made impossible, and the
+	// row only records the impossibility.
+	"internal/ui/telegram": {
+		imports: []string{"internal/agent", "internal/contract", "internal/manager", "internal/telegram", "internal/ui"},
+		because: "16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring",
+	},
 }
 
 // transitionalArrows is what the tree is allowed to import right now, package by package, with the
 // reason written beside each edge rather than left implied. Anything not on this list is refused.
 var transitionalArrows = map[string]transitionalRow{
-	// The bridge. It may talk to the transport client and to the transitional harness, and to the
-	// shared vocabulary; it may not name the agent adapter, which is the point of
-	// TestOnlyTheCompositionRootNamesAConcreteAdapter. 5.x moves it to internal/manager and its row
-	// shrinks to contract, agent and ui.
-	"internal/bot": {
-		imports: []string{"internal/agent", "internal/config", "internal/contract", "internal/manager", "internal/pi", "internal/telegram", "internal/ui/telegram"},
-		because: "the bridge is still the transitional centre: it holds the Telegram transport, the harness seam, the draft/buffer formatting and the state file, all of which group 5 hands to the centre and group 6 to the transport. It points at the centre for the run-ledger facts and the resume rules: 5.1 moved the records and the ladder, while the document that holds them and the atomic write are still written here, so this edge exists until the ledger storage moves too. And since 6.2 it points at the abstraction: the resume orchestration lives in the centre, which drives the adapter's capability through agent.Resumer, and the bridge discovers that capability instead of declaring a seam of its own (pi.Resumer and pi.RestartNotice were deleted in the same step). The edge is the one the final row already allows; 9.1 deletes this package and the edge with it",
-	},
-	// The transitional harness seam. It names the concrete agent adapter because it *is* today's
-	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
-	// bounded and re-checked below. 9.3 deletes this package.
-	"internal/pi": {
-		imports: []string{"internal/agent", "internal/contract", "internal/manager"},
-		because: "the orchestration centre, dissolved by 9.3. It stopped talking to the concrete agent side with row 16.5 of layered-module-architecture (2026-11-15): the launcher is built by the composition root and reaches the centre only as the bundle of ports agent.LiveAgentPorts, so no name of one agent's protocol crosses this edge any more. It still asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too. Since row 16.12 it asks the centre for the one shortening contract as well: the formatting leaf that used to hold it is deleted, and a second copy in the seam is what 9.1 exists to refuse",
-	},
+	// The bridge package is gone: row 16.14 of layered-module-architecture (Decision 18)
+	// moved it under the concrete interface side, so the code that row signed is now governed by
+	// internal/ui/telegram's final row above. What the move did not do is add a reach: the merged package
+	// reads the same five packages that row listed, and the settings edge that row also carried is gone -
+	// Decision 18 hands the settings in from the wiring, and the bridge stopped reaching the package that
+	// reads them in the same step.
+	// The transitional harness seam package `internal/pi` is gone: row 16.13 of
+	// layered-module-architecture moved its run machinery into the centre, so the code that this row used
+	// to sign for is now governed by the centre's own row above. What the merge did not do is move any
+	// knowledge: the row for internal/pi listed agent, contract and manager, and the merged package reads
+	// those same three plus the presentation port it already took.
+
 	"internal/config": {
 		imports: nil,
 		because: "configuration is a leaf: it reads a settings file and knows nothing about the layers",
+	},
+	// The planning reader agent-works-until-the-change-closes (7.1) adds: the open changes of a project, their
+	// row counts and share, their goal state and their next open row, read off the files the extension writes.
+	// It is a leaf like internal/config - it names no layer and makes no call to the OpenSpec CLI - so the
+	// figures a reader reads and the figures an agent's tool answers are one reading of the same two files
+	// rather than two derivations that can drift. The centre asks it through a port the wiring fills (8.3), so
+	// no row of this table hands it a reach: a leaf reaches nothing, and nothing of the layers lives in it.
+	"internal/openspec": {
+		imports: nil,
+		because: "7.1: the planning reader is a leaf - it reads a project's openspec/ files, names no layer and reaches no package of this module",
 	},
 	"internal/telegram": {
 		imports: nil,
@@ -78,8 +100,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// signal handling, and the unit-escape mechanism that can rebuild the service — which lives here and
 	// nowhere else, and reaches the bridge only as agent.RestartDoor.
 	"internal/app": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/bot", "internal/config", "internal/contract", "internal/manager"},
-		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through. 14.5 opened the first half of that: the root names internal/agent/pi because it is the place that builds the concrete agent side and hands the centre its reading of the agent session records - the shape 14.1 says the wiring holds. The bridge still names the agent adapter for the client half, which 14.5 has not moved",
+		imports: []string{"internal/agent", "internal/agent/pi", "internal/config", "internal/contract", "internal/manager", "internal/openspec", "internal/telegram", "internal/ui/telegram"},
+		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through. 14.5 opened the first half of that: the root names internal/agent/pi because it is the place that builds the concrete agent side and hands the centre its reading of the agent session records - the shape 14.1 says the wiring holds. 16.10 adds internal/telegram: the root raises the transport client the interface side runs on, because a side that constructs its own transport decides what its own layers are, which is a root's decision and not a side's. 16.14 names internal/ui/telegram in place of the bridge package: the interface side is an adapter now, and naming it is exactly what this row exists for. 8.3 of agent-works-until-the-change-closes adds internal/openspec: the root is the only place allowed to name the planning reader, because it is the only place that maps that reading into the centre's own projection and hands it across the seam - the centre and the bridge name no planning file, and the leaf still reaches nothing",
 	},
 }
 
@@ -92,7 +114,7 @@ type transitionalRow struct {
 // governed by the final arrows; everything else by the transitional table, with its reason attached.
 func rulesFor(pkg string) (allowed []string, kind string, ok bool) {
 	if final, isFinal := finalArrows[pkg]; isFinal {
-		return final, "final", true
+		return final.imports, "final", true
 	}
 	if row, isTransitional := transitionalArrows[pkg]; isTransitional {
 		return row.imports, "transitional", true
@@ -120,11 +142,35 @@ var adapterExceptions = map[string]string{
 	// internal/pi held an exemption here until row 16.5 of layered-module-architecture emptied the last
 	// alias to the concrete agent side on 2026-11-15: a centre that speaks only ports names no adapter,
 	// and this guard refuses an exemption whose edge is gone, so the exemption went with the edge.
-	// The bridge composes the interface adapter directly, because 4.3 moved the Telegram wire shape
-	// there and the bridge is the only thing that shows a keyboard until 5.1 creates internal/manager.
-	// 5.5 moves this wiring to the composition root and 9.3 dissolves the bridge; until then the
-	// exemption is declared here rather than smuggled into the arrow table.
-	"internal/bot": "the transitional centre renders the keyboards the reader presses today; 5.1 moves the centre and 5.5 moves this wiring to the composition root",
+	// The bridge held an exemption here until row 16.14 of layered-module-architecture (Decision 18)
+	// moved the bridge under the concrete interface side: the code that composed the interface adapter
+	// now lives inside that adapter, which names itself and needs no exemption, and this guard refuses an
+	// exemption whose edge is gone. What remains outside the root is nothing: the only package that names
+	// an adapter is the composition root itself.
+}
+
+// TestTheDissolvedPackagesStayDissolved refuses the three packages this change deleted ever appearing in
+// the module graph again: the harness seam, the bridge, and the truncation helpers. The names are held
+// apart from the path because the check is about a package being recreated under a name the tree has
+// already paid for once; the rows of the change carry the full paths in prose.
+func TestTheDissolvedPackagesStayDissolved(t *testing.T) {
+	pkgs, err := modulePackages()
+	if err != nil {
+		t.Fatalf("cannot read the module's packages: %v", err)
+	}
+	dissolved := []string{"pi", "bot", "format"}
+	var found []string
+	for _, pkg := range pkgs {
+		for _, name := range dissolved {
+			if pkg.rel == "internal/"+name {
+				found = append(found, pkg.rel)
+			}
+		}
+	}
+	if len(found) > 0 {
+		t.Fatalf("%d dissolved package(s) are back in the module graph: %s — the change that removed them closed on the packages being gone, not on their code being renamed",
+			len(found), strings.Join(found, ", "))
+	}
 }
 
 // TestPackageDependencyArrows asserts the arrow rules for every package in the module.
@@ -144,9 +190,6 @@ func TestPackageDependencyArrows(t *testing.T) {
 		}
 		for _, imp := range pkg.internalImports() {
 			if !contains(allowed, imp) {
-				if pkg.rel == "internal/pi" && imp == "internal/agent/pi" {
-					continue // the declared exception, audited below
-				}
 				t.Errorf("%s imports %s, which %s rules do not allow\n  %s rules allow: %s\n  the package declares imports: %s",
 					pkg.rel, imp, kind, kind, strings.Join(allowed, ", "), strings.Join(pkg.internalImports(), ", "))
 			}
@@ -230,6 +273,182 @@ func TestOnlyTheCompositionRootNamesAConcreteAdapter(t *testing.T) {
 	}
 }
 
+// specArrowRequirement is the requirement of the layer-boundaries capability that states the arrows this
+// guard checks. The spec's table and the two tables below are one object: this test is what says so, and
+// it is the row a reader who deletes an edge from the spec lands on.
+const specArrowRequirement = "Every arrow a package may cross is stated in this spec"
+
+// arrowTableHome names the file that carries the arrow table: the capability spec itself once the change
+// that moved the facts is archived, or that change's delta while the move still stands in the change. No
+// change is named here, so the reading answers on both sides of the archive.
+func arrowTableHome() (string, error) {
+	places := []string{filepath.Join("openspec", "specs", "layer-boundaries", "spec.md")}
+	changesDir := filepath.Join("openspec", "changes")
+	entries, err := os.ReadDir(changesDir)
+	if err == nil {
+		for _, entry := range entries {
+			if !entry.IsDir() || entry.Name() == "archive" {
+				continue
+			}
+			places = append(places, filepath.Join(changesDir, entry.Name(), "specs", "layer-boundaries", "spec.md"))
+		}
+	}
+	var missing []string
+	for _, place := range places {
+		body, err := os.ReadFile(place)
+		if err != nil {
+			continue
+		}
+		if strings.Contains(string(body), "### Requirement: "+specArrowRequirement) {
+			return place, nil
+		}
+		missing = append(missing, place)
+	}
+	return "", fmt.Errorf("no OpenSpec file states the requirement %q - the arrow table has no home in %s",
+		specArrowRequirement, strings.Join(missing, ", "))
+}
+
+// specArrowRow is one row of the spec's arrow table, as the spec spells it.
+type specArrowRow struct {
+	pkg     string
+	imports []string
+	reason  string
+}
+
+// readArrowTable reads the fenced table out of the requirement named by specArrowRequirement. The package
+// column names the module root the way the tables do - an empty string - and the import column names the
+// leaf as "nothing in this module", which is how the guard spells a nil row.
+func readArrowTable(path string) ([]specArrowRow, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(body), "\n")
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "### Requirement: "+specArrowRequirement {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return nil, fmt.Errorf("%s carries no requirement %q", path, specArrowRequirement)
+	}
+	end := len(lines)
+	for i := start + 1; i < end; i++ {
+		if strings.HasPrefix(lines[i], "### ") || strings.HasPrefix(lines[i], "## ") {
+			end = i
+			break
+		}
+	}
+	var out []specArrowRow
+	inFence := false
+	for i := start + 1; i < end; i++ {
+		line := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(line, "```") {
+			inFence = !inFence
+			continue
+		}
+		if !inFence || !strings.HasPrefix(line, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "|"), "|")
+		if len(cells) < 3 {
+			return nil, fmt.Errorf("%s line %d is not a row of three columns: %s", path, i+1, line)
+		}
+		pkg := strings.Trim(strings.TrimSpace(cells[0]), "`")
+		if pkg == "package" || strings.Trim(pkg, "- ") == "" {
+			continue
+		}
+		importsCell := strings.Trim(strings.TrimSpace(cells[1]), "`")
+		reason := strings.TrimSpace(cells[2])
+		var imports []string
+		if importsCell != "" && importsCell != "nothing in this module" {
+			for _, edge := range strings.Split(importsCell, ",") {
+				edge = strings.Trim(strings.TrimSpace(edge), "`")
+				if edge == "" {
+					continue
+				}
+				imports = append(imports, edge)
+			}
+		}
+		sort.Strings(imports)
+		out = append(out, specArrowRow{pkg: specPackageRel(pkg), imports: imports, reason: reason})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s states requirement %q with no table under it", path, specArrowRequirement)
+	}
+	return out, nil
+}
+
+// specPackageRel spells the spec's name for a package the way the guard's tables spell it. The spec names
+// the module root in words, because a table row cannot hold an empty cell and keep its meaning.
+func specPackageRel(pkg string) string {
+	clean := strings.TrimSpace(pkg)
+	if strings.HasPrefix(clean, "(") {
+		return ""
+	}
+	return clean
+}
+
+// TestTheSpecTableNamesEveryEdgeTheGuardCarries is the fold holding: the arrow rules live in the
+// capability spec, and this file is the guard that checks them, so the two have to be the same table.
+// An edge the spec states and the guard does not carry is a rule with no teeth; an edge the guard carries
+// and the spec does not state is a rule with no home. Both fail here, in both directions.
+func TestTheSpecTableNamesEveryEdgeTheGuardCarries(t *testing.T) {
+	home, err := arrowTableHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readArrowTable(home)
+	if err != nil {
+		t.Fatalf("the arrow table stated in %s cannot be read: %v", home, err)
+	}
+	guarded := map[string][]string{}
+	for pkg, row := range finalArrows {
+		guarded[pkg] = row.imports
+	}
+	for pkg, row := range transitionalArrows {
+		if _, both := guarded[pkg]; both {
+			t.Errorf("package %q is governed by the final table and the transitional table at once - rulesFor answers the first one it finds", pkg)
+		}
+		guarded[pkg] = row.imports
+	}
+	seen := map[string]bool{}
+	var problems []string
+	for _, row := range rows {
+		seen[row.pkg] = true
+		allowed, ok := guarded[row.pkg]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("%s states a row for %q, which neither guard table governs", home, row.pkg))
+			continue
+		}
+		if row.reason == "" {
+			problems = append(problems, fmt.Sprintf("%s states the row for %q with no reason beside it", home, row.pkg))
+		}
+		for _, edge := range allowed {
+			if !contains(row.imports, edge) {
+				problems = append(problems, fmt.Sprintf("the guard lets %q import %q; the spec's row for %q does not name that edge", row.pkg, edge, row.pkg))
+			}
+		}
+		for _, edge := range row.imports {
+			if !contains(allowed, edge) {
+				problems = append(problems, fmt.Sprintf("the spec states %q may import %q; no guard table carries it - the edge the spec promises has nothing enforcing it", row.pkg, edge))
+			}
+		}
+	}
+	for pkg := range guarded {
+		if !seen[pkg] {
+			problems = append(problems, fmt.Sprintf("the guard governs %q and the spec's table carries no row for it", pkg))
+		}
+	}
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		t.Fatalf("the arrows this spec states and the arrows the guard checks are not one table (%s):\n%s",
+			home, strings.Join(problems, "\n"))
+	}
+}
+
 // TestDependencyGuardRejectsAViolatingImport proves the guard has teeth, structurally, without leaving
 // a scratch file in the tree while a suite runs. The violations are the two the task names: a violating
 // import added to the centre, and one added across adapters.
@@ -240,10 +459,10 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 		imports  []string
 		ruleName string
 	}{
-		{"centre naming the agent adapter", "internal/bot", []string{"internal/agent/pi"}, "TestPackageDependencyArrows"},
+		{"interface side naming the agent adapter", "internal/ui/telegram", []string{"internal/agent/pi"}, "TestPackageDependencyArrows"},
 		{"centre naming a foreign transport from the abstraction side", "internal/agent", []string{"internal/telegram"}, "TestPackageDependencyArrows"},
 		{"adapter importing across the boundary", "internal/agent/pi", []string{"internal/ui/telegram"}, "TestPackageDependencyArrows"},
-		{"transport importing the centre", "internal/telegram", []string{"internal/bot"}, "TestPackageDependencyArrows"},
+		{"the transport importing the interface side", "internal/telegram", []string{"internal/ui/telegram"}, "TestPackageDependencyArrows"},
 	}
 	for _, tc := range cases {
 		allowed, _, ok := rulesFor(tc.pkg)
@@ -254,19 +473,16 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 			if contains(allowed, imp) {
 				t.Errorf("%s: %s allows %s, so this case tests nothing — pick an import the rules actually refuse", tc.name, tc.pkg, imp)
 			}
-			if tc.pkg == "internal/pi" && imp == "internal/agent/pi" {
-				t.Errorf("%s: that import is the declared exception, not a violation", tc.name)
-			}
 		}
 		// Same shape as the guard itself: an import outside the row is reported, not tolerated.
-		if !rejectsImport(allowed, tc.pkg, tc.imports) {
+		if !rejectsImport(allowed, tc.imports) {
 			t.Errorf("%s: %s does not report %v as a violation, so %s cannot catch it", tc.name, tc.pkg, tc.imports, tc.ruleName)
 		}
 	}
 	// And the file-level path, end to end: a file that declares a forbidden import is refused by the
 	// same reader the guard uses, in a temporary directory that is gone when the test returns.
 	dir := t.TempDir()
-	body := "package bot\n\nimport (\n\t\"github.com/brom/pibot/internal/agent/pi\"\n)\n\nvar _ = pi.Harness(nil)\n"
+	body := "package telegram\n\nimport (\n\t\"github.com/brom/pibot/internal/agent/pi\"\n)\n\nvar _ = pi.Harness(nil)\n"
 	if err := os.WriteFile(filepath.Join(dir, "temp_violation.go"), []byte(body), 0o644); err != nil {
 		t.Fatalf("cannot write the temporary violating file: %v", err)
 	}
@@ -281,20 +497,18 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 	if !contains(violating, "internal/agent/pi") {
 		t.Fatalf("the import reader did not find the violating import: %v", imports)
 	}
-	if rejectsImport(transitionalArrows["internal/bot"].imports, "internal/bot", violating) {
+	if rejectsImport(finalArrows["internal/ui/telegram"].imports, violating) {
 		return
 	}
 	t.Fatal("a file importing internal/agent/pi from the centre was not refused by the guard's own reader")
 }
 
 // rejectsImport is the rule TestPackageDependencyArrows applies, factored out so the teeth can be
-// proven against imports that do not exist in the tree yet.
-func rejectsImport(allowed []string, pkg string, imports []string) bool {
+// proven against imports that do not exist in the tree yet. The package whose row is being applied is the
+// caller's to name in its failure; this reader only answers yes or no.
+func rejectsImport(allowed []string, imports []string) bool {
 	for _, imp := range imports {
 		if !contains(allowed, imp) {
-			if pkg == "internal/pi" && imp == "internal/agent/pi" {
-				continue
-			}
 			return true
 		}
 	}

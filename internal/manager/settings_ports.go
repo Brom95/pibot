@@ -14,14 +14,20 @@ type VerbositySettings interface {
 }
 
 // StatuslineSettings is what the bridge asks for the values behind a conversation's status line - whether it shows, which parts of it show, and where each part sits. The words a reader taps with belong to the interface layer; these are the settings behind them.
+// ChatWorkReader is how the interface side asks what a chat's project stands on: the change its work is on,
+// how far that change's task rows have come, and what its goal says. The answer is read at the moment the
+// message is composed - a figure kept from the previous message is a figure the reader was told twice - and an
+// interface that gets an error draws the line without the two work elements rather than guessing at a number.
+type ChatWorkReader interface {
+	WorkForChat(chatID int64) (WorkAnswer, error)
+}
+
 type StatuslineSettings interface {
 	StatusLineEnabled(chatID int64) bool
 	// SetStatusLineEnabled stores the state the statusline switch of the settings menu shows. The port read
 	// the state without a way to write it, which is how a switch that named a state ended up unable to change
 	// one (change every-menu-redrawn-in-its-message, row 1.4).
 	SetStatusLineEnabled(chatID int64, enabled bool) error
-	StatusLineOption(chatID int64, option string) bool
-	SetStatusLineOption(chatID int64, option string, enabled bool) error
 	StatusLineVisibility(chatID int64, element string) bool
 	SetStatusLineVisibility(chatID int64, element string, visible bool) error
 	StatusLinePosition(chatID int64, element string) string

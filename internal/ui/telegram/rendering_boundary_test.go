@@ -25,7 +25,7 @@ func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
 	// `extension_ui_request`), which `internal/agent/pi/dialog.go` maps into `agent.Dialog`, and the name of
 	// the question package a reader installs today. Measured on 2026-11-06: none of them appeared in this
 	// package before, so adding them costs nothing and stops a decision that reads a facade name from
-	// landing here silently. `internal/bot` keeps the same guard over its own sources
+	// landing here silently. The bridge kept the same guard over its own sources
 	// (TestTheBridgeReadsNoAgentDialogFacadeName), because the rendering package cannot see that half.
 	bannedFields := []string{
 		"tool_call", "toolcall", "message_update", "agent_end", "agent_start", "agent_settled",
@@ -33,12 +33,13 @@ func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
 		"extension_ui_request", "select", "confirm", "input", "editor",
 		"ask_user_question", "AskUserQuestion", "rpiv-ask-user-question",
 	}
+	// Row 16.14 (Decision 18) made this package the one concrete interface side, and its own arrow row
+	// signs the edges to the centre, the transport client and the generalized agent: reading those is what
+	// this side is for. What stays refused is the other side's concrete implementation and any agent
+	// program's wire field, because a rendering decision made from one agent's protocol is a decision that
+	// cannot survive a second agent.
 	bannedImports := []string{
-		"github.com/brom/pibot/internal/agent",
-		"github.com/brom/pibot/internal/pi",
-		"github.com/brom/pibot/internal/bot",
-		"github.com/brom/pibot/internal/manager",
-		"github.com/brom/pibot/internal/telegram",
+		"github.com/brom/pibot/internal/agent/pi",
 	}
 
 	entries, err := os.ReadDir(".")

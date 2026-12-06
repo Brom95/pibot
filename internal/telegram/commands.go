@@ -3,6 +3,7 @@ package telegram
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -44,6 +45,7 @@ var declaredSessionCommands = []Command{
 	{Command: "detach", Description: "Detach session"},
 	{Command: "name", Description: "Name this session so its button reads as a session"},
 	{Command: "logs", Description: "Show logs tail"},
+	{Command: "files", Description: "List this project's files"},
 	// Described by what each door does with a run in flight, because that is the one thing a reader can
 	// still get wrong from a menu: /restart waits for the answer, /reboot cuts it.
 	{Command: "restart", Description: "Restart the service once the answer in flight is delivered"},
@@ -141,10 +143,8 @@ func AdvertScopes() []CommandScope {
 
 // scopeRefusal names why a scope cannot be carried, or "" when the transport knows it.
 func scopeRefusal(scope CommandScope) string {
-	for _, s := range AdvertScopes() {
-		if s == scope {
-			return ""
-		}
+	if slices.Contains(AdvertScopes(), scope) {
+		return ""
 	}
 	return fmt.Sprintf("command scope %q is not one the transport declares: it writes %v", scope, AdvertScopes())
 }

@@ -1,10 +1,9 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"path/filepath"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // Row 2.1 of openspec/changes/a-cut-run-comes-back-on-its-own.
@@ -12,7 +11,7 @@ import (
 // The resume director walks the open run records (resume.go:174) and a drain must not leave one behind:
 // unsettledChats unions d.runs.OpenRuns() with the delivery windows (drain.go:363), which is exactly how a
 // later drain came to stand still for 1m8.7s over a run that had been over for 74 s (measured 2026-11-07,
-// quoted at internal/bot/bot.go:686-691). So the fact "this conversation owes a resume in the next
+// quoted at the bridge's bot.go:686-691, before row 16.14 moved it). So the fact "this conversation owes a resume in the next
 // process" cannot be stored as an open record. It needs a marker of its own, and these tests are the shape
 // of it: written while the run is still open, outliving the close, gone when a new run starts or when the
 // centre has given up on the conversation.

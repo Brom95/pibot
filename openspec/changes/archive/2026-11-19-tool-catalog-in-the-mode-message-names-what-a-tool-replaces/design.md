@@ -1,0 +1,14 @@
+# Design
+
+## Decisions
+
+1. **The catalog rides the mode message, not the standing rules.** The message already exists for a script-only session, already carries the ready-made tool names, and is composed by code from the process's own report; putting the catalog there costs characters only in the sessions that can use it. The alternative - a line in the standing rules - would spend the same characters on every session of every project, including the ones whose harness declares tools to the model directly.
+2. **Category lines with tags, one line per kind of work, not one line per tool.** Eight lines carrying the tool names are near 700 characters per request; 27 separate name-and-tag lines are near 1 600. The message already costs around 1 300 characters, and the standing rules 8 994, so a per-tool form would raise the always-on text by half again for no routing gain a category line does not already give. Rejected: one line per tool.
+3. **The catalog is generated, and an untagged tool is refused.** A list kept in prose drifts: measured 2026-11-19, one script run reported 11 registered tools for this extension while the same run's script-side list named 27 tools across extensions, and a name this machine does not register at all (arrival_read) was still expected by the run and refused outright. The check that every reported tool has a line and a tag is what makes adding a tool an act with a price, paid in that change.
+4. **A tag names the shell work the tool replaces, in the commands a run types.** "searching code" does not stop a run that is already typing `grep -rn`; "grep over the source: symbol_search, ast_grep_search" does, because it matches the thought the run had. Rejected: category nouns alone.
+5. **No further trimming of tool descriptions in this change.** Tool text that stays deferred is paid only by a run that opens it, so trimming it saves nothing per request: measured 2026-11-19, 0 tools of 11 are declared to this session. The reader's direction of the same day is to spend on the always-on text instead. Rejected: cutting descriptions as part of this change.
+
+## Open questions
+
+- The inventory call answers registered, declared and hidden names for a session; whether it names tools that other extensions register is not yet probed. Row 1.2 settles this by probing and quoting the reading, and if the answer is no, the catalog is built from a second reading the row names.
+- The wording of the tags is the reader's to rule on: this design chose the shell command the tool replaces. If he prefers the category of work, rows 1.1 and 1.3 keep their shape and only the text of the tag changes.

@@ -1,11 +1,10 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestHubDeliversToEverySubscriber is the baseline a bus exists for: two readers of

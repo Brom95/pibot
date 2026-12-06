@@ -1,0 +1,52 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Opened on the reader answer of 2026-11-20 to the dialog «Итог анализа»: «Мы вообще не должны блокировать вызов инструмента на нашей стороне… значит мы не правильно объявили эти инструменты или неправильно рассказали о них модели». Baseline measured from the daemon journal the same day: 84 lines carry the source-search guard signal between 04:22:25 and 16:53:07; at least ten refusals cost a call each across two runs of one session, and three calls died on ast_grep patterns the tool never matches.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T16:55:47Z",
+    "set_by": "agent",
+    "holder": "01a1f7fd-298b-77d0-a4a5-a64eadaa65e7",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The guard is sourceSearchGuard (tools/agent-extensions/workbench.ts:3174-3220): it refuses a text search naming a source-kind path or --include, sends the writer to ast_grep_search (in only-mode) and lets the *same* command through only when it is repeated verbatim. Measured today from the daemon journal (service_journal count, pattern \"source-search|source kind\", window since 2026-11-20 00:00, readings 04:22:25..16:53:07): 90 lines matched, 6 dropped as quoted payload, 84 lines carry the guard signal. Across the two runs of this session at least ten refusals cost a call each, one of them twice because the resent command differed by a sed range, and three more calls died on ast_grep_search patterns for Go method definitions that the tool never matches."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/source-search-guard.test.mjs"
+      ],
+      "notes": [
+        "The guard own comment defends the refusal: «One refusal per command, then the same command runs… a refusal that cannot be answered is worse than a pointer that can be». The reader word of 2026-11-20 rejects it: a call is not blocked on our side; if the wrong call happens, the declaration was wrong. Today the guard also makes the retry a byte-exact act: the journal line says «the shell stays open on purpose», and a resend that differed (one sed range, one added flag) was refused again."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-notice-catalog.test.mjs",
+        "tools/agent-extensions/code-pattern-declaration.test.mjs"
+      ],
+      "notes": [
+        "The pointer names ast_grep_search. The mode notice the model is given names ast_grep_outline and lens_diagnostic_mark but not symbol_search, read_symbol or module_report, while those are the doors that actually answer a named-symbol question (CODE_PATTERN_TOOLS = symbol_search, ast_grep_search, ast_grep_outline, ast_grep_replace at workbench.ts:2353). This session met three dead ast_grep attempts for Go method patterns that the tool never matches - the pointer sent the writer to a door shaped for something else."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/written-call-boundary.test.mjs"
+      ],
+      "notes": [
+        "Two other guards block calls today: markerGuard (workbench.ts:2788-2803) and rowTickGuard (2805-2848). rowTickGuard refuses a task tick that names no evidence - a block the model can only pass by writing better, which is a different thing from the source-search block the reader rejected: it does not redirect to another tool, it demands the fact the rule asks for. The row decides each one against the reader rule and says which stayed, with the reason in the row evidence: a block that only the model could pass by repeating itself exactly is retired; a block that states a requirement the model can satisfy in the same call is kept and said in its refusal."
+      ]
+    }
+  }
+}

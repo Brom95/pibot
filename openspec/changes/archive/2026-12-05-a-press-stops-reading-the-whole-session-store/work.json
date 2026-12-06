@@ -1,0 +1,43 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/agent/pi/sessions.go",
+        "internal/agent/pi/sessions_cache_test.go"
+      ],
+      "notes": [
+        "The cache lives in a pointer field of SessionStore so the value copies the wiring at internal/app/app.go shares one cache (design decision 1). Invalidation is the record file's own stat - path, mtime, size (decision 2). The test counts parses through a seam the cache keeps (a parse counter or an injectable parse func); it must fail on the store as it stands today, where readFiles re-parses on every call."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/agent/pi/sessions.go",
+        "internal/agent/pi/sessions_cache_test.go"
+      ],
+      "notes": [
+        "The test writes a record file, lists it, appends a session_info entry (and touches mtime/size), lists again and reads the new state; then removes the file, lists again and reads it absent. This is the half that keeps a cache from becoming a stale menu: the reader must never see a name the record file no longer holds."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T18:25:58Z",
+      "set_by": "the reader",
+      "reason": "The reader reported the project-list menu running terribly slow and asked whether it is network overhead or a real cause (2026-12-05). The measurement answered: not the network - every menu redraw re-reads and JSON-parses the whole session store (~/.pi/agent/sessions, 153 files, 559 MB; one full pass measured at 3.2 s, the manage screen pays it twice), because parseSessionMeta scans each record file to its end for the newest name and the last message time and no read is cached. Asked whether to open a change for the fix (a cache keyed by path+mtime+size and one pass per screen), the reader tapped «Да, открывай изменение»."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: The reader reported the project-list menu running terribly slow and asked whether it is network overhead or a real cause (2026-12-05). The measurement answered: not the network - every menu redraw re-reads and JSON-parses the whole session store (~/.pi/agent/sessions, 153 files, 559 MB; one full pass measured at 3.2 s, the manage screen pays it twice), because parseSessionMeta scans each record file to its end for the newest name and the last message time and no read is cached. Asked whether to open a change for the fix (a cache keyed by path+mtime+size and one pass per screen), the reader tapped «Да, открывай изменение».",
+      "at": "2026-12-05",
+      "set_at": "2026-12-05T18:25:58Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

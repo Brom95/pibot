@@ -104,10 +104,13 @@ func TestLayoutValidatorIsNotATelegramLimit(t *testing.T) {
 // "inline_keyboard" and "callback_data" out by hand in four places, carried a second keyboard formatter
 // of its own beside the one here, and minted two key prefixes itself.
 func TestTheCentreBuildsNoTelegramKeyboardOrKey(t *testing.T) {
-	dir := filepath.Join("..", "..", "bot")
+	// Row 16.14 (Decision 18) moved the bridge under this package, so the scan that used to read the
+	// bridge's sources from here now reads the centre's: the half this guard holds is that the side which
+	// is not the interface never spells the interface's wire shape.
+	dir := filepath.Join("..", "..", "manager")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("cannot read the bridge package to check its wire shape: %v", err)
+		t.Fatalf("cannot read the centre package to check its wire shape: %v", err)
 	}
 	forbidden := []string{
 		`"inline_keyboard"`, `"callback_data"`, `"agentcmd:`, `"confirm-delete:`,

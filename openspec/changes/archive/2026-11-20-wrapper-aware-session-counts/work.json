@@ -1,0 +1,82 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "First of the four reworks the reader chose on 2026-11-20 (he chose all four; this one goes first because the other three are checked with its numbers). The queue after it, in order: the grep guard reworked from refusal to pointer, the question door wired to the decision that waits on the reader's word, and the Capabilities subsections the writing skill does not show. The finding was corrected during the opening: the inside reading already exists (tools/agent-measure/wrapper-call-scan.py, measured 701 wrapper calls / 1290 door calls / 63 dead scripts), so this change is about the outside reading admitting what it cannot see and the inside one being reachable, not about building a new instrument.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T05:52:52Z",
+    "set_by": "agent",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs",
+        "tools/agent-measure/wrapper-call-scan.py"
+      ],
+      "notes": [
+        "measured live: `node tools/agent-measure/session-scan.mjs \"$PI_SESSION_FILE\"` for session 01a1f3df printed `window (the last 100 calls): 0 door calls, 0 shell readings of planning files` and the same zeros for the session (692 calls), while `python3 tools/agent-measure/wrapper-call-scan.py \"$PI_SESSION_FILE\" --top 12 --show-failures` printed `tool calls the model made: 701 of which the wrapper: 701` and `door calls read out of the wrapper scripts: 1290`, named by door down to ast_grep_search 11.",
+        "the section carrying the claim is the one the output headings name: the planning pair: the doors called, and the shell readings of planning files they were to replace; its twelve per-window lines also read `doors 0, shell 0`.",
+        "the inside reading matches doors by the shape tools.<name>( inside script source (INNER_CALL, WRAPPER = codemode) and keeps the scripts that died apart from the ones that carried doors - bash 669 with 47 in dead scripts, edit 164 with 35; a fold-in that drops that split counts calls that produced nothing."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-measure/wrapper-call-scan.py"
+      ],
+      "notes": [
+        "the usage block sits in the module doc string between the opening paragraph and the line 'Reads only. Writes nothing.'; the file is tools/agent-measure/wrapper-call-scan.py and its arguments are SESSION.jsonl [--top N] [--show-failures]."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "openspec/specs/agent-tool-review/spec.md",
+        "openspec/changes/wrapper-aware-session-counts/specs/agent-tool-review/spec.md"
+      ],
+      "notes": [
+        "copy whole from openspec/specs/agent-tool-review/spec.md:72, '### Requirement: A claim about a tool carries where its number can be re-run'.",
+        "write the delta with openspec_write (action artifact, kind specs, capability agent-tool-review), and name that capability under '### Modified Capabilities' in the proposal: the archive prints 'spec deltas this change holds that no capability line in its proposal names' when the subsections are missing, measured twice on 2026-11-20."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs",
+        "tools/agent-measure/wrapper-call-scan.py"
+      ],
+      "notes": [
+        "the numbers to beat, live from 2026-11-20: 701 wrapper calls, 1290 door calls inside them, 63 scripts died (9.0%), failure shapes named by count - three describeTool lookups that do not exist, three openspec_query argument rejections, three edits made without a read, and the syntax errors machine rule 6 already measures.",
+        "dead-script reporting is part of the claim: a count that ignores it counts calls that produced nothing."
+      ]
+    },
+    "1.5": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs",
+        "tools/agent-measure/wrapper-call-scan.py",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "measured on this session's record 2026-11-20: the JS inside reading answers `read out of the scripts: 188 planning door calls, 27 of them in scripts that died (openspec_query 70, openspec_change 9, openspec_work 72, openspec_row_close 36, openspec_project 1)`, while wrapper-call-scan.py, which counts every tools.<name> with no curated list, names `openspec_write 59 in scripts that died: 7` beside openspec_work 72 and openspec_query 70. The two readings differ by exactly the door PLANNING_DOORS leaves out: 59 calls in one session, and 188 counted where a list that matched the registry would count 247.",
+        "PLANNING_DOORS (session-scan.mjs:503-511) holds openspec_query, openspec_row_close, openspec_change, openspec_work, openspec_project, openspec_install_state, openspec_install_update; openspec_write is absent, although it is one of the doors this repository registers and one the boot surface of a session lists by name. registeredFromSource (session-scan.mjs:387) already reads the registry out of the extension source for --reach, so the list is the leftover of an older hand-written set rather than the only way to know the doors.",
+        "the pair counts the doors by name in two places (planningPair and innerPlanningPair), so a stale list costs both the outer and the inside line."
+      ]
+    },
+    "1.6": {
+      "files": [
+        "tools/measure",
+        "tools/agent-measure",
+        "README.md"
+      ],
+      "notes": [
+        "measured 2026-11-20: `ls tools/measure | wc -l` is 12 (archive-delta-audit.mjs, experiments, lever-price.mjs, pi-tool-table-probe.mjs, sendback-probe.mjs, shell-versus-tool.mjs, shell-versus-tool.test.mjs, steer-boundary-wait.py, tool-choice-probe.mjs, tool-surface.mjs, web-engine-sweep.mjs, web-engine-sweep.test.mjs); `ls tools/agent-measure | wc -l` is 5 (prose-shape.mjs, prose-shape.test.mjs, session-scan.mjs, session-scan.test.mjs, wrapper-call-scan.py).",
+        "the stale pointer row came from exactly this split: wrapper-call-scan.py, added in ad5b10d, printed tools/measure/wrapper-call-scan.py in its usage block, and ada0c43 is the commit that followed prose-shape across the same move (its message: Follow the moved readings). Archived records still name tools/measure paths (openspec/changes/archive/2026-11-13-.../proposal.md, 2026-11-11-.../tasks.md) and archive text is not rewritten.",
+        "row 1.2 is where the script's own usage line was fixed; this row is the cause, not the symptom."
+      ]
+    }
+  }
+}

@@ -30,7 +30,7 @@ func TestASuccessfulTelegramCallKeepsTheAnswerOutOfTheJournal(t *testing.T) {
 	logged := captureTelegramJournal(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"ok":true,"result":{"marker":"уникальный-маркер-ответа"}}`)
+		io.WriteString(w, `{"ok":true,"result":{"marker":"the-answer-marker-named-once"}}`)
 	}))
 	defer server.Close()
 
@@ -40,7 +40,7 @@ func TestASuccessfulTelegramCallKeepsTheAnswerOutOfTheJournal(t *testing.T) {
 	}
 
 	out := logged.String()
-	if strings.Contains(out, "уникальный-маркер-ответа") {
+	if strings.Contains(out, "the-answer-marker-named-once") {
 		t.Fatalf("a successful call wrote its answer into the journal; a call that answers gets a fact about the call, not its body.\nlogged: %s", out)
 	}
 	if !strings.Contains(out, "setMyCommands") {
@@ -59,7 +59,7 @@ func TestAFailedTelegramCallStillWritesTheAnswerItGot(t *testing.T) {
 	defer server.Close()
 
 	c := NewWithBase("token", server.URL)
-	_, err := c.SendMessage(context.Background(), 1, "<b>x", "HTML", false)
+	_, err := c.SendMessage(context.Background(), 1, "<b>x", "HTML", false, 0)
 	if err == nil {
 		t.Fatal("a not-ok answer came back without an error")
 	}

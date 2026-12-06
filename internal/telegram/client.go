@@ -49,13 +49,22 @@ func NewWithBase(token string, apiBase string) *Client {
 type Transport interface {
 	DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error
 	GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]TelegramUpdate, error)
-	SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error)
+	SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error)
 	SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error)
-	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error)
+	// SendRichMessage sends a rich message; replyTo names the Telegram message this one answers, and 0 names
+	// none. The reply is a sibling of rich_message in Telegram's body, not a key inside it, so it travels as its
+	// own argument (answers-reply-to-the-readers-message).
+	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error)
 	SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error)
 	EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
 	DownloadFile(ctx context.Context, fileID string, destPath string) error
+	// SendDocumentFromPath uploads a file the bridge was shown as a document carrying that file's own name.
+	// The bridge asks through the seam and never through the concrete client, so one owner still speaks to the
+	// Bot API (decision 3 of files-travel-between-the-chat-and-the-project). The size check belongs to the
+	// caller, which holds the file against telegram.DocumentSendMaxBytes before attempting the upload; the
+	// client itself sends whatever it is given.
+	SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error
 	AnswerCallbackQuery(ctx context.Context, callbackID string) error
 	SetMyCommands(ctx context.Context, scope CommandScope, commands []Command) error
 	SendChatAction(ctx context.Context, chatID int64, action string) error
@@ -179,6 +188,10 @@ func telegramErrorCode(v any) int {
 
 func (c *Client) callEnvelope(ctx context.Context, method string, body map[string]any, files map[string]map[string]any) (map[string]any, error) {
 	var payload io.Reader
+	// posted is the body this call hands the API, kept aside so the record of a call that worked can name
+	// what went out and not only that something went out (row 6.19 of
+	// openspec/changes/the-bridge-says-everything-in-english-and-says-less-on-a-restart).
+	var posted []byte
 	contentType := "application/json"
 	if len(files) > 0 {
 		var buf bytes.Buffer
@@ -216,6 +229,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		}
 		fmt.Fprintf(&buf, "--%s--\r\n", b.boundary)
 		payload = &buf
+		posted = buf.Bytes()
 		contentType = "multipart/form-data; boundary=" + b.boundary
 	} else {
 		data, err := json.Marshal(body)
@@ -223,6 +237,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 			return nil, err
 		}
 		payload = bytes.NewReader(data)
+		posted = data
 	}
 	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, method)
 	req, err := http.NewRequestWithContext(ctx, "POST", url, payload)
@@ -252,7 +267,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		log.Printf("pibot: telegram call failed: method=%s status=%d answer=%d bytes ok=%v error_code=%v description=%v", method, resp.StatusCode, len(respData), ok, parsed["error_code"], parsed["description"])
 		return nil, apiErr
 	}
-	log.Printf("pibot: telegram call ok: method=%s status=%d answer=%d bytes", method, resp.StatusCode, len(respData))
+	log.Printf("pibot: telegram call ok: method=%s status=%d answer=%d bytes sent=%d sha=%s", method, resp.StatusCode, len(respData), len(posted), postedSha(posted))
 	return parsed, nil
 }
 
@@ -314,8 +329,11 @@ func (c *Client) SendChatAction(ctx context.Context, chatID int64, action string
 	return err
 }
 
-func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error) {
 	body := map[string]any{"chat_id": chatID, "text": text}
+	if replyTo != 0 {
+		body["reply_parameters"] = map[string]any{"message_id": replyTo}
+	}
 	if parseMode != "" {
 		body["parse_mode"] = parseMode
 	}
@@ -327,8 +345,13 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, par
 
 // SendRichMessage sends a rich formatted message via the sendRichMessage.Method.
 // The richMessage argument is the bare InputRichMessage content (blocks).
-func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any, replyTo int64) (any, error) {
 	body := map[string]any{"chat_id": chatID, "rich_message": richMessage}
+	if replyTo != 0 {
+		// Telegram reads the reply as its own parameter, alongside rich_message
+		// (reference/telegram/core_telegram_org_bots_api_methods_sendrichmessage.md).
+		body["reply_parameters"] = map[string]any{"message_id": replyTo}
+	}
 	if disableNotification {
 		body["disable_notification"] = true
 	}
@@ -406,6 +429,10 @@ func (c *Client) GetFile(ctx context.Context, fileID string) (any, error) {
 	return c.Call(ctx, "getFile", map[string]any{"file_id": fileID}, nil)
 }
 
+// GetFilePath asks which file the Bot API would serve for a fileID. An answer that carries no path is an error,
+// not an empty success (row 5.2 of files-travel-between-the-chat-and-the-project): a caller that reads it as
+// success is handed a destination it was never written to, and passes that path on as though a file stood there.
+// The error belongs here rather than at each call site, so every caller is told the same fact in the same words.
 func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string, error) {
 	res, err := c.GetFile(ctx, fileID)
 	if err != nil {
@@ -413,11 +440,11 @@ func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string
 	}
 	resMap, ok := res.(map[string]any)
 	if !ok {
-		return "", "", nil
+		return "", "", fmt.Errorf("telegram getFile answered no file path for file_id %q: the result is not an object", fileID)
 	}
 	path, _ := resMap["file_path"].(string)
 	if path == "" {
-		return "", "", nil
+		return "", "", fmt.Errorf("telegram getFile answered no file path for file_id %q", fileID)
 	}
 	mimeType := ""
 	if m, ok := resMap["mime_type"].(string); ok {
@@ -426,13 +453,26 @@ func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string
 	return path, mimeType, nil
 }
 
+// downloadReadMargin is the slack the bridge puts over Telegram's own download budget before it stops reading a
+// file body. Telegram states the budget (FileDownloadMaxBytes, 20 MB) and refuses a larger file at getFile, so a
+// body past it is not a reader who sent something big: it is a server whose own budget differs, or a body that
+// ran past its announced length. The margin is ours, which is why it sits here rather than in limits.go, and it is
+// stated rather than measured. It replaces the 50 MiB the transport used to read without saying, which wrote the
+// first 50 MiB of a longer body as a whole document (row 5.3 of files-travel-between-the-chat-and-the-project).
+const downloadReadMargin = 4 * 1024 * 1024
+
+func downloadReadLimit() int64 {
+	return int64(FileDownloadMaxBytes) + downloadReadMargin
+}
+
+// DownloadFile brings the bytes of one fileID to destPath. It refuses rather than truncates: a body over the read
+// limit, a read that stopped before its end, and a status that says no are each an error naming the file, and
+// nothing is written to destPath for any of them. The status is answered before the body is read, so the body of a
+// refusal is never mistaken for a short file.
 func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath string) error {
 	path, _, err := c.GetFilePath(ctx, fileID)
 	if err != nil {
 		return err
-	}
-	if path == "" {
-		return nil
 	}
 	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, path)
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -441,15 +481,20 @@ func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath strin
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram file download for file_id %q: %w", fileID, err)
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024))
-	if err != nil {
-		return err
-	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("telegram file download failed: status %d", resp.StatusCode)
+		return fmt.Errorf("telegram file download for file_id %q failed: status %d", fileID, resp.StatusCode)
+	}
+	// One byte past the limit is read on purpose: a body exactly at the limit and a body past it are different
+	// facts, and reading only to the limit could not tell them apart.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, downloadReadLimit()+1))
+	if err != nil {
+		return fmt.Errorf("telegram file download for file_id %q stopped partway through the body: %w", fileID, err)
+	}
+	if int64(len(data)) > downloadReadLimit() {
+		return fmt.Errorf("telegram file download for file_id %q gave a body longer than the read limit of %d bytes: what was read is not the whole file and is not written", fileID, downloadReadLimit())
 	}
 	if err := os.WriteFile(destPath, data, 0600); err != nil {
 		return err

@@ -1,0 +1,24 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T16:18:03Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/written-call-pi-runner.test.mjs",
+        "tools/agent-extensions/written-call-boundary.test.mjs",
+        "BACKLOG.md"
+      ],
+      "notes": [
+        "Measured 2026-11-25: the suite reports 1 failure - «Error: ENOENT: no such file or directory, open '/home/brom/.pi/agent/install/current-version'» at written-call-pi-runner.test.mjs:18 - because pi on this machine runs through bun and the probe composes a managed-install layout by hand.",
+        "The reader's word of 2026-11-25: «этот тест вообще не нужен»."
+      ]
+    }
+  }
+}

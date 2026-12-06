@@ -7,6 +7,7 @@ package telegram
 // is asserted here is what a run carried rather than what the documentation says a run carries.
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,13 +24,13 @@ func blockTextOf(blk map[string]any) string {
 	walk = func(v any) {
 		switch t := v.(type) {
 		case map[string]any:
-			for k, inner := range t {
+			for _, k := range blockKeyOrder(t) {
 				if k == "text" {
-					sb.WriteString(plainTextOf(inner))
+					sb.WriteString(plainTextOf(t[k]))
 					sb.WriteString("\n")
 					continue
 				}
-				walk(inner)
+				walk(t[k])
 			}
 		case []map[string]any:
 			for _, inner := range t {
@@ -42,6 +43,68 @@ func blockTextOf(blk map[string]any) string {
 		}
 	}
 	walk(blk)
+	return sb.String()
+}
+
+// blockKeyOrder names the order a guard reads a block's keys in: the collapsed summary line first,
+// then the block's own text, then the blocks nested under it in the order the renderer nested them,
+// then whatever key is left over, by name. Sorting every key would put "blocks" before "summary"
+// and reverse the order a reader actually gets.
+func blockKeyOrder(blk map[string]any) []string {
+	named := []string{"summary", "text", "blocks"}
+	order := make([]string, 0, len(blk))
+	rest := make([]string, 0, len(blk))
+	for k := range blk {
+		hisNamed := false
+		for _, want := range named {
+			if k == want {
+				hisNamed = true
+				break
+			}
+		}
+		if hisNamed {
+			order = append(order, k)
+		} else {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(order)
+	sort.Strings(rest)
+	return append(order, rest...)
+}
+
+// shownBlockTexts reads the body a reader expands the call to read: the text the details block nests
+// under itself, in the order it nested it. A promise about which part of a call is shown is checked
+// against this body alone, never against the whole block glued together.
+func shownBlockTexts(t *testing.T, blk map[string]any) string {
+	t.Helper()
+	var sb strings.Builder
+	for _, inner := range nestedBlocks(t, blk) {
+		sb.WriteString(blockTextOf(inner))
+	}
+	return sb.String()
+}
+
+// blockSummaryText reads the collapsed line of a details block, which the renderer carries as a run
+// list rather than a string.
+func blockSummaryText(blk map[string]any) string {
+	var sb strings.Builder
+	var walk func(any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case string:
+			sb.WriteString(t)
+		case []any:
+			for _, inner := range t {
+				walk(inner)
+			}
+		case map[string]any:
+			if s, ok := t["text"].(string); ok {
+				sb.WriteString(s)
+			}
+		}
+	}
+	walk(blk["summary"])
 	return sb.String()
 }
 
@@ -105,7 +168,7 @@ func finishedCallBlock(t *testing.T, tool, callText, liveResult string, isError 
 
 func summaryOf(t *testing.T, blk map[string]any) string {
 	t.Helper()
-	line, _ := blk["summary"].(string)
+	line := collapsedLineOf(blk)
 	if line == "" {
 		t.Fatalf("a tool call was rendered without a collapsed line: %v", blk)
 	}
@@ -126,7 +189,7 @@ func TestOpenCallSaysItIsRunningAndCarriesItsArguments(t *testing.T) {
 	if !strings.Contains(summary, "⏳") {
 		t.Errorf("an open call's line does not carry the icon of a call that is running: %q", summary)
 	}
-	if strings.Contains(summary, "✅") || strings.Contains(summary, "❌") || strings.Contains(summary, "готово") {
+	if strings.Contains(summary, "✅") || strings.Contains(summary, "❌") || strings.Contains(summary, "done") {
 		t.Errorf("an open call is reported as a finished step: %q", summary)
 	}
 	body := blockTextOf(blk)
@@ -170,10 +233,10 @@ func TestFinishedCallSummariesTellCompletedAndFailedApart(t *testing.T) {
 	if done == bad {
 		t.Fatalf("a completed call and a failed one read the same way: %q", done)
 	}
-	if !strings.Contains(done, "✅") || !strings.Contains(done, "9 мс") {
+	if !strings.Contains(done, "✅") || !strings.Contains(done, "9 ms") {
 		t.Errorf("the completed line does not say the step made it in the time the agent measured: %q", done)
 	}
-	if !strings.Contains(bad, "❌") || !strings.Contains(bad, "26 мс") {
+	if !strings.Contains(bad, "❌") || !strings.Contains(bad, "26 ms") {
 		t.Errorf("the failed line does not say the step did not make it in the time the agent measured: %q", bad)
 	}
 	if strings.Contains(bad, "✅") {
@@ -206,7 +269,7 @@ func TestFinishedCallNamesTheFileTheResultItselfPointsAt(t *testing.T) {
 	}
 	blk := finishedCallBlock(t, "bash", "bash\ncommand = seq 1 4000", liveBashTruncated, false, 21, "call_cut")
 	summary := summaryOf(t, blk)
-	if !strings.Contains(summary, "обрезан") {
+	if !strings.Contains(summary, "output cut") {
 		t.Errorf("the collapsed line does not say the text inside is a window onto a longer result: %q", summary)
 	}
 	body := blockTextOf(blk)
@@ -223,10 +286,13 @@ func TestToolBlockStatesWhatItLeftOut(t *testing.T) {
 	blk := openCallBlock(t, "bash", source, "call_long_1")
 	body := blockTextOf(blk)
 
-	if !strings.Contains(body, "Показано не всё") {
+	if !strings.Contains(body, "Not everything is shown") {
 		t.Fatalf("a block that showed less than the call carries does not say so:\n%s", body)
 	}
-	for _, want := range []string{"опущено ", "из " + strconv.Itoa(len([]rune(strings.TrimSpace(source)))), "call_long_1", "сессии pi"} {
+	// Row 6.3 of render-agent-markdown-whole-in-telegram: the code of a call starts at its arguments, because
+	// the collapsed line already carries the tool's name. The note counts the text the block is made of, so the
+	// name is not in the figure - and the arithmetic the reader can check still adds up.
+	for _, want := range []string{"left out", " of " + strconv.Itoa(len([]rune(strings.TrimPrefix(strings.TrimSpace(source), "bash\n")))), "call_long_1", "pi session"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the note of a cut block does not name %q:\n%s", want, body)
 		}
@@ -258,22 +324,54 @@ func TestNoSilentCut(t *testing.T) {
 				t.Fatal("the renderer refused a call it was given")
 			}
 			body := blockTextOf(blk)
-			if !strings.Contains(body, "Показано не всё") {
+			if !strings.Contains(body, "Not everything is shown") {
 				t.Fatalf("text longer than one message holds went through without a word about it:\n%s", body[:min(200, len(body))])
 			}
 			// The note carries the size of the whole text, so a reader can check the arithmetic
 			// himself instead of trusting that nothing else went missing.
 			whole := 0
 			for _, src := range tc.sources {
-				whole += len([]rune(strings.TrimSpace(src)))
+				src = strings.TrimPrefix(strings.TrimSpace(src), tc.blk.ToolName+"\n")
+				whole += len([]rune(src))
 			}
-			if !strings.Contains(body, "из "+strconv.Itoa(whole)) {
-				t.Errorf("the note does not state how large the whole text is: want «из %d», have\n%s", whole, body)
+			if !strings.Contains(body, " of "+strconv.Itoa(whole)) {
+				t.Errorf("the note does not state how large the whole text is: want of %d, have\n%s", whole, body)
 			}
-			if !strings.Contains(body, tc.sources[len(tc.sources)-1][:50]) {
-				t.Errorf("what was shown is not the beginning of what was handed in")
+			// The shown part is the body the block nests, and its head is the head of what was handed in.
+			// The tool's name is not part of that body: the renderer carries it in the summary line.
+			shown := shownBlockTexts(t, blk)
+			first := strings.TrimPrefix(strings.TrimSpace(tc.sources[len(tc.sources)-1]), tc.blk.ToolName+"\n")
+			if !strings.Contains(shown, first[:50]) {
+				t.Errorf("what was shown is not the beginning of what was handed in: want %q, have\n%s", first[:50], shown[:min(200, len(shown))])
 			}
 		})
+	}
+}
+
+// TestACutToolBlockShowsItsArgumentsFromTheirBeginning states what a cut call block shows: the body
+// begins at the arguments the call carried, and the tool's name arrives once, in the collapsed summary
+// line. The reading walks the block in the order blockKeyOrder names, so this case answers the same way
+// in every run - which is what the guard of TestNoSilentCut could not promise while it ranged over a map.
+func TestACutToolBlockShowsItsArgumentsFromTheirBeginning(t *testing.T) {
+	const tool = "bash"
+	arguments := "command = " + strings.Repeat("y", 9000)
+	blk := openCallBlock(t, tool, tool+"\n"+arguments, "call_head")
+
+	shown := shownBlockTexts(t, blk)
+	if !strings.HasPrefix(shown, arguments[:50]) {
+		t.Errorf("the shown body of a cut call does not begin at its arguments: want %q at its head, have\n%s", arguments[:50], shown[:min(200, len(shown))])
+	}
+
+	summary := blockSummaryText(blk)
+	if !strings.Contains(summary, tool) {
+		t.Errorf("the collapsed line of a tool call block does not name the tool: %q", summary)
+	}
+	if strings.HasPrefix(shown, tool) {
+		t.Errorf("the shown body heads with the tool's name, which the summary line already carries:\n%s", shown[:min(200, len(shown))])
+	}
+	whole := blockTextOf(blk)
+	if n := strings.Count(whole, tool); n != 1 {
+		t.Errorf("a tool call block names its tool %d times, where the reader asked for it once, in the summary line", n)
 	}
 }
 
@@ -288,7 +386,7 @@ func TestFinishedCallThatReportedNothingSaysSo(t *testing.T) {
 		t.Fatal("a finished call that reported nothing was refused")
 	}
 	summary := summaryOf(t, blk)
-	if !strings.Contains(summary, "вывод пуст") {
+	if !strings.Contains(summary, "output empty") {
 		t.Errorf("a step that reported nothing does not say so: %q", summary)
 	}
 }
@@ -323,7 +421,7 @@ func TestUnnamedCallIsStillRefused(t *testing.T) {
 
 // TestCallLineSetsTheStateApartFromTheName is the reader's first correction after the live run of
 // 2026-11-10: with a bare space between them the collapsed line read as one phrase, the state sounding
-// like part of the tool's name («bash ⏳ выполняется»). He chose brackets from the three forms offered,
+// like part of the tool's name: the state word stood right after the icon, with nothing between them. He chose brackets from the three forms offered,
 // so the state arrives in brackets on both states of the call.
 func TestCallLineSetsTheStateApartFromTheName(t *testing.T) {
 	open := summaryOf(t, openCallBlock(t, "bash", "bash\ncommand = echo probe", "call_name_open"))

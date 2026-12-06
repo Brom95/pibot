@@ -1,0 +1,58 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "Все 3 строки закрыты с замерами; дальше — только архив, а это слово читателя.",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T00:10:36Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "history": [
+      {
+        "state": "active",
+        "reason": "Первый из четырёх пунктов читателя: ответ приходит reply на его сообщение.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T23:39:17Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/answers_reply_to_the_reader_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/telegram/client.go",
+        "internal/ui/telegram/bot_test.go",
+        "internal/ui/telegram/press_queue_test.go"
+      ],
+      "notes": [
+        "The reply is a sibling of rich_message in Telegram's own body, not a key inside it (reference/telegram/core_telegram_org_bots_api_methods_sendrichmessage.md), so SendRichMessage takes it as its own argument and the fake transport records it as one.",
+        "SendRichMessage is part of the transport interface (internal/telegram/client.go:54): the stubs at internal/ui/telegram/bot_test.go:106, :1678 and internal/ui/telegram/press_queue_test.go:126 move with the signature in the same commit, or the package stops compiling.",
+        "handleUpdate is the seam the test drives: it is where the reader's Telegram message id is still in hand (the journal_noise_test.go pattern drives the same method)."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/ui/telegram/answers_reply_to_the_reader_test.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The per-block boundary, the window dump and the batch flush all reach the chat through deliverDraftBlocks and sendRichContent (internal/ui/telegram/bot.go:4826, :1019, :1104): the reply is asked for at the doors that answer the reader, not inside those two.",
+        "Measured reason: one journal window of a live run carries 120 sendRichMessage calls against one notifying answer, so a reply laid on every block would quote his message a hundred times."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/answers_reply_to_the_reader_test.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "offerRich already gives up the statusline decoration on a second offer (internal/ui/telegram/bot.go:4894); the reply joins that same second offer, and the content of the answer is never part of what is given up.",
+        "Telegram refuses a reply to an id it does not hold, so without this the reader loses the answer outright; the log-capture pattern of internal/ui/telegram/agent_status_decline_test.go:35 is how the journal line is read in a test."
+      ]
+    }
+  }
+}

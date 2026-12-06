@@ -18,9 +18,9 @@ func TestAStopNoticeNamesWhichStopHappened(t *testing.T) {
 		outcome contract.RunStopOutcome
 		want    string
 	}{
-		{contract.RunStopAcknowledged, "🛑 Останавливаю. Агент принял остановку."},
-		{contract.RunStopUnacknowledged, "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку."},
-		{contract.RunStopNothingInFlight, "🛑 Останавливать нечего: в этом чате нет моего рана."},
+		{contract.RunStopAcknowledged, "🛑 Stopping. The agent accepted the stop."},
+		{contract.RunStopUnacknowledged, "🛑 The agent did not confirm the stop - the run may still be going. /stop repeats the attempt."},
+		{contract.RunStopNothingInFlight, "🛑 There is nothing to stop: this chat holds no run of mine."},
 	} {
 		line := StopNotice(contract.RunStopFact{Outcome: c.outcome})
 		if line != c.want {
@@ -30,8 +30,8 @@ func TestAStopNoticeNamesWhichStopHappened(t *testing.T) {
 
 	// A refusal is worded with the agent's own reason, because "the agent refused" is not something a
 	// reader can do anything about.
-	refused := StopNotice(contract.RunStopFact{Outcome: contract.RunStopRefused, Reason: "нет активного запроса"})
-	if !strings.Contains(refused, "нет активного запроса") {
+	refused := StopNotice(contract.RunStopFact{Outcome: contract.RunStopRefused, Reason: "no active request"})
+	if !strings.Contains(refused, "no active request") {
 		t.Fatalf("a refusal lost the agent's own reason: %q", refused)
 	}
 }
@@ -47,13 +47,13 @@ func TestNoStopNoticeClaimsTheRunEnded(t *testing.T) {
 		{Outcome: contract.RunStopAcknowledged},
 		{Outcome: contract.RunStopUnacknowledged},
 		{Outcome: contract.RunStopNothingInFlight},
-		{Outcome: contract.RunStopRefused, Reason: "отказ"},
+		{Outcome: contract.RunStopRefused, Reason: "refused"},
 		{Outcome: contract.RunStopAcknowledged, AnswerKept: true, ParkedQuestions: 3},
 	}
-	// The words a Russian reader would read as "it is over": past tense of the run stopping, or of the
-	// work finishing. The notice may say «остановку» (the request) and «Останавливаю» (what the bridge is
-	// doing now); it may not say the run stopped, because it cannot have seen that yet.
-	claims := []string{"остановил", "остановился", "остановлен", "остановилось", "завершил", "завершился", "кончен", "закончил", "закончился"}
+	// The words a reader would take as "it is over": the past tense of the run stopping or of the work
+	// finishing. The notice may name the stop it was asked for and say what the bridge is doing now; it
+	// may not say the run stopped, because it cannot have seen that yet.
+	claims := []string{"stopped", "ended", "finished", "completed", "concluded", "over"}
 	for _, fact := range facts {
 		line := StopNotice(fact)
 		if line == "" {
@@ -75,11 +75,11 @@ func TestNoStopNoticeClaimsTheRunEnded(t *testing.T) {
 // never existed is how a notice starts reading like a form.
 func TestAStopNoticeSaysWhatBecameOfTheDraft(t *testing.T) {
 	kept := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged, AnswerKept: true})
-	if !strings.Contains(kept, "То, что ты уже видел в черновике, стало сообщением.") {
+	if !strings.Contains(kept, "What you already saw in the draft has become a message.") {
 		t.Fatalf("a stop that kept a draft does not say so: %q", kept)
 	}
 	plain := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged})
-	if strings.Contains(plain, "черновик") {
+	if strings.Contains(plain, "draft") {
 		t.Fatalf("a stop that found no draft talks about one anyway: %q", plain)
 	}
 }
@@ -90,17 +90,17 @@ func TestAStopNoticeSaysWhatBecameOfTheDraft(t *testing.T) {
 // agent was waiting on 3 of them" are different things to a reader deciding what to do next.
 //
 // The plural forms are this interface's own wording, which is why a count travels as a number and not
-// as "3 вопроса": the digits are the centre's, the Russian is here.
+// as a spelled-out form: the digits are the centre's, the plural this interface words.
 func TestAStopNoticeCountsTheQuestionsItClosed(t *testing.T) {
 	for _, c := range []struct {
 		count int
 		want  string
 	}{
-		{1, "на 1 вопрос;"},
-		{2, "на 2 вопроса;"},
-		{5, "на 5 вопросов;"},
-		{11, "на 11 вопросов;"},
-		{21, "на 21 вопрос;"},
+		{1, "1 question;"},
+		{2, "2 questions;"},
+		{5, "5 questions;"},
+		{11, "11 questions;"},
+		{21, "21 questions;"},
 	} {
 		line := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged, ParkedQuestions: c.count})
 		if !strings.Contains(line, c.want) {
@@ -108,7 +108,7 @@ func TestAStopNoticeCountsTheQuestionsItClosed(t *testing.T) {
 		}
 	}
 	// A stop that closed no question says nothing about questions.
-	if line := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged}); strings.Contains(line, "вопрос") {
+	if line := StopNotice(contract.RunStopFact{Outcome: contract.RunStopAcknowledged}); strings.Contains(line, "question") {
 		t.Fatalf("a stop with no parked question talks about one anyway: %q", line)
 	}
 }

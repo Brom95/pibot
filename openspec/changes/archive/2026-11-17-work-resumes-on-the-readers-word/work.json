@@ -1,0 +1,496 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Lifted on the reader's word to continue at 14:33 local (\"Продолжай\"), which is the only thing this rule allows to lift a rest he chose: the pause he picked at the question door at 14:31 was written with set_by \"the reader\" at 11:32:01Z, and at his next message the extension declined to lift it - \"openspec-work-cleared: work-resumes-on-the-readers-word - nothing lifted: that state was set by the reader, which is not an agent's hand\" (14:33:49, pid 2340477) - and the record read back paused with that setter. Both halves of row 4.2 are therefore measured; 29 of 30 rows were closed when his word arrived, and the last one is closed by this session now.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T11:35:27Z",
+    "set_by": "the reader",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": [
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).) set by agent",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T08:35:29Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue — and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. What would unblock it is one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped — which rewrites the row's criterion and is also his to write.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:08:56Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:09:17Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.) set by agent",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:12:49Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "paused",
+        "reason": "Staged on purpose by this session for the live half of row 3.4, and to be lifted by the same hand as soon as the reading is in the record. The row asks whether a rest the agent set on its own judgement stands through a run the harness began; the only way to read that in this project is to have such a rest standing and then let one driven wake-up arrive against it. The restart is armed in the same run, so the wake-up prompt carries the harness tag this row added, and the expectation is exact: the goal keeps state paused, its reason and set_by agent untouched, one openspec-work-rest line names the tag as the check that stopped the clearing, and no openspec-work-cleared line is written for that run. Nothing about the work itself is at a standstill - the reading is the work.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:25:04Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:27:55Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held blocked (The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.) set by agent",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:36:32Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "paused",
+        "reason": "The reader chose this rest at the question door at 14:31 on 2026-11-17, tapping \"Отдых по твоей руке\" as the way to carry the last open row (4.2) on. It is staged on purpose as the live reading that row still wants: a pause whose setter is the reader must survive his next message (the rule row 3.2 states and tests) and may be lifted only by his word to continue. 29 of 30 rows are closed; the pause itself is the measurement, so this session must not clear it, and the reminder loop must not either.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T11:32:01Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/openspec/workstate.go",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "recordShape in workstate.go (about line 276) mirrors the goal entry: the Go side must decode the new fields or the reader's status line loses the goal state altogether.",
+        "renderWork in openspec-core.js (about line 577) is the record's only writer - the setter and the moment belong there, not in a caller that happens to know the session's name."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "Two answers report a goal state: the work door's own state/next text and the reader's status line, which reaches it through chatwork.go. Only one of them is the tool's text; the row asks for both."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "The pushing at a run's boundary already exists (the change-work-continuity requirement names it); the gap is the reader's message path, so look where a reader prompt is composed before it reaches the agent.",
+        "Trap: a message that carries a row must not also be pushed at its own boundary - assert one carry per run, or the session reads the same row twice."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/manager/reader_carry_test.go",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "Build the fixture in the shape the machine measured: the run ends by the death of its process, with the empty run_end the journal printed at 20:39:08 and 20:50:44, and not by a clean settle.",
+        "The fixture must end the previous run by the death of its process rather than by its boundary: the shape measured in the live journal at 20:39:08 and 20:50:44. runEndEvent is the boundary; the death shape is the host gone with a run still in flight.",
+        "The carry is read at the moment the prompt leaves (carryWork at SendPrompt), so the death half is about the session's state after a dead host, not about a cached carry.",
+        "This row measured GREEN immediately: the carry reads the work state at the moment the prompt leaves, so the death of a run's process (m.onProcessExit) does not dim it. Its red is a mutation red only - with carryWork removed from SendPrompt the test names the bare prompt.",
+        "The reader's direction of 2026-11-17 makes the Go carry temporary: the composition moves to the extension at before_agent_start. The Go test belongs rewritten to assert the reader's prompt arrives as his own words alone, and the death-shape guarantee moves to an extension test."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "openspec/changes/work-resumes-on-the-readers-word/work.json",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record.",
+        "The seam field WorkChange.Next is filled by nobody yet: app.go builds WorkChange without it, and internal/openspec recordShape decodes only the goal and the blocks - not the files and notes a row carries. A live carry is dark until both are wired.",
+        "The composition already exists: SendPrompt calls carryWork, WorkAnswer.CarryText speaks the block. Row 4.2 is the wiring and one live reading, not new text.",
+        "This row reads both halves live, so it waits on rows 3.1 and 3.2 landing (the clearing and the surviving pause) and on a host process running the installed extension - a self-restart the reader names.",
+        "The reading to take then: one agent-set block cleared by the reader's own message, and one reader-set pause surviving his next message, each quoted from the record with its state, its reason and the hand that set it.",
+        "Superseded: the note above saying WorkChange.Next is filled by nobody. Row 6.4 landed it - app.go fills Next from Change.NextOpenRow(), and GoalSetAt and GoalLeftRow travel in the same mapping, so the seam carries the row the status answer names.",
+        "What the seam still does not carry is a row's files and notes: openspec's recordShape reads the goal and the blocks, not the context a row attaches. The extension's own door reads those; the bridge's carry does not.",
+        "Both halves of this measurement are reachable now that rows 3.1 and 3.2 landed: the clearing runs at before_agent_start and the answer names the setter and the hands.",
+        "Found while working 3.2 and not fixed there: the work door writes set_by as the literal \"agent\" on every goal write (workbench.ts:1138 and workbench.ts:1649), so a rest the reader chose cannot be recorded as his at all. Row 3.2's live half and this row's second half both need a state whose hand is his.",
+        "The reading to quote then: the record's goal before and after his message with state, reason, set_by and set_at for each; and one row blocked with whose naming his hands, unchanged by his word, with the answer that named those hands.",
+        "The first half is already arranged: an agent-set rest is in the record now, and his next message will lift it and write openspec-work-cleared.",
+        "Correcting a note that drifted: the claim that an agent-set rest was already in the record was untrue at the time of reading it back - the record's goal carried no setter, no set_at, and its cleared trail was empty (python3 over work.json, 2026-11-17). Half (a) is being arranged now, through the door, with the setter named as the agent.",
+        "The second half needs the reader's own hand and a state he chose: the door now records the setter (commit f0c576e), so a pause he picks in the ask dialog is written with set_by \"the reader\" and must survive his next message - that is the surviving-pause reading, taken at the run after his tap.",
+        "HALF (a) MEASURED LIVE 2026-11-17 11:35. Before his message, the record held: state interrupted, reason the session's own Russian sentence about answering his question, set_by \"agent\", set_at 2026-11-17T08:31:43Z, left_row \"4.2\". After it, the entry his run was met with said, in the extension's own words: \"the goal was resting (interrupted: <the reason, quoted whole>) set by agent; his word returned it to active, and the row it was left on comes back below\", and the same entry carried row 4.2 with its Verify line, its two files and its notes. The record after: state active, set_at 2026-11-17T08:35:29Z, and the history entry keeps the interrupted state with its reason and its setter.",
+        "Why the same clearing did NOT run at 11:13, read from the evidence rather than assumed: at 11:13 the run armed at 11:11:06 had asked pi to shut down, so pi's prompt command was still in flight and the bridge delivered his message into the conversation without a before_agent_start of its own - that run received no entry at all, and the extension logged nothing between 11:11:40 and 11:26 (service_journal find, 0 matched with anchor). At 11:35 the message arrived after a settled run, before_agent_start fired, and the clearing ran first time. Row 4.3's new line is what makes a future case of the first kind name itself instead of leaving the record to speak alone.",
+        "STILL OPEN for half (b): one pause the reader chose himself, written with the setter named as his hand, and proof that his next message leaves it standing. The door can record that setter since commit f0c576e; the arrangement needs his tap in the ask dialog, which is also the only case his own rule of 2026-11-17 leaves open for an interruption - a question nobody here can answer.",
+        "Half (a) of this row's live reading is measured, in the machine's own words, at 11:35:29: the briefing entry read \"returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал»…) set by agent (set by agent on 2026-11-17T08:35:29Z)\", and the journal carried \"openspec-work-cleared: work-resumes-on-the-readers-word - the goal was interrupted (Я остановился…) set by agent - the next reader-driven run returns it to active\". The clearing quoted the reason the agent wrote and named the hand it overrode, which is what the Verify line asks.",
+        "Half (b) was offered to the reader at the question door at 12:45 and he tapped \"Не измерять\": no reader-chosen pause is to be staged now. The row stays open for that reading alone, in his hands: what the machine has not yet shown on a live chat is that a rest whose setter is recorded as the reader survives his next message and is lifted only by his word to continue. Archiving this change waits on that reading, and nothing here can supply it.",
+        "The restart the reader authorised at the same door (tap \"Перезапусти сам\") is scheduled through his own user manager, not through this process, so it outlives the host: systemd-run --user --on-active=75s --unit=pibot-restart-row55-57.service, armed at 12:46:24, firing the service restart at about 12:47:39. The unit's ExecStartPost builds the Go code from this repository at each start, so the bridge that comes back carries rows 5.5 and 5.7 (commits 1a8ce09, 1963f60); the reading that says so afterwards is service_journal state naming the binary's stamp against the new process's start.",
+        "Half (a) is already measured and needs no repeat: the agent set the goal blocked at 13:36:32 local (2026-11-17T10:36:32Z) with the long reason about row 4.2 needing the reader's hand; the reader's own message - \"Я не вижу твоих ответов с 13:18\" - cleared it, and the record words the clearing as \"returned to active by the reader's word: the record held blocked (…) set by agent\". The run that message opened was handed the next row whole, with its Verify line, its files and its notes (the entry named row 5.8, then 5.9 in later runs). Quote those two things when closing: his message, and the state pair with their setters.",
+        "Half (b) is what this note exists for, and it is now armed: the goal stands paused, set_by the reader, at 14:32:01 local (2026-11-17T11:32:01Z), because he tapped \"Отдых по твоей руке\" at the question door at 14:31. The reading that closes the row is the next two of his messages: the one that is not a word to continue must leave the record paused with set_by still the reader (the rule row 3.2 states and tests - a reader-chosen rest is not lifted by his own next message), and only his word to continue moves it back to active, again naming who lifted it.",
+        "What this session must not do while the goal is paused by his hand: do not set it active, do not rest it again, do not close the row on half (a) alone. The pause is the measurement; writing over it destroys the row.",
+        "When his word to continue arrives: read the record first (openspec_work action=state) and quote from it - state before, state after, both setters, and the row the loop handed back with its context - then close row 4.2 with openspec_row_close. Its Verify line asks for exactly those three things and nothing else.",
+        "Archive order, so the next session does not guess: the archive is the reader's named word and stands behind row 4.2; the session analysis the machine's rules ask for is offered after the archive, not before it. The follow-up change run-ending-policy-belongs-to-the-extension holds a proposal only (commit dfb4fd7) and is worked after this one archives."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "GoalState, GoalReason and GoalHands already reach the status wording (about line 967): the agent-set and reader-set states must read differently in words the reader can act on.",
+        "The telegram package tests wording by rendering the line and comparing text, which is the shape this row's test follows."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "A row whose block names the reader's hands (the block entry's whose field) is never cleared by his words; the difference to test is the named hands in the answer, not the state value."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The clearing reads the setter from row 1.1's record entry: the agent's own harness session name marks a state as the agent's, and anything else (the reader, another chat) is kept.",
+        "The answer that clears quotes the reason the agent wrote, so the reader sees what was overridden rather than a silent state change."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "The scenario that a run the reader stopped is not begun again is already written in the existing requirement; keep that answer byte-for-byte and assert it, so the new carry cannot widen into a restart."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured 2026-11-17 05:55 in this session: the handler exists at workbench.ts:1889 (pi.on agent_before_settle), pi's own docs name that event, and the installed copy at ~/.pi/agent/extensions/workbench/index.ts is byte-identical (md5 70957ca090042ada...). Still: no openspec-work-loop line in three hours of a session whose change holds open rows and an active goal.",
+        "The silence has two candidate causes and the entry log settles which: (a) the boundary never fires for these runs, or (b) it fires and takes the kind none path, which returns without logging - only kind end and kind continue log today (lines 1899 and 1902).",
+        "Do not read this signal with service_journal anchor:true: the extension's own line arrives quoted inside a pibot line (pi stderr pid=...), and anchor:true drops exactly those. The 3-hour anchor reading answered 1 match, dropped as payload; the fixedString reading without anchor answered 2, both of them this session's thinking quoted in run_block lines.",
+        "Written and tested in commit b3b8703 (2026-11-17): the decision now logs on every path - continue, end, and the none path that used to return in silence - plus one line for the case where pi itself reports canContinue false before the decider is reached. The handler's own duplicate lines are gone, so one decision leaves exactly one line.",
+        "Red first, in the words it printed: `AssertionError [ERR_ASSERTION]: and the asking-for-nothing is still written down:` with an empty log. Suite green after: 98 tests, 98 pass, 0 fail (node --test workbench.wiring.test.mjs).",
+        "Mutation guard: deleting the one `deps.log(line)` made two tests red - this new one and the older 4.3 test that asserts the end is named where the next reader looks (`the end it took is named where the next reader looks:` with an empty log). Reverted from the copy at /tmp/wb-5.1.bak, md5 d2598d210ca2048f5d658fef961274ed matched, suite green again.",
+        "The row stays OPEN until its own criterion is met: one live reading of the journal showing an openspec-work-loop decision line from a run in this project. The installed copy at ~/.pi/agent/extensions/workbench/index.ts is now byte-identical to the repo (md5 fe54dede6f649c10d0e7e930d5562b26), but the host answering this session started before that copy and still runs the old text: the reading needs a host that loads the new one (restart_own_host on the reader's word, or his own service restart).",
+        "Why the silence matters for 5.2 and 5.3: today the paths that ask for a further turn and the paths that end DO log (lines kept from change-work-continuity), and three hours of a session holding an active goal with open rows carried none of those lines - so the boundary either never fired or took a silent none / canContinue-false path. The new line settles which, and that decides whether 5.3 is a wiring fault or a state fault.",
+        "Measured 2026-11-17 06:50, a 90-minute window read whole (2,722 lines, under the ceiling): 4 lines carry the string openspec-work-loop, and all four are this session's own thinking quoted inside run_block lines. Not one line of the shape the new code emits - 'openspec-work-loop: none - ...', 'continue - ... one further turn asked for', 'the pushing ends - ...' - appears. So this row's own criterion is NOT met, and the row stays open.",
+        "What that narrows: the host answering this session (started 06:00) loaded the copy that logs every decision - md5 fe54dede6f649c10d0e7e930d5562b26, committed as b3b8703 before that host began - and the neighbouring agent_settled handler of the same activate() does reach the journal as 'pibot: pi stderr pid=...: self-restart: ...' lines. The boundary handler is registered in the same function; if it ran, a line would follow. Zero lines means the handler is never called.",
+        "Two candidate causes for the next session, in the order worth testing: (a) pi 1.5.2 does not deliver agent_before_settle to this extension although its docs name the event (docs/extensions.md, 10 mentions, and the lifecycle diagram routes MoreRuns-no to BeforeSettle); (b) the run of a bridge-driven turn ends as aborted, and pi's docs say an aborted run goes agent_end to agent_settled, skipping the actionable boundary - which would put the fault on the Go side (internal/manager, how a turn's run is ended), not on pi.",
+        "A cheap probe for (a) versus (b): log at registration and in agent_end as well, then read the journal for one run. If agent_end arrives and agent_before_settle does not for the same pid and the same run, pi is not delivering the boundary; if neither arrives, the run is not ending the way this file assumes.",
+        "The checklist of this change was itself mangled by an agent edit (2026-11-17): row 4.2 sat under the group-5 heading stripped of its Verify continuation, and its Verify text ended up orphaned at the end of the file. It was rewritten whole through the writing door (openspec_write action artifact kind tasks), which answers 'the checklist of work-resumes-on-the-readers-word after this write: 0/13 closed, 13 open of 13', and strict validation then answers valid: true with 0 issues (it had reported 'Task 4.2 is under group 5, but its leading number points to group 4' before).",
+        "Own mistake, written down rather than buried: the same sequence contained a stray door call whose content was the literal PLACEHOLDER - it overwrote tasks.md, and the following call restored the real text from /tmp/tasks-B.md. The final file holds 13 rows and no placeholder, and work.json is untouched by artifact writes; the lesson the writing door exists to enforce is that an artifact goes to disk whole in one act, and a placeholder is exactly the half-written artifact.",
+        "The counting seam for this row is now exact: every reached boundary writes two lines - the arrival line \"openspec-settle: agent_before_settle reached\" at the entry, before any guard, and one \"openspec-work-loop:\" decision line. Read both counts over one window and assert they are equal; the entry line is what makes a quiet decision distinguishable from a boundary that never came.",
+        "Boundaries measured with the entry line in the host: 09:43:52 pid 2112596 (arrival and a decision line in the same second). Before the entry line existed, a window over three hours carried no signal at all, and that is why this row could not be read.",
+        "The decision line changed in commit acaa9c3: pi's flag is no longer the decision, so a boundary of a change with open rows and an active goal should read \"openspec-work-loop: continue - row <id> of work-resumes-on-the-readers-word is still open; one further turn asked for (pi reported canContinue false at this boundary)\". This row's criterion is met only by a window showing one such line per reached boundary, quoted with its stamp and counted.",
+        "Counting hygiene, measured twice today: the bridge echoes this session's own words into run_block lines, and those lines match plain fixed strings of whatever is being counted. Read with anchor:true and without, and report both numbers; today the difference was 4 dropped payload quotes out of 7 matches, and 2 out of 2 in a window that held no real signal at all."
+      ]
+    },
+    "5.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "This row is the one the reader's question turns on: a goal that is active and open rows that are not closed must produce a further turn, and today nothing in the journal says a further turn was ever asked for.",
+        "The end conditions of the pushing are states, not counts, and this change adds one more: a block the agent set yields to the reader's word (row 3.1), so the pushed turn is expected again after that word.",
+        "Blocked behind the cause found on row 5.1, measured 2026-11-17: the row this one needs to observe has never been handed by a pushed turn in this build, because the boundary that would hand it is not reached. Do not start 5.3 by waiting for a pushed turn; settle 5.1's cause first.",
+        "The cause is found and named: the handler ended itself on pi's canContinue flag before reading the work. Row 5.4's reading proved the boundary is delivered (arrival lines for agent_end, agent_before_settle and agent_settled, one pid, one second), and pi's code computes that flag from the context before the boundary drafts and re-checks after they are committed - the custom_message this loop appends is what makes the context runnable.",
+        "The handler change is in commit acaa9c3: the flag is passed into the decision and carried into the journal line as \"(pi reported canContinue false at this boundary)\", and the work state alone decides continue, end or none. Red first: \"the further turn is asked for, because the entry appended here is the runnable context pi was missing: undefined\". node --test over tools/agent-extensions: 266 of 266.",
+        "The live reading this row still wants: at the next boundary of a run in a project with an active goal and open rows, the journal should carry \"openspec-work-loop: continue - row <id> of work-resumes-on-the-readers-word is still open; one further turn asked for\", the row number it handed, and the seconds between that line and the pushed turn's first line.",
+        "What has to happen for that: a host process has to load commit acaa9c3. The host answering this session (pid 2112596, started 09:41:19) loaded the copy before it, so its own boundaries still write the old none line.",
+        "Watch one thing when it runs: the loop now asks at every settle boundary while the goal is active and rows are open, so a pushed run that ends without resting the work will be pushed again. The ends of the pushing are states - every row closed, the goal not active, no open row actionable, a standing question to the reader, an aborted run - and the record's blocked entries are what stop it when only blocked rows are left."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "internal/openspec/workstate.go"
+      ],
+      "notes": [
+        "work.heldChange is a value held outside any tool call (the comment at workbench.ts:431-435), so a host that dies mid-work loses it: this session restarted its host twice today, and after each restart the boundary has no change name until a door call writes one.",
+        "The record beside the checklist already names the holder of the active goal, and the goal rule in renderWork writes that holder; the boundary should read the state from the record rather than from the process memory.",
+        "Both test halves of this row are measured: the extension's boundary hands the row of the change whose record holds an active goal when its in-memory heldChange is empty (red with the active-goal fallback in core.chooseChange taken out), and the named Go test in ./internal/openspec answers the holder, the goal with set_by and set_at, and the open row from a fresh read (red with the holder decode dropped).",
+        "The Verify's live clause is not taken yet: it needs a host process running the extension code that is installed now, which this session's host is not - a self-restart the reader has approved is what makes it readable.",
+        "When that reading is taken, quote the journal window: the boundary line naming the change the record holds active, with its stamp and the count of lines read.",
+        "The Verify names a Go test 'against the in-memory value the boundary reads today' - the bridge no longer has that boundary; it lives in the extension (rows 6.1-6.2 landed it), so the in-memory red was measured there and said so."
+      ]
+    },
+    "5.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-17 06:50: a 90-minute journal window read whole (2,722 lines) carries 4 lines with the string openspec-work-loop, all four quoting this session's own thinking in run_block lines, and none of the decision lines the boundary logging emits - so the handler is registered and never called.",
+        "The host that produced that window (started 06:00) ran the copy with the logging: md5 fe54dede6f649c10d0e7e930d5562b26, commit b3b8703, installed before the host began. The neighbouring agent_settled handler of the same activate() does reach the journal as pi stderr lines, so logging is not the fault.",
+        "Two causes to separate, in this order: pi 1.5.2 not delivering agent_before_settle to this extension, or the bridge ending a turn's run as aborted so pi skips the actionable boundary - the second is a Go-side question in internal/manager.",
+        "The probe is written and measured: agent_end, agent_before_settle and agent_settled each log one arrival line at the entry, before their guards. Red first: the new test failed with \"the extension subscribes to agent_end: tool_call, before_agent_start, agent_before_settle, agent_settled\" - there was no agent_end subscription at all. Green: 265 of 265 extension tests, commit e5ac063, installed copy byte-identical (md5 9d0a79cd33d895be6cdbd00b5b3f8eef).",
+        "The host answering this session (pid 2094894) started at 09:19:27 local, before the probe was written at 09:27, so it cannot emit arrival lines: a 25-minute window read with the fixed string \"openspec-settle:\" answered 2 lines, and both are this session's own thinking quoted inside run_block lines. That is the control reading - it says the probe's lines will be new, not already present.",
+        "For the window that already exists: the copy this host loaded (md5 b7fa7ab0189329a298a98f6ae6a0bebb, written 09:06:24) logs a decision line on every boundary path - the canContinue-false case and every decide() outcome - and the run of this session that ended at 09:25:52 wrote no openspec-work-loop line. Arrival therefore implies a line; the absence of a line for that run says the actionable boundary was not handed that run.",
+        "The two arrival lines of the old host (pid 2002334) at 09:19:25 both read \"openspec-work-loop: none - pi says this conversation cannot continue (canContinue false), so the boundary is not reached\", two seconds before the new host began: the handler is reachable, and pi closes the option to continue at that moment.",
+        "Counting trap for whoever reads next: the bridge quotes this session's own words into run_block lines (kind=thinking, first=\"...\"), and those lines match a plain fixed string of the pattern being counted. Read with anchor:true as well as without, and report both numbers; the pair differs by exactly the payload quotes.",
+        "Door calls are countable in the same journal: emit run_block ... kind=tool_call ... first=\"openspec_work\" appears twice per call (call=open and call=returned), so the number of door calls in a run is the count of the call=open lines, not the count of matching lines."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-17: the settle boundary that would push is never called in this build (a 90-minute journal window read whole, 2,722 lines, carries no decision line from the loop), so the start of a run is one of the two places left where a session can still be met. The other is the reader's own message, held by group 2.",
+        "The age must come from the record's own stamp beside the goal, not from a guess: row 1.1 of this change puts the setter and the moment into the record, and this row reads them.",
+        "The reminder must stay quiet when the change holds no open rows or its goal is paused or blocked in the reader's hands; group 2's row 2.3 holds the same rule for the message carry, and the two answers must not disagree.",
+        "The reader's direction of 2026-11-17: the reasoning about a change's work belongs in the extension, not the bridge. This row is that home - the extension already reads tasks.md and work.json itself and hands a run a message at before_agent_start (workBriefing, workbench.ts ~2043), with a once-per-session guard that this row removes.",
+        "Whatever this row composes is the same block the bridge's CarryText speaks today (counts, next row, Verify whole, files, notes, goal with hand and moment): do not write a second copy - one composer in openspec-core.js, handed at before_agent_start, and the bridge's prose taken back out."
+      ]
+    },
+    "6.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's word of 2026-11-17 that opened this change: a goal with no age and no end named reads as nagging, and an agent hiding behind a blocked goal is the failure he named first.",
+        "One line, in the answer the session already reads: the reminder is not a second message and not a second tool."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The cheap seam for 'touched nothing' is the conversation the handler is given: count the OpenSpec door calls in it, rather than inventing a new session state the harness would have to keep.",
+        "This row is what makes the reminder provable after the fact: without a journal line the reminder is a claim in a description.",
+        "Measured 09:19-09:38 local in this host (pid 2094894): its first run was met with the briefing (line at 09:19:30: \"openspec-work-briefing: work-resumes-on-the-readers-word - the state of the work handed to this session's first run, unasked\"), and no openspec-work-reminder line appears up to 09:38. That absence is correct, not the failure this row hunts: the first run called openspec_work, so the next run is met with nothing.",
+        "The counting this row asks for needs two door-free turns in one host: the first door-free run is met with reminder 1, the following run with reminder 2, and the reading then says reminder lines == runs whose predecessor made no door call. Keep such a pair of turns free of openspec_* calls (git, node, service_journal are free of it).",
+        "Per-run door-call evidence in the same journal: emit run_block ... kind=tool_call ... first=\"openspec_work\" writes two lines per call (call=open and call=returned), so the number of door calls a run made is the count of call=open lines.",
+        "The reminder's own gate to keep in mind while counting: it is handed only when the change's goal is active, so a run that set the goal to interrupted, paused or blocked is met with nothing by design (row 6.1's rule), and that quietness is not a counting mismatch."
+      ]
+    },
+    "6.4": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/openspec/workstate.go",
+        "internal/manager"
+      ],
+      "notes": [
+        "Row 4.1 of this change puts the setter's hand into the same line; this row adds the age and the row pointer, so the two must agree on the field names the Go side reads out of work.json.",
+        "The Go side already reads work.json for the goal, so this is wording plus one parsed field, not a new store."
+      ]
+    },
+    "7.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "internal/openspec/workstate.go"
+      ],
+      "notes": [
+        "The reader's rule of 2026-11-17: the agent must interrupt the task explicitly and name the reason when he means to send prose, otherwise the pause is blocked and he is told about the unfinished tasks.",
+        "One state, not a new verb family: it belongs beside active/blocked/paused in GOAL_STATES and in the record beside the checklist, so the Go reader, the work door and /status all see it without new plumbing.",
+        "It must be distinguishable from the agent's `blocked`: blocked says the work waits on something outside; this one says the agent stopped working in order to speak."
+      ]
+    },
+    "7.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Today the wrapper refuses a goal state with no reason for blocked and paused only; the new state must go through the same guard, and the test holds all three."
+      ]
+    },
+    "7.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Measured 2026-11-17: pi's `agent_before_settle` never reaches this extension, but `agent_settled` does (the self-restart request is made there and appears in the journal as a pi stderr line). Enforce at the settle event that arrives, not at the boundary that does not - row 5.4 keeps the boundary question apart.",
+        "The prose itself is never blocked: the harness cannot and must not censor an answer. What is refused is the rest: an unannounced stop leaves the goal active and the notice owed.",
+        "The notice is the same one group 6 hands at the start of a run; do not build a second notification path. Row 6.3's journal line is what makes this provable afterwards.",
+        "Row 7.1 landed the state: GOAL_STATES now holds \"interrupted\", the goal entry carries left_row (the first open row at the moment of the call), and the Go Goal decodes LeftRow.",
+        "The reminder at before_agent_start is gated on an ACTIVE goal only (workBriefing: if (!firstRun && !goalActive) return null), so a run begun after an interruption is not yet met with the row it was left on - that gap is this row's \"the next run is told which rows are open\".",
+        "Enforce at agent_settled, which measured to arrive, not at agent_before_settle, which measured never to arrive; row 5.4 keeps the boundary question apart.",
+        "The seam is agent_settled, which measured to arrive, not agent_before_settle (row 5.4's reading: the boundary arrives too, but the settle event is where a run is known to have ended without asking for a further turn).",
+        "Track one in-memory flag per low-level run, reset at agent_start: the door's goal write to state interrupted sets it, and agent_settled reads it. The marker must go into work.json through the pure module, because that file has exactly one writer.",
+        "The reminder's door-call guard must yield to the marker: a run that ended silently is met with the open rows even when the run before it read doors - that is this row's gap, and workBriefing is where the guard lives.",
+        "internal/openspec/workstate.go is attached to this row from the Go criterion that was reshaped away; the bridge only reads the record, it does not write this marker. Do not add a second writer.",
+        "The code half is measured: kind unfinished_run writes the mark at agent_settled (goal stays active, the stamp to the second, the row it left), kind unfinished_read spends it at the start of the next run, and the reminder's door-call guard yields to the mark. Red first: \"the record marks the run that ended without a declared stop, with its stamp: {…state\":\"active\"…}\" - no stamp, no row. Green: 271 of 271 extension tests, commit 39b8dce.",
+        "What owes no mark, and is asserted in the same test: a run the reader stopped (event.aborted on agent_settled), and a run whose session wrote a rest through the door - the extension keeps one in-memory flag per run, set by any goal write that is not active, cleared at before_agent_start.",
+        "The live half still to take, in words ready to quote: a journal line of the shape \"openspec-work-unfinished: <change> - the run settled without naming a stop, at <ISO stamp>, leaving row <id> open; the goal stays active\" from a host running commit 39b8dce. This host (pid 2125572) loaded an earlier copy, so its own settles write nothing.",
+        "Where that state comes by itself, without staging a fake: the loop ends a run when no open row of the change is actionable - every open row sits blocked - while the goal stays active. That settle is an end the session did not name, so the mark is owed there, and it is the reading to quote."
+      ]
+    },
+    "7.4": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "Group 3 already decides what the reader's next message does to each state: an agent's interruption resumes exactly like an agent's block, and a reader's pause does not. This row is only about how the two read in prose, so wording must not invent a third meaning.",
+        "Row 4.1 put the hand into the status chain: openspec.Goal.SetBy -> app.go mapping -> manager.WorkChange.GoalSetBy -> bot.go -> telegram.StatusWork.GoalSetBy -> goalHandsSentence in wording.go, with five new wording codes.",
+        "goalHandsSentence today answers an empty string for state \"interrupted\": the interrupted state has no status sentence yet, and that is this row's wording half.",
+        "The state value itself is already separated in the record and the door (row 7.1), so this row is about what the reader reads, not about what the machine stores.",
+        "The control text that names the action is the core's controlsText (pause / resume) in tools/agent-extensions/openspec-core.js; the Go status line has no control wording of its own."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "workbench.ts:1138 and workbench.ts:1649 pass setBy: \"agent\" unconditionally - the door has no way to say the state came from the reader's tap or his sentence.",
+        "The value the clearing answers to is the record's goal.set_by: readersWordClears keeps anything that is not \"agent\" or the session's own name, so the door's parameter only has to reach that field.",
+        "Keep the refusal honest: an unknown hand name is refused rather than guessed, because a wrong hand silently decides whether his next message lifts the rest or not."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "openspec/changes/work-resumes-on-the-readers-word/work.json"
+      ],
+      "notes": [
+        "Measured live 2026-11-17 11:13: the reader's own message arrived over a record whose goal was `interrupted`, set_by \"agent\", left_row 4.2 (python3 over work.json: the state, the setter and the row were all there), and the record still says the same at 11:18 - the clearing did not run. The journal window 11:11:40 onward holds no `openspec-work-*` line at all (service_journal find, 0 matched, anchor on): the extension was silent about a rest it declined to lift.",
+        "The five silent returns in clearAgentRest (workbench.ts, the function at the head of the clearing): locateRoot names no root; activeChanges finds none; the tasks.md read throws; readRecord returns an empty string; and the goal is already active or absent. Every one of them can be the reason a reader's word leaves a rest standing, and none of them leaves a trace.",
+        "A sixth possibility is not a return at all: the handler only calls the clearing when it recognised the run as a reader message - `event.messageType === \"user\"` and a non-empty `event.prompt`. pi's own type (dist/core/extensions/types.d.ts:748, BeforeAgentStartUserEvent) says an RPC prompt arrives exactly that way, so the shape is believed; what is not measured is what this bridge actually sent. The new journal line must name messageType and promptChars, so the next live reading settles it rather than this note.",
+        "Do not add a second notification path and do not touch the reminder's once-per-run guard from this row: the line belongs to the clearing, which runs before the briefing (row 6.1's guard) and must speak even when the briefing is suppressed - which is exactly the state measured at 11:13 (the previous run read the doors, so sawDoorCall suppressed the entry)."
+      ]
+    },
+    "5.5": {
+      "files": [
+        "internal/manager/selfwake.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-17: the reader tapped \"Перезапусти сейчас\"; the extension armed the marker at 11:11:06 and asked pi to shut down at 11:11:35 (\"self-restart: the run settled with the ask armed: pi is asked to shut down now\", journalctl of pibot.service). The host did not end: /proc/2125572 was alive at 11:26 with etimes 4502s, started 10:03:52, and it is the parent of the bash this session runs tools in - so the same host served the reader's next message and the extension code installed at 10:09:50 was never loaded.",
+        "pi's own words on why (dist/modes/rpc/rpc-mode.js:610-620): \"Shut down if an extension requested it and nothing still needs the process: input is attached, no command (including a prompt that has not settled) is being handled, and the session is idle.\" The guard is if (!shutdownRequested || shuttingDown || !inputReady || activeCommands > 0 || !session.isIdle) return, and inputReady is set once at startup (line 679). Which of the three remaining conditions never became true is NOT measured - the extension does not read them.",
+        "The same shape did end a host earlier the same day (2112596 armed 10:02:43, exited 10:03:53, \"self-restart exit chat=123456789: the accepted ask ... is owed to the next process\"), so the request itself is not the broken part; what is missing is any bridge-side guarantee that the host ends when the conversation keeps using it.",
+        "pi's RPC offers no exit or shutdown command - the accepted command list in rpc-mode.js has prompt, abort, bash, compact, new_session and others, none of them an exit - so the bridge's route is the signal: pi's rpc-mode installs SIGTERM/SIGHUP handlers and comments \"Only a repeated signal forces exit during shutdown\", which makes one SIGTERM the graceful path (session_shutdown handlers and cleanup run).",
+        "What the bridge already knows and can reuse: selfwake.go names the marker as $XDG_CACHE_HOME/pibot/self-restart/<first 16 hex of sha256 over the directory pi runs in>.json, and manager.go onProcessExit already reads that marker to decide that a wake-up is owed. The new behaviour belongs at the end of the run, not at process exit, and must send at most one signal per ask - a second signal is what pi calls a forced exit.",
+        "Rows 4.2 and 7.3 are held up by this: their live halves need a host that loaded the extension copy installed at 10:09:50 (md5 8621e059, commits 39b8dce and the 4.3 work). Until a host ends, the unfinished-run mark and the new rest line cannot be read from the journal, and the clearing of an agent-set rest cannot be measured on a live message.",
+        "The code half is measured, commit 1a8ce09: finalizeRun calls Session.endHostForSelfRestartAsk before any queued text is handed over; the act is the harness port's Revive (live.go:245 detach -> Client.Stop -> one SIGTERM to the child's process group at client.go:298 with retireChildGrace) and a fresh process raised in the same directory. Red first as a missing method, then 4 of 4 in internal/manager/selfrestart_end_test.go and the package green in 17.5s. Mutation: with the ask read and then ignored, the once-per-ask test fails; the source came back by md5 71c1dd28.",
+        "The guards the tests hold, in words: one act per accepted ask (pi's rpc-mode comments \"Only a repeated signal forces exit during shutdown\"); no act where no marker stands or where the marker's own window has closed; no act for a session inside its compaction clock (the cutValveOpen reading - minutes of local work nothing can resume) or for a detached session, whose process the reader is holding; and the ask is read only from this conversation's directory, by the name the asking process derived.",
+        "What still waits, and whose hand it is in: this is Go code of the bridge, and the running bridge is the binary of 2026-11-16 17:47:39 with its process started 17:54:34 (service_journal state). Nothing the extension or this session can do loads it - the act that would load it is the reader's own restart command, and it takes the bridge and every other chat with it. The live reading owed then: one journal sequence naming \"self-restart act chat=...\" and the fresh host's pid, inside the run that carried the ask.",
+        "What the machine did with the ask of 11:48:24, read after the fact: the host ended at 12:05:16 when the loop stopped pushing and pi reached its quiet moment (\"self-restart: the run settled with the ask armed: pi is asked to shut down now\" at 12:05:15, then \"pi stderr pid=2196729 ended; its error stream tail follows\"). The new host of 12:24:14 (pid 2230727) read the copy installed at 11:47:32, md5 ce09c173 - the pair a restart owes, and the pair this session reports: the file older than the process means the code the reader approved is the code that answers.",
+        "What that seventeen-minute gap cost, and it is row 5.7, not this one: by 12:05:16 the ask was 17 minutes old and the marker's own window is 10 minutes, so selfRestartAsk answered \"nothing is owed\" - no \"self-restart exit chat=\" line, no wake-up, and the chat sat silent until the reader wrote \"Но работа не продолжилась\" at 12:24. The fix in this row makes the exit land inside the window (the bridge ends the host at the end of the run the ask was armed in), which is one reason it is worth its own live reading."
+      ]
+    },
+    "7.5": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's words of 2026-11-17: \"Доклад состояния это не причина для прерывания. Прерывание возможно только в следствии неразрешимых вопросов или когда ты плохо отработал на этапе explore и теперь компенсируешь это в ходе работ.\" The sentence being replaced is the guidance the extension itself injects (workbench.ts:1641, inside the openspec_work description) and the state enum text at workbench.ts:1661 - the agent's rules come from these strings, so fixing the rule means editing the tool, not adding a note.",
+        "Measured misuse the row closes: at 11:31 the session wrote goal interrupted with the reason \"to answer his question and name one terminal command\" - a report, nothing waiting on a hand. The record kept that state until the reader's own message at 11:35 lifted it, so the loop spent 4 minutes not pushing at 3 open rows.",
+        "Keep the mechanical parts untouched: the state still requires a reason and still names the row it leaves open (row 7.1), the clearing still answers to the setter (row 3.1), and a run that ends with prose and declares nothing still leaves the goal active with the open rows read back. What changes is only when declaring is honest."
+      ]
+    },
+    "5.6": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's words of 2026-11-17: \"Кроме того, ты волен перезапускать себя столько, сколько тебе нужно\" - a standing permission, not one tap per need. The extension's own guard (one accepted ask per project directory per ten minutes, PIBOT_SELF_RESTART_WINDOW_MS) is what limits the rate now; the description must not ask him again for something he has already granted.",
+        "What a restart still cannot reload, and the description says: the Go code of the bridge itself - that stays his restart command.",
+        "The proof a restart took effect, measured the hard way today: the ask of 11:11:06 armed the marker and asked pi to shut down at 11:11:35, and the host of 10:03:52 was still serving the chat at 11:26 (proc 2125572, etimes 4502). So the reading owed after every restart is the pair md5 of the installed extension copy against the start time of the process now answering, and the session must report that pair rather than assume it. Row 5.5 is the bridge-side fix for the case where pi never reaches its quiet moment."
+      ]
+    },
+    "5.7": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/manager.go",
+        "internal/manager/selfrestart_exit_test.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-17: the ask of 11:48:24 armed the marker with a 10-minute window; pi did not reach its quiet moment until 12:05:15, 17 minutes later, and the host of 10:03:52-style patience is real - the process 2196729 ended at 12:05:16. Because selfRestartAsk asks only is the marker's own `at` still inside the marker's own window?, the answer at the exit was \"nothing is owed\": no exit line in the journal (service_journal find, window 12:04 onward, 6 matched lines and none of them an exit line), no wake-up driven, and the conversation heard nothing for 19 minutes until its reader wrote \"Но работа не продолжилась\".",
+        "The window is a bound on the RATE of asks - one accepted ask per project directory per window - and it is the asking side that writes it. It was never meant to decide whether the process that asked is the one that just died. That question has a direct answer the bridge already holds: it started the child and knows its pid, and the extension that arms the marker can name the process it lives in. The design to state in the design.md decision: the marker carries the identity of the arming host (its pid, and the child's start time the bridge can compare), and the debt follows that identity - the window stops being the test for the exit and stays the test for a second ask.",
+        "Why this is not simply \"widen the window\": PIBOT_SELF_RESTART_WINDOW_MS is a guard against a process restarting itself in a loop, and a longer window makes a stale ask wake a conversation that has moved on. Identity answers the actual question - did the host that asked end? - and a host that ended of any other cause is still not a restart the reader asked for.",
+        "The row is worked in two halves, and the Go half needs the reader's restart command to be seen live, the same as 5.5: the live reading owed is one journal pair naming the exit line and the wake-up drive for a host that ended outside the window.",
+        "The code half is measured, commit 1963f60: Session.hostStartedAt is stamped before m.harness.Raise, and noteSelfRestartExit asks selfRestartAskAtExit - the ask belongs to the host that armed it, whatever its age; with no stamp the window stays the whole of the bound. Red first as a missing field (\"s.hostStartedAt undefined (type *Session has no field or method hostStartedAt)\"), then 3 of 3 green and the whole package green under -race in 19.0s. Mutation: with selfRestartAskAtExit answering from the age bound alone, TestAHostThatOutlivedItsAskWindowStillWakesItsConversation fails (2.00s, the exit line never arrives); the source came back by md5 97a66a4f and the run returned to green.",
+        "Three readings the tests hold, in the order they are stated in the file: the measured shape (host raised 50 minutes ago, ask armed 20 minutes ago, marker window 10 minutes, exit seen now - the exit line said once, the chat told, the debt left owed when the drive cannot raise the session); an ask older than this host (nothing owed, no line - the lie the window used to prevent); and an unstamped host start (the window alone answers, exactly as before this row).",
+        "What still waits for the live reading and whose hand it is in: this is Go code of the bridge, and the running bridge is still the binary of 2026-11-16 17:47:39. The reading owed is a journal pair - \"self-restart exit chat=...\" plus the wake-up line - for a host that ends outside its ask's window. That needs the service restarted by the reader's word, the same dependency as row 5.5's live half; the two are asked together rather than twice."
+      ]
+    },
+    "3.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "internal/agent/pi/protocol.go",
+        "internal/manager/run_resume.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-17 13:12:49, one second after the wake-up of a self-restart this session asked for: the bridge drove the wake-up (\"self-restart wake-up driven to chat=123456789: the ask was accepted 7m30s ago … owed=false\"), a fresh host pid 2270313 began, and the extension wrote \"openspec-work-cleared: work-resumes-on-the-readers-word - the goal was blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side…)\" - a block the agent set at 13:09:17 by its own judgement was lifted by a run the machine began. No reader message sits between the two: the window over 13:09 onward read 5 matched lines (anchor on) and none of them is an incoming reader message; the run's opening line is the bridge's own \"the run journal opens a record for chat 123456789 at its run start: no door wrote one\".",
+        "Why the handler cannot see it today: workbench.ts:2302 takes the run as reader-driven when event.messageType === \"user\" and the prompt is a string. A driven wake-up is delivered through that same path, and its text is the bridge's - so its prompt is a string and its type is \"user\", and the clearing fires (workbench.ts:2316 clearAgentRest). The rest-standing branch (workbench.ts:2311 restStanding) is reached only when that test fails, which a continuation turn causes by never reaching the hook at all.",
+        "The fact the extension can read without any new state: every prompt this bridge writes itself begins with the same tag. internal/agent/pi/protocol.go:524 RestartNotice = \"[pibot] The bridge restarted your process while this session was working…\", :535 SelfWakeNotice = \"[pibot] You ended yourself: the reader's tap was accepted…\", internal/manager/run_resume.go:19 and :22 both begin the same way. The tag is the harness saying its own name, and a prompt that carries it was not written by the human side of the conversation.",
+        "The trap this row must not fall into: the tag is a contract between two files in this repository, and a notice written later without it would silently become \"the reader's word\" again. So the Go side names the tag once as a constant and a test asserts every harness-written prompt begins with it, while the extension's own test asserts that a prompt carrying it leaves an agent-set rest exactly where it stands and writes the line naming the check that stopped the clearing (the shape row 4.3 put there).",
+        "How the live half is taken in this project, and it was taken: a rest the agent set on its own judgement, then one driven wake-up, read from the journal - the block stands, and one rest-standing line names the tag as the reason. The rest was staged for the measurement, said so in its reason, and lifted again by the same hand that staged it once the reading was in the record; that staging is named in the row's evidence rather than left for the next session to guess."
+      ]
+    },
+    "5.8": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/selfrestart_once_test.go",
+        "internal/manager/selfrestart_end_test.go"
+      ],
+      "notes": [
+        "[\"Measured live 2026-11-17: the ask armed at 13:25:27 ended the host of this conversation at 13:26:05 (\" + '\"self-restart act chat=123456789: the accepted ask of 2026-11-17T13:25:27+03:00 still stands when its run ended and this conversation\\'s host is still answering…\"' + \"), the fresh host pid 2293857 was raised at 13:26:06 with its wake-up driven at 13:26:09, and then the same ask ended that fresh host too at 13:29:35, with a second act line naming the same stamp, a second \" + '\"self-restart exit chat=123456789: the accepted ask of 2026-11-17T13:25:27+03:00 is owed to the next process\"' + \" at 13:29:36 and a second wake-up driven at 13:29:38. One tap ended two processes and woke the conversation twice, and it would have gone on until the marker's window closed at 13:35:27, because every run that wake-up opened ended its own host at its settle.\", \"The reason is shape, not a race: endHostForSelfRestartAsk remembers its act in the Session object (selfRestartActedAt), and the host that act raised answers as a new Session with that field empty. The marker is a file, the wake debt is a file, and the act's own fact was the only one kept in memory.\", \"What the fix is: an acted record beside the marker (selfRestartActedFile, \" + '*.acted.json' + \", holding the ask's own stamp and the moment the bridge answered it), read before the act and written after a successful Revive; and wakeAlreadySpentFor, which keeps an exit from owing a wake-up whose spent stamp already names that ask. The Session-level guard stays as the fast path.\", \"The residue the record does not cover, said rather than hidden: the record is written after the fresh process is raised, so a bridge that died between the signal and the write could answer the same ask once more. A single extra act is what that leaves; a loop is what the record removes.\", \"The machine-side stop taken before any of this was written down: at about 13:31 the marker of that ask was removed from ~/.cache/pibot/self-restart by hand, a copy kept at /tmp/stopped-marker-74f158241a1ea1ac.json, because its ask had been acted twice already and the running bridge could not see that fact. That stop is not the fix and does not pretend to be.\"]}"
+      ]
+    },
+    "5.9": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/selfwake.go",
+        "internal/ui",
+        "internal/telegram/client.go"
+      ],
+      "notes": [
+        "[\"The reader's own words at 13:36: \" + '\"Я не вижу твоих ответов с 13:18\"' + \". The window 13:17-13:37 read by folding (388 lines, 80 distinct shapes) says the same thing in the bridge's own lines: 12 telegram draft deliveries (method=sendRichMessageDraft, status=200) in the whole window, all of them between 13:17:23 and 13:18:24; and after that, six \" + '\"emit run_block chat=123456789 draft=… kind=report len=0 first=\\\"\\\"\"' + \" blocks between 13:26:28 and 13:36:32. Runs kept producing blocks (45 run_block tool_call lines, 36 thinking lines), and the chat received no answer.\", \"A separate group in the same window must not be blamed for it: 10 lines \" + '\"poll failed: Post \\\"https://api.telegram.org/bot…/getUpdates\\\": context deadline exceeded\"' + \" between 13:19:47 and 13:34:47, each answering \" + '\"retrying in 1s (failure 1)\"' + \" - the inbound path recovered every time, and the reader's own messages did arrive (his 13:36 message is what woke this session).\", \"The mechanism to separate before anything is fixed, stated as a question and not as a conclusion: the act of row 5.5 calls harness.Revive at the run's settle, and retireExitedSession finalises an in-flight draft so delivery does not hang. Whether the finalisation delivered a zero-length message, or the answer text was never assembled because the process died first, is not in these lines. The six len=0 report blocks may also be harness entries rather than prose - the next session must tell the two apart before writing the fix, or it will fix the wrong thing.\", \"What the row must make true: a run that wrote an answer has that answer delivered before its host is ended by a self-restart act. The order to ask of the act: deliver, then end. An empty run may be ended at once.\", \"Why this belongs here and not in a later change: the act is what this change added (row 5.5, commit 1a8ce09), and the first live use of it is what cut the conversation's answers - the defect is this change's, and leaving it out of this checklist would hide the cost of the feature under a closed row.\"]",
+        "The exact chain, read from the journal at 14:07 with the counts, and it is not the chain this row's Verify line guessed. For the lost answer of 13:26: 13:26:05 emit run_end chat=123456789 draft=\"3\" text=\"…\" (2410 characters of answer text); 13:26:06 onProcessExit chat=123456789 detached=false status=\"idle\" draft=\"3\"; 13:26:06 the line \"chat=… exited its process while idle with draft \"3\" still on it: the draft mark comes off, its ending is published, and the dead session is let go so nothing reads it again\"; then 13:26:06 a SECOND emit run_end chat=… draft=\"3\" text=\"\" stop=\"\" kind=\"\" - an empty ending over a draft whose text was already carried. The same pair repeats at 13:29:35/36 for draft \"4\" (2400 characters, then the empty ending).",
+        "What the chat received, counted rather inferred: 12 sendRichMessageDraft calls in 13:17-13:40, all between 13:17:23 and 13:18:24; one sendRichMessage ok at 13:18:24 with answer=6344 bytes (that is the last answer he saw); 0 lines matching method=editMessageText in that window; and between 13:18:24 and 13:52:04 no send attempt at all - then at 13:52:04 sendRichMessageDraft answered 429 Too Many Requests. A second, different cause is therefore in the same window and must not be merged with the first: 13:30:43 \"bot: draft replay chat 123456789: Post …/sendRichMessageDraft: context deadline exceeded\", and 10 poll failures in 13:19:47-13:34:47.",
+        "How the drafts ended: \"bot: draft closed chat 123456789: \"32\" -> \"33\" outcome=refused blocks=5\" at 13:35:23, again at 13:41:44 and 13:50:12, and outcome=taken at 13:52:00-01. Three drafts closed refused in the silence, and the refused closing is what the reader experiences as an empty pause.",
+        "My first reading of this, written into this row when it was created, came from a fold that shows the top 10 shapes of 86 and said \"deliveries stopped at 13:18:24\" without naming that sendChatAction stopped in the same second as the last sendRichMessageDraft. The exact counts above are the reading; the fold is a way to see repetition, not to prove absence. Whoever implements this row should start from the empty second run_end, not from the act.",
+        "What to look for in the code: the publisher of \"exited its process while idle with draft … still on it\" in internal/manager (the onProcessExit path), and the draft queue that closes a draft \"refused\". The question to answer before writing: does the empty run_end overwrite the ending that already carried the text, and who then closes the draft refused?",
+        "The live reading this row still wants, restated: a window where a run wrote an answer and the chat received exactly one final message for it, with no empty run_end following the process exit and no draft closed refused for that draft id."
+      ]
+    }
+  }
+}

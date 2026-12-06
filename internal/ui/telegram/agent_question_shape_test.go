@@ -15,7 +15,7 @@ import (
 // What this package owns of that rule is the shape of the asking: the controls, the numbered lines the reader
 // reads whole beside them, and the reading back of a tap into the word the reader chose. The other half - which
 // message a question rides on, whether its controls stay up when its run closes - belongs to the bridge, and it
-// is pinned there (TestAQuestionTheCentreStillHoldsOpenKeepsItsControlsWhileItsRunCloses in internal/bot).
+// is pinned there (TestAQuestionTheCentreStillHoldsOpenKeepsItsControlsWhileItsRunCloses in this package).
 //
 // These three tests came in with the row. They arrived green: the question card, the numbering and the reading
 // back were already built this way, so what they add is the pin, not the fix. The red this row measured first
@@ -27,15 +27,15 @@ import (
 // line are one order - the tap a reader makes is resolved against the line they read, so the two must never
 // drift apart.
 func TestTheControlsOfAQuestionAndTheLinesBesideThemOfferTheSameChoiceInOrder(t *testing.T) {
-	options := []string{"вести слои", "новый change", "бросить это"}
-	rows, err := QuestionRows("7", options, "новый change", Sentence(Cancel))
+	options := []string{"keep the layers", "a new change", "drop this"}
+	rows, err := QuestionRows("7", options, "a new change", Sentence(Cancel))
 	if err != nil {
 		t.Fatalf("a question with ordinary words was refused by the layout: %v", err)
 	}
 	// The card the reader is shown names every choice on its own line, in the same order the controls were
 	// laid out in. This is the shape the bridge composes around what this package lays out; the assertions
 	// below only hold it against the controls.
-	card := Sentence(QuestionHeader) + "\n\nЧто берём дальше?"
+	card := Sentence(QuestionHeader) + "\n\nWhat do we take next?"
 	for i, option := range options {
 		card += "\n" + strconv.Itoa(i+1) + ") " + option
 	}
@@ -69,12 +69,12 @@ func TestTheControlsOfAQuestionAndTheLinesBesideThemOfferTheSameChoiceInOrder(t 
 // where that rule becomes checkable at the rendering layer: the refusal control resolves to no position, and no
 // position of the card is looked up for it, so the word an invented answer would need is never picked.
 func TestARefusalReadsBackAsARefusalAndNeverAsAWordOfAnOption(t *testing.T) {
-	options := []string{"контролами", "текстом"}
+	options := []string{"by controls", "as text"}
 	rows, err := QuestionRows("7", options, "", Sentence(Cancel))
 	if err != nil {
 		t.Fatalf("a question with ordinary words was refused by the layout: %v", err)
 	}
-	card := Sentence(QuestionHeader) + "\n\nКак назвать выбор?"
+	card := Sentence(QuestionHeader) + "\n\nHow should the choice be worded?"
 	for i, option := range options {
 		card += "\n" + strconv.Itoa(i+1) + ") " + option
 	}
@@ -106,13 +106,13 @@ func TestARefusalReadsBackAsARefusalAndNeverAsAWordOfAnOption(t *testing.T) {
 // words - a plan the agent wrote out, a list of files it found. Reading the choice back from the top would land
 // the tap on a line of that list and answer the question with a word the reader never pressed.
 func TestAChoiceLineIsFoundAfterTheQuestionOwnWordsEvenWhenTheQuestionNumbersItsOwnLines(t *testing.T) {
-	card := Sentence(QuestionHeader) + "\n\nЯ нашёл три change, что берём?\n1) старый слой\n2) старый журнал\n3) старая менюшка\n\n1) слои\n2) новый change"
+	card := Sentence(QuestionHeader) + "\n\nI found three changes, which one do we take?\n1) the old layer\n2) the old journal\n3) the old menu\n\n1) the layers\n2) a new change"
 	word, ok := OptionLineFromText(card, 0)
-	if !ok || word != "слои" {
+	if !ok || word != "the layers" {
 		t.Fatalf("the first control answered with %q (found %v), want the first choice the reader was shown, not a line of the question own list", word, ok)
 	}
 	word, ok = OptionLineFromText(card, 1)
-	if !ok || word != "новый change" {
+	if !ok || word != "a new change" {
 		t.Fatalf("the second control answered with %q (found %v)", word, ok)
 	}
 	// The limit of this rule, named rather than probed: a position above the choices this card rendered is not

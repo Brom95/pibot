@@ -1,0 +1,57 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 3.1",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T15:48:42Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "3.1": {
+      "files": [
+        "tools/agent-measure/thinking-narration-scan.mjs",
+        "tools/agent-measure/thinking-narration-scan.test.mjs"
+      ],
+      "notes": [
+        "The scan written inside the conversation on 2026-11-25 is the shape to lift: 97 session files, 31047 thinking blocks read, 115 marked, rates 6.6 / 4.8 / 4.1 / 1.6 per 1000 on the four fine-tuned checkpoints and 0.0 on flint, Ornith and Sage.",
+        "The script reads only and writes nothing, like tools/agent-measure/session-scan.mjs, whose header states the same rule."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/standing-rules-name-the-readers-turn.test.mjs"
+      ],
+      "notes": [
+        "110 of the 115 marked thinking blocks follow a tool result and 5 follow a reader message, so the boundary sentence is aimed at the case that actually happens.",
+        "The standing text is measured for size by tools/agent-extensions/tool-surface-budget.test.mjs; a new sentence has to fit the bound it states."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "BACKLOG.md",
+        "tools/agent-measure/thinking-narration-scan.mjs"
+      ],
+      "notes": [
+        "Today's numbers: 6.6 unsloth-ud-iq3_xxs, 4.8 iq3_xxs, 4.1 coder-iq1_m, 1.6 iq3_s, and 0.0 on flint-GGUF, Ornith-1.5-35B-A3B and Sage-A1.5.",
+        "Choosing a checkpoint changes what answers the reader, so it stays his decision."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/harness-install-reading.test.mjs",
+        "tools/agent-extensions/written-call-pi-runner.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-25 on this machine: PI_MANAGED_INSTALL_ROOT unset, command -v pi answers /home/brom/.bun/bin/pi whose real target is /home/brom/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js.",
+        "readManagedPiInstall (workbench.ts) already walks up from a real target to the package directory; what it lacks is a second reading for a harness installed outside the managed layout."
+      ]
+    }
+  }
+}

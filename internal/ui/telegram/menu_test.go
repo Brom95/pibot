@@ -6,7 +6,8 @@ import (
 	"unicode/utf16"
 )
 
-// The menu rules moved here from internal/bot under row 4.3. These tests are written here
+// The menu rules moved here from the bridge under row 4.3, and row 16.14 (Decision 18) moved the
+// bridge itself under this package. These tests are written here
 // rather than only inherited from the bridge's tests, because the decisions they pin - what
 // is advertised, in which order, and what counts as the same menu twice - belong to this
 // layer. The bounds are supplied as a Rules value with numbers invented for the test: this

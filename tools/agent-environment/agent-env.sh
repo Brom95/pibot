@@ -36,13 +36,13 @@ MARKER="pibot:tools/agent-environment"
 
 usage() {
   cat <<'EOF'
-Использование: agent-env.sh install|check [--force] [--agent-dir DIR] [--repo-dir DIR]
+Usage: agent-env.sh install|check [--force] [--agent-dir DIR] [--repo-dir DIR]
 
-  install  Установить всё, что объявляет репозиторий, в директорию pi (--agent-dir,
-           по умолчанию ~/.pi/agent). --force перезаписывает файл, который нам не принадлежит.
-  check    Сообщить состояние каждого объявленного файла и ничего не писать.
-           Отдельный выход, если что-то из этого отличается или нам не принадлежит.
-  --repo-dir DIR   читать объявленные части из этого checkout, а не из того, где лежит скрипт.
+  install  Install everything the repository declares into the pi directory (--agent-dir,
+           by default ~/.pi/agent). --force overwrites a file that does not belong to us.
+  check    Report the state of each declared file and write nothing.
+           A separate exit when something differs or does not belong to us.
+  --repo-dir DIR   read the declared parts from this checkout instead of the one the script lives in.
 EOF
 }
 
@@ -85,8 +85,41 @@ fi
 # A command part is called with the verb and nothing else: each step finds its own place to work through the
 # environment pi and pi-lens already agree on (PI_CODING_AGENT_DIR, PILENS_CONFIG_PATH, PI_LENS_HOME), so a
 # reader who moved one of those directories moves the whole layer with it.
+# The record of what this layer installed and from where, in the shape tools/agent-extensions/install.sh
+# already keeps: `installedPath<TAB>sha256<TAB>sourcePath`, one line per destination,
+# newest write winning. It exists so that the installed surface can answer where it came from: a session in another
+# repository that finds a defect in a file installed by this layer has no tool that writes rows back here, and
+# without this line its only choice is to search the filesystem - or to fix the installed copy and lose the fix on
+# the next install (measured 2026-11-17: two defects fixed in the installed copy, the row that found them naming no
+# source). The name is held until the arguments are read, because `--agent-dir` moves the whole installation and a
+# record left at the default path would describe a directory this run never wrote.
+RECORD="${AGENT_DIR}/.installed-record"
+# Row 1.4 of the-workbench-unit-stands-in-its-own-package: the rules-file record takes the one name every
+# installer on this machine writes, and a machine holding the old name is migrated by moving the file.
+if [[ -e "${AGENT_DIR}/.pibot-installed" && ! -e "${RECORD}" ]]; then
+  mv "${AGENT_DIR}/.pibot-installed" "${RECORD}"
+  echo "migrated install record: ${AGENT_DIR}/.pibot-installed -> ${RECORD}"
+fi
+sha_of() { sha256sum "$1" | cut -d' ' -f1; }
+record_note() {
+  local tmp="${RECORD}.tmp.$$"
+  if [[ -f "${RECORD}" ]]; then
+    awk -F'\t' -v d="$1" '$1 != d' "${RECORD}" > "${tmp}"
+  else
+    : > "${tmp}"
+  fi
+  printf '%s\t%s\t%s\n' "$1" "$(sha_of "$2")" "$2" >> "${tmp}"
+  mv "${tmp}" "${RECORD}"
+}
+
+# The record belongs to the destination, so it is named after the arguments are read: `--agent-dir` moves the whole
+# installation, and a record left at the default path would describe a directory this run never wrote.
+# Row 2.1 of the-machine-rules-come-from-the-extension: the machine-wide rules are no longer a file this layer
+# installs. They are composed by the workbench extension as one named part of every run's prompt
+# (tools/agent-extensions/workbench.ts, standingMachineRules), so a copy at the agent directory would be the same
+# text paid for twice. What this table now declares is one program and two steps; the words this layer is allowed
+# to answer - installed, differs, missing, unowned - are probed on those parts, in test/drift.sh.
 declare -a PARTS=(
-  "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads"
   "build|gopls|golang.org/x/tools/gopls@v0.24.0|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server, pinned to v0.24.0 (the version this repository was worked against, read off its own version line on 2026-11-10): without it a session reads no Go types and pi-lens says tool-not-found; a machine that already has a binary at that place is left alone"
   "command|lens-settings|tools/agent-environment/lens-config.sh||the machine's own pi-lens settings: runners off for want of a binary here, and back on the day a binary appears"
   "command|pi-packages|tools/agent-environment/pi-packages.sh||the pi packages a session of this project is built on, declared through the pi CLI so a pi update does not quietly lose them"
@@ -137,6 +170,34 @@ state_of() {
     echo differs
   fi
 }
+
+# Row 1.1 of the-agent-home-rules-file-has-no-source-in-any-repository: a record line whose source checkout is
+# gone names an install this machine cannot rebuild, cannot edit, and cannot attribute a defect to, and the
+# installed-surface reading repeats the fact on every question a run asks. The prune drops those lines and names
+# each one it drops; a line whose source exists is kept. PIBOT_PRUNE_RECORD_ONLY=1 stops after the prune, which
+# is what the test runs so the prune is exercised without installing anything.
+prune_record() {
+  local record="${RECORD}"
+  [[ -f "${record}" ]] || return 0
+  local tmp="${record}.tmp.$$"
+  local dest sha src kept=0
+  : > "${tmp}"
+  while IFS=$'\t' read -r dest sha src; do
+    [[ -z "${dest}" ]] && continue
+    if [[ -n "${src}" && ! -e "${src}" ]]; then
+      echo "pruned install record: ${dest} (source gone: ${src})"
+      continue
+    fi
+    printf '%s\t%s\t%s\n' "${dest}" "${sha}" "${src}" >> "${tmp}"
+    kept=$((kept + 1))
+  done < "${record}"
+  mv "${tmp}" "${record}"
+  echo "install record at ${record}: ${kept} line(s) kept"
+}
+prune_record
+if [[ "${PIBOT_PRUNE_RECORD_ONLY:-0}" == "1" ]]; then
+  exit 0
+fi
 
 broken=0
 
@@ -260,6 +321,16 @@ for part in "${PARTS[@]}"; do
       fi
       ;;
   esac
+
+  # Row 3.1 of agent-tool-surface-rework: the copy is recorded only when the bytes on disk are the bytes of this
+  # repository, so the map never claims a provenance it did not write. A `file` part only - and since row 2.1 of
+  # the-machine-rules-come-from-the-extension this layer declares no part of that kind, so a run of it writes no
+  # record line at all: the branch stands for the day a declared file part returns to the table. a `link` part points at
+  # a program this machine built itself, and a `build` part at a version this layer pinned - neither has a source
+  # path here to point a fix at, and the answer says so rather than inventing one.
+  if [[ "${VERB}" == "install" && "${kind}" == "file" && -f "${dest}" && -f "${src}" ]] && cmp -s "${src}" "${dest}"; then
+    record_note "${dest}" "${src}"
+  fi
 done
 
 if [[ "${VERB}" == "check" ]]; then

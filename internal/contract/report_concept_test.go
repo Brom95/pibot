@@ -98,13 +98,13 @@ func TestReportInfoCarriesValuesNotWording(t *testing.T) {
 			t.Fatalf("%s declares %s, a field named after prose; the report concept carries values and the interface words them", d.kind, d.name)
 		}
 	}
-	for _, name := range []string{"ReportInfo.Kind", "ReportInfo.Attempt", "ReportInfo.Detail", "ReportInfo.Elapsed"} {
+	for _, name := range []string{"ReportInfo.Kind", "ReportInfo.Attempt", "ReportInfo.Detail", "ReportInfo.Elapsed", "ReportInfo.Control"} {
 		if fields[name] != 1 {
 			t.Fatalf("ReportInfo does not declare %s exactly once (found %d)", name, fields[name])
 		}
 	}
-	if len(fields) != 4 {
-		t.Fatalf("ReportInfo declares %d fields (%v); the concept is a kind, an attempt number, a detail value and a measured interval", len(fields), fields)
+	if len(fields) != 5 {
+		t.Fatalf("ReportInfo declares %d fields (%v); the concept is a kind, an attempt number, a detail value, a measured interval and the control the reader can pull", len(fields), fields)
 	}
 	// The fourth field arrived with the-bridge-waits-out-a-compaction and is worth naming: an
 	// operation that ran long carries how long it ran, and the bridge is the one party that measured

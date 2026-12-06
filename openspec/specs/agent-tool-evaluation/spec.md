@@ -2,7 +2,7 @@
 
 ## Purpose
 Answers, on demand and in four numbers, whether a change to a tool's description or names made the agent reach for
-the right door more often - run by a hand at the moment of the change, and installed in no session's context
+the right tool more often - run by a hand at the moment of the change, and installed in no session's context
 between those moments.
 
 ## Requirements

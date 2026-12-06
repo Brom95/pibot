@@ -246,7 +246,7 @@ type Drain struct {
 	begun   bool
 
 	// issuedWaitable is what was unsettled at the instant this centre asked its door for a restart, and
-	// waitScope is that snapshot carried into the drain that follows. 6.9 is the reason both exist: the
+	// waitScope is that snapshot as the drain that follows inherits it. 6.9 is the reason both exist: the
 	// live journal shows a restart issued "with nothing in flight" and a drain that then spent its whole
 	// window on a record which appeared only because of that issue - the delivery of the announcement of
 	// the restart itself. A drain that waits for its own announcement is waiting on a wait it made, so a
@@ -554,6 +554,21 @@ func (d *Drain) Finish(ctx context.Context) error {
 	return nil
 }
 
+// RestartCaveat asks the door what its emergency restart will not do, and hands that answer to the layer that
+// reports the restart to a chat. The centre holds no words of its own and no mechanism here: it only carries what
+// the door says about itself, which is why this is a type assertion on an optional capability rather than a value
+// the centre could invent. A door that says nothing is answered with the empty string, and the chat then hears
+// exactly the sentence it would have heard anyway.
+func (d *Drain) RestartCaveat() string {
+	d.mu.Lock()
+	door := d.door
+	d.mu.Unlock()
+	if caveat, ok := door.(interface{ RestartCaveat() string }); ok {
+		return caveat.RestartCaveat()
+	}
+	return ""
+}
+
 // giveUpOn is the drain's decision, carried in the one place it can be made once. The centre names the
 // conversations and how long it really waited; the words a chat reads are the interface half's to choose.
 func (d *Drain) giveUpOn(ctx context.Context, convs []contract.ConversationID, why string) {
@@ -726,10 +741,14 @@ func (d *Drain) RequestRestart(ctx context.Context, conv contract.ConversationID
 // under a chat whose outcome line had never been delivered, and an interface that owned that order would
 // be an interface that had to know the drain's states.
 func (d *Drain) RequestReboot(ctx context.Context, conv contract.ConversationID, cause contract.StopCause) (RestartOutcome, error) {
+	supersededDrain := false
 	d.mu.Lock()
+	// A drain already underway is not a reason to refuse the emergency ask (row 6.1). Measured 2026-11-16 that
+	// refusal is what the reader met: a leaving had begun, his emergency control was answered with the words
+	// "shutdown underway", and the process stood until systemds kill timer spent itself. The emergency ask
+	// supersedes that leaving: the same handling pass asks the door, and the patience of the drain is not spent on it.
 	if d.draining {
-		d.mu.Unlock()
-		return RestartDuringShutdown, nil
+		supersededDrain = true
 	}
 	// A request already held is not a reason to refuse the emergency ask, and on 2026-11-14 it was the
 	// reason the reader's emergency control did nothing: `/restart` at 19:34:00 was held behind his run, his
@@ -744,6 +763,9 @@ func (d *Drain) RequestReboot(ctx context.Context, conv contract.ConversationID,
 	}
 	door := d.door
 	d.mu.Unlock()
+	if supersededDrain {
+		log.Printf("pibot: the emergency ask supersedes the drain this process is already doing: the door is asked now, and no grace, cut bound or window is spent before it")
+	}
 	if heldWas {
 		if heldConv == conv {
 			log.Printf("pibot: the emergency ask escalates the restart held behind this chat (%s): the cut this pass makes is the ending that request was waiting for", heldCause)
@@ -761,12 +783,11 @@ func (d *Drain) RequestReboot(ctx context.Context, conv contract.ConversationID,
 	// run is no longer open (it was marked cut), but it is still unsettled, and a reboot that looked only
 	// for an open run would leave the drain to spend its patience on the record this request exists to
 	// stop waiting for.
-	if holds(d.openRunChats(), conv) {
-		// The cut is asked in the order a drain asks it — the interface half is told which run is about to
-		// be cut before the adapter is asked, so that run's own outcome line carries the restart and not an
-		// unexplained interruption.
-		d.cutTurns(ctx, []contract.ConversationID{conv}, d.now().Add(d.window.Total))
-	}
+	// The emergency path does not ask politely for a cut: that order belongs to the drain, and the rule the
+	// reader gave on 2026-11-16 is that this control spends none of it. What it does is close the record - a state
+	// write, not a wait - so the process that starts next is not blocked by a run nobody is waiting for any more
+	// (decisions 2 and 3). The agent process behind that run goes with the unit control group, which is what
+	// makes leaving without a polite cut survivable.
 	if len(d.unsettledOf(conv)) > 0 {
 		// And the record is given up on at once. Whether the cut landed is not this wait's business: the
 		// reader's request is what closed the wait, and the give-up line says so in the chat. Only this
@@ -775,7 +796,19 @@ func (d *Drain) RequestReboot(ctx context.Context, conv contract.ConversationID,
 		d.giveUpOn(ctx, d.inScope([]contract.ConversationID{conv}), "the reader asked for the daemon back now")
 	}
 	waitable := d.unsettledChats()
-	log.Printf("pibot: reboot requested: the run in flight was cut and given up on in one pass")
+	log.Printf("pibot: reboot requested: the record was closed and the service is asked for now - no grace, no cut bound, no window spent")
+	// The emergency wants the service back, not a rebuilt binary. A door that can restart without building is
+	// asked for exactly that, so a slow or failing build cannot stand between the reader and his daemon. The
+	// capability is optional: a door that only knows RequestRestart keeps answering the ordinary way.
+	if now, ok := door.(interface {
+		RequestRestartNow(context.Context, contract.StopCause) error
+	}); ok {
+		if err := now.RequestRestartNow(ctx, cause); err != nil {
+			return RestartRefused, err
+		}
+		d.noteRestartIssued(waitable)
+		return RestartIssued, nil
+	}
 	if err := door.RequestRestart(ctx, cause); err != nil {
 		return RestartRefused, err
 	}

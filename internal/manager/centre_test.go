@@ -3,14 +3,13 @@ package manager
 import (
 	"bytes"
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/ui"
 	"log"
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/ui"
 )
 
 // Row 5.2 is the centre answering the interface side of the seam rather than the bridge being
@@ -106,22 +105,23 @@ func TestTheCentreSetsALevelAndRefusesAnUnknownOneByNameRatherThanDefaultingIt(t
 
 func TestAnAskWhoseCapabilityTheCentreDoesNotHoldIsRefusedWithThatCapabilityAndTheTask(t *testing.T) {
 	centre := NewCentre(NewBindings(), mustDetailStore(t), &recordingReporter{})
-	asks := []string{"Menu", "Screens", "Sessions", "ForgetSession", "Submit", "StartRun", "EndRun", "Pressed"}
+	// Screens is gone from this table: the ask answers now, from the state this centre holds, and names a
+	// barrier code for each view it excludes rather than refusing the whole question (see ScreenIDs and
+	// centre_screens_test.go). What stays here is the list of asks a centre raised without its doors still
+	// has to refuse out loud.
+	asks := []string{"Menu", "Sessions", "Submit", "StartRun", "EndRun", "Pressed"}
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 
-	_, screensErr := centre.Screens(context.Background(), contract.ConversationIDFromInt64(42))
 	_, sessionsErr := centre.Sessions(context.Background(), contract.ConversationIDFromInt64(42))
 	answers := map[string]error{
-		"Menu":          errOf(centre.Menu(context.Background(), contract.ConversationIDFromInt64(42))),
-		"Screens":       screensErr,
-		"Sessions":      sessionsErr,
-		"ForgetSession": centre.ForgetSession(context.Background(), contract.ConversationIDFromInt64(42), "session-handle"),
-		"Submit":        centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what a reader said", nil),
-		"StartRun":      centre.StartRun(context.Background(), contract.ConversationIDFromInt64(42)),
-		"EndRun":        centre.EndRun(context.Background(), contract.ConversationIDFromInt64(42), contract.RunRef("run-1")),
-		"Pressed":       centre.Pressed(context.Background(), contract.ConversationIDFromInt64(42), ui.CallbackKey("dlg:1:1")),
+		"Menu":     errOf(centre.Menu(context.Background(), contract.ConversationIDFromInt64(42))),
+		"Sessions": sessionsErr,
+		"Submit":   centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what a reader said", nil),
+		"StartRun": centre.StartRun(context.Background(), contract.ConversationIDFromInt64(42)),
+		"EndRun":   centre.EndRun(context.Background(), contract.ConversationIDFromInt64(42), contract.RunRef("run-1")),
+		"Pressed":  centre.Pressed(context.Background(), contract.ConversationIDFromInt64(42), ui.PressedIntent{Owner: "dialog", Item: "1"}),
 	}
 	for _, ask := range asks {
 		err := answers[ask]

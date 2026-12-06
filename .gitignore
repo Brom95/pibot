@@ -15,3 +15,6 @@ pibot
 .ripwire_quality_baseline.*
 .ripwire/
 __pycache__/
+
+# The dev-only TypeScript toolchain this repository installs for type-checking the agent extension sources (package.json, tsconfig.json).
+node_modules/

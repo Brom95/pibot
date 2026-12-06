@@ -73,15 +73,23 @@ block with a summary and expandable content inside the streamed message.
   content to the streamed draft
 
 ### Requirement: Distinguish content blocks by style
-The system SHALL render each kind of block with a distinct style so the user can tell them apart at a glance: thinking as a collapsible `details` block marked with `🧠`, tool actions as collapsible `details` blocks marked with `🔧`, reports as collapsible `details` blocks marked with `📋`, prose as `paragraph` blocks marked with `💬`, and section anchors as `paragraph` blocks marked with `🔖`. The final answer SHALL NOT be rendered as a quotation, so it is never confused with thinking.
+
+The system SHALL render each kind of block with a distinct style so the user can tell them apart at a glance: thinking as a `details` block marked with `🧠`, tool actions as `details` blocks marked with `🔧`, reports as collapsible `details` blocks marked with `📋`, prose as `paragraph` blocks marked with `💬`, and section anchors as `paragraph` blocks marked with `🔖`. In the live run stream the thinking and tool blocks SHALL be open, so the working text reads without a tap, while a report block stays collapsed by default. The final answer SHALL NOT be rendered as a quotation, so it is never confused with thinking.
 
 #### Scenario: Thinking and answer are visually distinct
+
 - **WHEN** a run streams both thinking and the final answer
-- **THEN** the thinking is rendered as a collapsible `details` block and the final answer as paragraph, heading, list, preformatted and quote blocks, so the user can tell the answer apart from the thinking
+- **THEN** the thinking is rendered as an open `details` block and the final answer as paragraph, heading, list, preformatted and quote blocks, so the user can tell the answer apart from the thinking
 
 #### Scenario: Tool actions read as a compact list of marked summaries
+
 - **WHEN** a run streams several tool actions
-- **THEN** each is rendered as a collapsed `details` block whose summary starts with `🔧`, so the run reads as a compact marked list until expanded
+- **THEN** each is rendered as a marked `details` block whose summary starts with `🔧`, open in the live run stream, so the run reads as a marked list of what the agent side did
+
+#### Scenario: A report stays a collapsed notice
+
+- **WHEN** a run emits a report block beside its working text
+- **THEN** the report is rendered collapsed, because the ruling about open blocks covers reasoning and tool actions, not notices about the run
 
 ### Requirement: Finalise only when the run completes
 The system SHALL deliver the final answer only when the run completes
@@ -153,48 +161,6 @@ The system SHALL prefix every common (paragraph) message — interim streamed pa
 - **WHEN** a section anchor paragraph is streamed to the draft
 - **THEN** it starts with the section marker `🔖` and not with `💬`
 
-### Requirement: Stream buffer message every ~30 seconds
-
-**Update (notification policy):** buffer messages are interim deliveries and SHALL be sent with
-`disable_notification=true`; only the run's final message notifies.
-**Update:** 💬 prose paragraphs SHALL be excluded from buffer accumulation by their content kind, not by
-scanning the rendered text of a block for a `💬 ` prefix. The draft stream sends 💬 prose messages immediately;
-the ~30s buffer only collects thinking/tool/report interim blocks and must NOT re-send 💬 prose paragraphs.
-**Update (delivery cadence):** the buffer window runs only for a chat whose delivery cadence is windows. For a
-chat whose cadence is per-block the system accumulates nothing in it, since the blocks are already delivered as
-their own messages and a window would send them a second time.
-
-#### Scenario: Buffer message sent when no blocks arrive
-
-- **WHEN** a run of a chat in window cadence is streaming and no new block has arrived for approximately 30
-  seconds
-- **THEN** the system sends a new separated rich message containing the current buffer, and starts a new buffer
-  stream
-
-#### Scenario: A chat in per-block cadence accumulates no buffer
-
-- **WHEN** blocks stream to a chat whose cadence is per-block
-- **THEN** the system accumulates nothing for the buffer window and sends no buffer message for that chat, at any
-  point in the run
-
-#### Scenario: 💬 prose excluded from buffer
-
-- **WHEN** a prose paragraph is streamed to the draft
-- **THEN** the ~30-second buffer does not accumulate or re-send it, and this decision does not depend on the
-  block's rendered text
-
-#### Scenario: Buffer message visible for non-private chats
-
-- **WHEN** the run runs for a chat that is not a private chat
-- **THEN** the buffer message is still delivered via `sendRichMessage` (not the Draft API), so it is visible
-  regardless of chat type
-
-#### Scenario: Buffer message prefix
-
-- **WHEN** the system sends a buffer message
-- **THEN** the message is a common (paragraph) message marked with `💬`; thinking, tool, report, and prose
-  paragraphs are never re-sent by the buffer
-
 ### Requirement: Report blocks format consistently in draft stream
 Report blocks streamed to the draft via `streamBlock` SHALL be formatted via `proseRichText(format.ToTelegram(t))` so they render consistently with batch-rendered blocks, avoiding raw/unformatted text delivery.
 
@@ -214,17 +180,26 @@ Draft messages SHALL be sent exactly once per unique content state. The `saveDra
 - **THEN** the serialized content differs from the last-sent draft and the draft is sent again
 
 ### Requirement: Mid-run answer streamed live as its own message
-When the agent produces a mid-run answer block (`BlockAnswer`) before the run completes, the system SHALL hold it as the newest undelivered answer and SHALL deliver an answer as its own rich message (final-message pattern, 💬 for prose) only when a later answer block proves it was mid-run.
+
+When the agent produces a mid-run answer block (`BlockAnswer`) before the run completes, the system SHALL hold it
+as the newest undelivered answer and SHALL deliver an answer as its own rich message (final-message pattern, 💬 for
+prose) only when a later answer block proves it was mid-run.
 
 #### Scenario: Answer released when a later answer proves it was mid-run
+
 - **WHEN** a `BlockAnswer` arrives while the run is active and an earlier answer is being held
-- **THEN** the system closes the current draft stream, flushes the 30-second buffer message, delivers the held answer via `sendAnswerBlocks` (💬 for prose), and restarts the draft stream for subsequent blocks
+- **THEN** the system closes the current draft stream, flushes the buffer message of the window this chat holds,
+  delivers the held answer via `sendAnswerBlocks` (💬 for prose), and restarts the draft stream for subsequent
+  blocks
 
 #### Scenario: The newest answer is held
+
 - **WHEN** a `BlockAnswer` arrives and no later answer block arrives before the run finalises
-- **THEN** that text is not delivered as an interim message, and finalise delivers it as the run's final answer message
+- **THEN** that text is not delivered as an interim message, and finalise delivers it as the run's final answer
+  message
 
 #### Scenario: Each released answer triggers its own cycle
+
 - **WHEN** several `BlockAnswer` blocks arrive during a run
 - **THEN** every answer except the newest one is delivered during the run, each after its own buffer flush
 
@@ -241,17 +216,25 @@ When a run finalises, the final answer delivered by `StreamFinaliseHandler` SHAL
 - **AND** the answer is still delivered exactly once as its own rich message
 
 ### Requirement: Only the run's final message notifies
-Interim deliveries of a run — the ~30-second buffer messages, the buffer flushed before a released answer, released mid-run answers, and safety-net batch finalisation — SHALL be sent with `disable_notification=true`. Exactly one message per run, the run's final answer, SHALL be sent with notification enabled.
+
+Interim deliveries of a run — the buffer messages of the window this chat holds, the buffer flushed before a
+released answer, released mid-run answers, and safety-net batch finalisation — SHALL be sent with
+`disable_notification=true`. Exactly one message per run, the run's final answer, SHALL be sent with notification
+enabled.
 
 #### Scenario: Mid-run answer arrives silently
+
 - **WHEN** a mid-run answer is released and delivered as its own message
 - **THEN** that message is sent with `disable_notification=true`
 
 #### Scenario: Buffer messages arrive silently
-- **WHEN** the system sends a buffer message, either from the ~30-second window or from the flush that precedes a released answer
+
+- **WHEN** the system sends a buffer message, either from the window this chat holds or from the flush that
+  precedes a released answer
 - **THEN** that message is sent with `disable_notification=true`
 
 #### Scenario: The final answer is the one notifying message
+
 - **WHEN** a run finalises after interim deliveries
 - **THEN** exactly one message of that run — the final answer — is sent with notification enabled
 
@@ -399,7 +382,9 @@ The message that delivers a run’s answer to a chat SHALL carry answer text. Co
 
 The system SHALL keep one slot of the growing draft, and one entry of the interim batch, for one tool
 call: the finished call takes the place the open line of that call held, and a call the interface has
-never seen arrives as a block of its own rather than overwriting another call's block.
+never seen arrives as a block of its own rather than overwriting another call's block. A call that
+another call made keeps its slot inside the block of the call that made it, and the finished rendering of
+the calling call keeps every slot of the calls it made.
 
 #### Scenario: The finished call takes its own line's place
 
@@ -412,12 +397,20 @@ never seen arrives as a block of its own rather than overwriting another call's 
 - **WHEN** a run has two calls of one tool open and only the second one closes
 - **THEN** only the block of the second call changes, and the first call keeps its own block
 
+#### Scenario: The finished caller keeps what it made
+
+- **WHEN** a call that made calls reports what it returned
+- **THEN** the block of the calling call still carries the blocks of the calls it made, in the order those
+  calls started, and none of them moves to the top of the message
+
 ### Requirement: Each finalised block is delivered as its own message
 
 While a chat's delivery cadence is per-block, the system SHALL deliver each finalised stream block of a run as
 a message of its own: the block is streamed in the chat's live draft, and when the block that follows it
 arrives, the system delivers what that draft carried as a message sent without notification and streams the
-next block in a new draft.
+next block in a new draft. The block of a call that has not reported is not part of what that boundary
+delivers: it stays in the live draft, with whatever the interface has already placed inside it, until that
+call reports.
 
 #### Scenario: The block that follows closes the message
 
@@ -427,6 +420,9 @@ next block in a new draft.
 - **AND** a draft that carried no block of the run, only the placeholder the run opened its stream with, is
   kept and delivered nothing, and the arriving block streams into it: the placeholder is already a message
   in the chat, so the block that made this boundary is what that message becomes
+- **AND** the block of a call that has not reported, with the blocks already placed inside it, is carried
+  into the new draft instead of being delivered, and a boundary that would deliver nothing else delivers
+  nothing
 
 #### Scenario: A block closes nothing until its successor arrives
 
@@ -438,6 +434,14 @@ next block in a new draft.
 - **WHEN** a tool call that the live draft shows reports what it returned
 - **THEN** the system renders the finished call in place of the open line in the same draft, and the message is
   closed by the block that follows the call
+
+#### Scenario: An open call is never split across two messages
+
+- **WHEN** a block boundary passes while the live draft holds a call that has not reported, and the blocks
+  beside it are finished
+- **THEN** the delivered message carries the finished blocks and not the open call
+- **AND** the open call's block stands in the draft that follows, so that what that call returns is rendered
+  in it and not beside it
 
 #### Scenario: The run's closing delivers what is still streaming
 
@@ -594,3 +598,317 @@ marker. The journal records what was taken out and what was reshaped.
 
 - **WHEN** every block of a payload may travel in a message
 - **THEN** the payload is offered unchanged and no such record is written
+
+### Requirement: The agent's working text keeps a block of its own
+
+The system SHALL deliver the agent's private working text -- its reasoning and the record of what it did -- as blocks that name themselves (`🧠` for reasoning, `🔧` for a tool action), and SHALL NOT carry any of that text into the prose of an answer or mark it with the prose marker. Keeping the stream was chosen by the reader; dressing it as the answer was not.
+
+#### Scenario: A reasoning fragment reaches the chat as its own block
+
+- **WHEN** a run streams reasoning that is not the answer
+- **THEN** the draft shows it as a `details` block with the thinking summary, and no paragraph of the answer contains it
+
+#### Scenario: A tool action reaches the chat as its own block
+
+- **WHEN** a run performs a tool action at the full detail level
+- **THEN** the draft shows it as a `details` block whose summary names the action, and no paragraph of the answer contains it
+
+#### Scenario: The final answer stays the only prose
+
+- **WHEN** a run finalises after streaming working text
+- **THEN** the notifying final message carries the run's answer and none of the working text that came before it
+
+### Requirement: A run draft is the reader's view of the run
+The interface SHALL show a chat's run in the one draft message that grows with it, carrying the run's working text open inside that draft, and SHALL deliver each accumulation window as its own silent message carrying the same working text with its expanders closed, so the run's thinking and tool actions stay in the chat's history. Every copy of that working text which leaves the draft as a message of the chat SHALL carry its expanders closed, whichever door closed the draft: the accumulation window, the per-block boundary, the reader's stop, or the run's closing. When no draft is live for the chat, the interface SHALL deliver the accumulated interim blocks as their own message so the work is not hidden.
+
+#### Scenario: The window copy arrives folded while the stream stays open
+- **WHEN** a chat has a run draft being updated and an accumulation window expires with thinking and tool blocks in it
+- **THEN** the interface delivers those blocks as their own silent message with every thinking and tool expander closed
+- **AND** the live draft keeps the same blocks open
+
+#### Scenario: A window copy is history, not a second live view
+- **WHEN** the window copy is judged against the live draft
+- **THEN** the open working text belongs to the draft and the closed copy belongs to the chat's scrollback: a draft edited in place is not a history a reader can scroll back through. The Master ruled this shape on 2026-11-03, reversing the first version of this requirement — keep the streaming as it is, but the history must keep every thought and every tool of the run, and they may arrive as 30-second messages with collapsed blocks — after measuring that the suppressed copy had removed the record: whole messages carried tools and no thinking (13:36:56 tools=7 thinking=0, 13:39 tools=1 thinking=0) while the same run streamed 20 thinking blocks into the draft
+
+#### Scenario: No draft means the blocks still travel
+- **WHEN** no draft is live for the chat and an accumulation window expires with interim blocks in it
+- **THEN** the interface delivers those blocks as their own silent message
+
+### Requirement: A script action is named by what it runs
+The agent adapter SHALL name a tool call that carries a program by the operations that program reaches for, and SHALL NOT publish the program's text as the action.
+
+#### Scenario: A script call reaches the reader as an action
+- **WHEN** a tool call carries a program the adapter does not quote
+- **THEN** the action names the operations the program calls, in the order it calls them
+
+#### Scenario: Naming a program is not quoting it
+- **WHEN** the adapter names the operations a program calls
+- **THEN** no text of the program itself reaches the chat
+
+### Requirement: A tool call written as text is working text, never an answer
+The interface SHALL treat streamed agent text that carries nothing but an agent-harness tool call as working text: the action is named and shown as a working block, and it SHALL NOT be held as an answer, delivered as prose, or left as the run's closing delivery.
+
+#### Scenario: A call written as tags reaches the reader as an action
+- **WHEN** streamed agent text consists only of harness call markup naming a function
+- **THEN** the interface shows a working block named for that function
+- **AND** no delivered message carries the markup as prose
+
+#### Scenario: A call written as the run's end text is no answer
+- **WHEN** a run's final text consists only of harness call markup
+- **THEN** the run is closed as one that carried no answer
+
+### Requirement: A live run draft is replayed for a reader who rejoins the run
+The interface SHALL re-send the draft of a live run when that run has produced nothing new for one full accumulation interval, so a reader who re-enters the chat during a long run gets the run's current working view back. A draft updated within the interval SHALL NOT be re-sent.
+
+#### Scenario: A quiet run keeps its draft alive
+- **WHEN** a live run draft has not been updated for a full accumulation interval
+- **THEN** the interface re-sends that draft carrying the content the run already produced
+
+#### Scenario: A fresh draft is left alone
+- **WHEN** a live run draft was updated inside the interval
+- **THEN** the interface sends nothing for it
+
+### Requirement: A run opens its record in the run journal when its stream opens
+
+The bridge keeps one record of the runs it believes are in flight, and its decisions about a chat's draft, its
+drain and its resume are read out of that record. That record SHALL be opened by the fact that a run of a chat has
+begun, and SHALL NOT wait for the door the run arrived through.
+
+#### Scenario: A run that a wake began counts as in flight
+
+- **WHEN** the bridge sees a run of a chat begin, and no record of that chat is open - the run came from a wake at
+  a restart, from the wake-up a self-restart asked for, or from any door that is not an incoming message
+- **THEN** the journal holds an open run for that chat from that moment
+- **AND** the pass that keeps a run visible replays that chat's draft instead of closing it
+
+#### Scenario: A record already open is not reopened
+
+- **WHEN** a run of a chat begins and the door that raised the prompt already opened that chat's record
+- **THEN** the record keeps the start it was given and the session reference it carries
+- **AND** the bridge does not write a second open run for that chat
+
+#### Scenario: The record still closes once, at the ending
+
+- **WHEN** that run reports its ending
+- **THEN** the record is closed by the ending, as a record opened by an incoming message is
+- **AND** no open run is left behind for a chat whose run is over
+
+### Requirement: A run that is live keeps a live view after its draft was closed
+
+A draft can stop being a run's live view for reasons of the bridge's own. A block or an ending that reaches the
+bridge for a chat holding no open draft SHALL NOT be dropped on the assumption that its run had already finalised:
+a block reopens the live view, and an ending delivers its answer.
+
+#### Scenario: A block arriving with no draft open reopens the live view
+
+- **WHEN** a block of a run arrives for a chat whose draft the bridge has deleted
+- **THEN** the bridge opens a draft for that chat again
+- **AND** the block reaches that draft rather than being logged as an update after a finalised run
+
+#### Scenario: An ending arriving with no draft open still delivers its answer
+
+- **WHEN** a run reports its ending for a chat that holds no open draft
+- **THEN** the answer of that ending is delivered to the chat as a message of its own
+- **AND** the delivery is recorded in the journal the way any other delivery of a run's answer is
+
+#### Scenario: A run that really did finalise is not revived
+
+- **WHEN** the blocks of a chat whose run the bridge recorded as settled arrive no more and its ending was already
+  delivered
+- **THEN** the bridge holds no open draft and no open record for that chat
+
+### Requirement: A call another tool made sits inside the call that made it
+
+When the agent reports that one tool call made another, the system SHALL show the call that was made inside
+the block of the call that made it, rendered the way every other call block is rendered and in the order the
+calls started, and SHALL NOT give it a message of its own. A call whose calling call the interface is not
+showing SHALL arrive as a block of its own, with everything it carried intact.
+
+#### Scenario: A script's calls sit inside the script's block
+
+- **WHEN** the live draft shows a call that has not reported, and another call begins while it runs
+- **THEN** the block of the second call sits inside the block of the first, carrying its arguments and, once
+  that call closed, what it returned
+- **AND** the chat gains no message of its own for that call, and no second block at the top of the draft
+
+#### Scenario: The calls inside one block keep the order they started in
+
+- **WHEN** one call makes three calls
+- **THEN** the block of the calling call carries their three blocks in the order those calls started, each
+  holding what its own call returned
+
+#### Scenario: A call made inside a call opens no message
+
+- **WHEN** a call made by another call arrives while the chat's cadence is per-block
+- **THEN** no message is delivered for it and the live draft is not restarted
+- **AND** the draft is not counted as carrying a block of its own for that call
+
+#### Scenario: A parent the interface does not show leaves the call in the open
+
+- **WHEN** the interface holds no block for the call that made this one, because it never saw that call begin
+  or because it declined the block that call carried
+- **THEN** the call made from it joins the message as a block of its own, with its arguments and what it
+  returned intact
+
+#### Scenario: The batched cadence shows the same tree
+
+- **WHEN** the chat's delivery cadence is the windowed batch and one call makes calls
+- **THEN** the interim batch holds one entry for the calling call, and the blocks of the calls it made sit
+  inside that entry
+
+### Requirement: A delivered copy of the working text arrives folded on every cadence
+The interface SHALL fold the thinking and tool expanders of a run's working text on every message it delivers
+of that text, whatever closed the draft that carried it, so the chat's history reads folded. The live draft of
+the run SHALL keep open its own thinking and the blocks the reader sees at its top, and SHALL keep closed the
+expander of a call made from inside another call.
+
+#### Scenario: A per-block boundary leaves a folded copy
+- **WHEN** a chat whose cadence is each block delivers what its live draft carried, holding a thinking block and a tool call
+- **THEN** the delivered message carries both expanders closed
+- **AND** the next draft of that chat shows the same working text open
+
+#### Scenario: A run the reader stopped leaves folded content
+- **WHEN** the reader stops a run and what its draft carried is delivered before the acknowledgement of the stop
+- **THEN** that delivered content carries its thinking and tool expanders closed
+
+#### Scenario: Prose and reports are left as they are
+- **WHEN** the working text being delivered carries a report footer and prose paragraphs beside the thinking and tool blocks
+- **THEN** the report footer keeps the folded shape it was minted with and the prose arrives as paragraphs, with no expander added to it and none taken from it
+
+### Requirement: A call made from inside a call is folded in the draft the reader is watching
+
+When the interface draws a call that another call made inside the block of the call that made it, the system
+SHALL keep that nested call's expander closed in the draft a reader is watching while the run goes on, and
+SHALL keep the calling call's own expander open. A call the reader sees at the top of the draft SHALL keep its
+expander open.
+
+#### Scenario: The calls inside one block are folded while the run streams
+
+- **WHEN** a call that made calls is drawn in the live draft of a chat whose cadence is per-block
+- **THEN** each call made from it carries a closed expander holding its own summary line, and the block of the
+  call that made the calls carries an open one
+- **AND** the nested call's arguments and what it returned stay inside that closed expander, not dropped from
+  the draft
+
+#### Scenario: A call made inside a call that reports later stays folded
+
+- **WHEN** a nested call's own result arrives and the draft rewrites the block it holds for that call
+- **THEN** the rewritten block still carries a closed expander, with the result inside it
+
+#### Scenario: A call the reader sees at the top of the draft keeps its expander open
+
+- **WHEN** the interface holds no block for the call that made this one, because it never saw that call begin
+  or because it declined the block that call carried
+- **THEN** the call made from it stands as a block of its own at the top of the draft with its expander open
+
+#### Scenario: The windowed batch folds the same tree
+
+- **WHEN** the chat's delivery cadence is the windowed batch and one call makes calls
+- **THEN** the interim batch holds one entry for the calling call with an open expander, and the blocks of the
+  calls it made sit inside that entry with closed ones
+
+### Requirement: Stream buffer message every delivery window
+
+The system SHALL deliver a chat's accumulated interim blocks as one separated rich message when the delivery window
+that chat holds has run its length - 15 seconds for a chat in 15-second windows, 30 seconds for one in 30-second
+windows. A chat whose cadence gathers no window accumulates nothing and is sent no buffer message. The buffer
+collects thinking, tool and report interim blocks by their content kind, never by scanned text.
+
+#### Scenario: Buffer message sent when the window the chat chose has run
+
+- **WHEN** a run of a chat in window cadence is streaming and no new block has arrived for as long as the window
+  that chat chose
+- **THEN** the system sends a new separated rich message containing the current buffer, and starts a new buffer
+  stream
+
+#### Scenario: The 15-second window sends its buffer after 15 seconds
+
+- **WHEN** a run of a chat holding the 15-second window has gathered interim blocks and 15 seconds have passed
+  since the window opened
+- **THEN** the system sends the buffer as its own message at that moment and starts a new buffer stream
+
+#### Scenario: The standing window is not moved by the shorter one
+
+- **WHEN** a chat holding the 30-second window has gathered interim blocks for 16 seconds while another chat of the
+  same bridge holds the 15-second window
+- **THEN** that chat is sent no buffer message, and it is sent its buffer message when its own 30 seconds have run
+
+#### Scenario: A chat in per-block cadence accumulates no buffer
+
+- **WHEN** blocks stream to a chat whose cadence is per-block
+- **THEN** the system accumulates nothing for the buffer window and sends no buffer message for that chat, at any
+  point in the run
+
+#### Scenario: 💬 prose excluded from buffer
+
+- **WHEN** a prose paragraph is streamed to the draft
+- **THEN** the draft sends it as its own message and the buffer neither accumulates nor re-sends it, and this
+  decision does not depend on the block's rendered text
+
+#### Scenario: Buffer message visible for non-private chats
+
+- **WHEN** the run runs for a chat that is not a private chat
+- **THEN** the buffer message is still delivered via `sendRichMessage` (not the Draft API), so it is visible
+  regardless of chat type
+
+#### Scenario: Buffer message prefix
+
+- **WHEN** the system sends a buffer message
+- **THEN** the message is a common (paragraph) message marked with `💬`; thinking, tool, report, and prose
+  paragraphs are never re-sent by the buffer
+
+### Requirement: A window carries its chat's reports with its other interim blocks
+
+For a chat whose cadence is a delivery window, the system SHALL gather report blocks in that window together with
+the thinking and tool blocks it gathers, and SHALL deliver them in that window's message. For a chat whose cadence
+is per-block the system SHALL deliver each report block as a message of its own.
+
+#### Scenario: A report and a thinking block share one window message
+
+- **WHEN** a thinking block and a compaction report arrive for a chat holding the 15-second window, and that
+  window closes
+- **THEN** the system sends one separated rich message carrying both, the report collapsed and silent
+
+#### Scenario: A per-block chat is sent its report apart
+
+- **WHEN** a thinking block and a report block arrive for a chat whose cadence is per-block
+- **THEN** each is delivered as a message of its own and the system sends no window message for that chat
+
+### Requirement: A piece of working text reaches the chat only when the agent finished it
+
+The system SHALL deliver the agent's working text in pieces the agent finished writing. A piece the agent is
+still writing SHALL NOT be delivered as content of its own, and a fragment of it SHALL NOT stand in place of what
+the agent settled on.
+
+#### Scenario: A half-written piece reaches no draft as its own block
+
+- **WHEN** a run of a chat is mid-way through a piece of the agent's working text
+- **THEN** the live draft of that chat carries no block of the unfinished piece, and the reader reads nothing
+  that stands in place of the agent's settled text
+
+#### Scenario: A finished piece arrives as one block of its own kind
+
+- **WHEN** the agent finishes that piece of working text
+- **THEN** the system delivers it as one block in the kind the piece is - thinking, tool action, heading or
+  answer - and the reader reads the whole piece, not parts of it
+
+### Requirement: An interim block of a run enters the chat's history once
+
+The system SHALL deliver each interim block of a run into the chat's delivered messages once. A block
+whose delivery the chat's transport took SHALL NOT be delivered again by another door of the same run,
+whichever accumulator — the live draft, the delivery window or the safety net — holds its copy.
+
+#### Scenario: The safety net does not send what the window already sent
+
+- **WHEN** a window message carrying a thinking block was taken by the transport, and the safety net's window expires later in the same run with a copy of that block in it
+- **THEN** the safety net sends no message containing that thinking block
+
+#### Scenario: The window's copy and the draft's copy are one delivery
+
+- **WHEN** a chat's live draft and its delivery window both hold the same tool block, and a door closes that draft
+- **THEN** the chat is sent one message containing that tool block, and the other door sends nothing for it
+
+#### Scenario: A block whose delivery was refused is still owed
+
+- **WHEN** the message that carried a block was refused by the transport and the retry was refused too
+- **THEN** the block is not counted as delivered, and the door that still holds its copy owes it to the chat

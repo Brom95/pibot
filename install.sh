@@ -21,27 +21,27 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-Использование: install.sh [-n] [-h]
+Usage: install.sh [-n] [-h]
 
-  -n, --non-interactive  Не запрашивать токен интерактивно. Токен берётся
-                         из переменной окружения TELEGRAM_BOT_TOKEN или из
-                         сохранённого конфига; иначе — ошибка.
-      --no-agent-extensions  Не устанавливать расширения агента (workbench, вопросы читателю),
-                             его машинные правила и его навыки.
-      --extension=NAME       Установить только названные расширения через запятую
-                             (известные: workbench, user-ask).
-      --allow-restart        Разрешить перезапустить живой сервис моста. Установка, запущенная из-под
-                             сессии агента, по умолчанию отказывается: перезапуск сервиса остановил
-                             бы процесс, который эту установку и попросил. Читателю из терминала
-                             этот флаг не нужен.
-      --check                Только сообщить о состоянии объявленного окружения агента
-                             (installed / differs / missing / unowned) и выйти; ничего не писать.
-      --rehearse             Репетиция развёртывания: собрать бинарник, записать юнит, расширения
-                             и правила в каталоги вызывающего (HOME, PI_CONFIG_DIR, PI_BIN_DIR,
-                             XDG_CONFIG_HOME), но ничего не делать с systemd живущей машины и не проверять
-                             токен бота сетью. Так вторая машина или контейнер без systemd и без токена
-                             проверяют, что окружение берётся из репозитория, а не с этой машины.
-  -h, --help             Показать эту справку и выйти.
+  -n, --non-interactive  Do not ask for the token interactively. The token is taken
+                         from the TELEGRAM_BOT_TOKEN environment variable or from
+                         the saved config; otherwise this is an error.
+      --no-agent-extensions  Do not install the agent extensions (workbench, reader questions),
+                             its machine rules and its skills.
+      --extension=NAME       Install only the named extensions, comma-separated
+                             (known: workbench, user-ask).
+      --allow-restart        Allow restarting the live bridge service. An installation started from
+                             inside an agent session refuses by default: restarting the service would
+                             stop the process that asked for this installation. A reader at a terminal
+                             does not need this flag.
+      --check                Only report the state of the declared agent environment
+                             (installed / differs / missing / unowned) and exit; write nothing.
+      --rehearse             Deployment rehearsal: build the binary, write the unit, the extensions
+                             and the rules into the calling directories (HOME, PI_CONFIG_DIR, PI_BIN_DIR,
+                             XDG_CONFIG_HOME), but touch nothing of the live machine's systemd and do not check
+                             the bot token over the network. That is how a second machine or a container without
+                             systemd and without a token checks that the environment comes from the repository.
+  -h, --help             Show this help and exit.
 EOF
 }
 
@@ -65,7 +65,7 @@ for arg in "$@"; do
     --extension=*) AGENT_EXTENSIONS_ONLY="${arg#--extension=}" ;;
     --allow-restart) ALLOW_RESTART=1 ;;
     -h|--help) usage; exit 0 ;;
-    *) fail "Неизвестный аргумент: ${arg}" ;;
+    *) fail "Unknown argument: ${arg}" ;;
   esac
 done
 
@@ -84,14 +84,14 @@ done
 # with a hidden appendage, and the gopls it builds would be a rehearsal of a build already done.
 if [[ "${REHEARSE}" == "1" ]]; then
   if [[ -z "${PIBOT_REHEARSE_HOME:-}" ]]; then
-    fail "--rehearse отказывается запускаться без PIBOT_REHEARSE_HOME=<каталог>: иначе он пишет бинарь, юнит и файлы агента в эту машину, а это установка, а не репетиция. Запуск так: PIBOT_REHEARSE_HOME=\$(mktemp -d) ./install.sh --rehearse"
+    fail "--rehearse refuses to run without PIBOT_REHEARSE_HOME=<directory>: otherwise it writes the binary, the unit and the agent files into this machine, which is an installation and not a rehearsal. Run it as: PIBOT_REHEARSE_HOME=\$(mktemp -d) ./install.sh --rehearse"
   fi
   mkdir -p "${PIBOT_REHEARSE_HOME}"
   export HOME="${PIBOT_REHEARSE_HOME}"
   export XDG_CONFIG_HOME="${HOME}/.config" XDG_CACHE_HOME="${HOME}/.cache" XDG_DATA_HOME="${HOME}/.local/share" XDG_STATE_HOME="${HOME}/.local/state"
   unset PI_CODING_AGENT_DIR PI_BIN_DIR PILENS_CONFIG_PATH PI_LENS_HOME GOPATH GOCACHE GOMODCACHE GOBIN GOFLAGS
-  printf '\n==> Репетиция развёртывания в %s: HOME, каталоги XDG и кеши Go перенесены туда же.\n' "${HOME}"
-  printf '    Живая машина не тронута: юнит, бинарь и расширения пишутся внутрь этого корня.\n\n'
+  printf '\n==> Deployment rehearsal in %s: HOME, the XDG directories and the Go caches are moved there too.\n' "${HOME}"
+  printf '    The live machine is untouched: the unit, the binary and the extensions are written inside this root.\n\n'
 fi
 
 SERVICE_NAME="pibot"
@@ -125,9 +125,9 @@ fi
 # process the daemon starts inherits it with it - so one string tells whose shell this is. `--check` and
 # `--rehearse` touch no live service and pass; a run that means the restart says so with `--allow-restart`.
 if [[ "${REHEARSE}" != "1" && "${ALLOW_RESTART}" != "1" && -n "${PIBOT_RESTART_PROJECT_DIR:-}" ]]; then
-  printf 'ERROR: этот установщик запущен из-под моста, который он же и перезапускает (PIBOT_RESTART_PROJECT_DIR=%s): systemctl --user restart %s.service остановил бы процесс, который эту установку и попросил, и установка оборвалась бы на середине.\n' "${PIBOT_RESTART_PROJECT_DIR}" "${SERVICE_NAME}" >&2
-  printf '  Без перезапуска моста ставятся файлы агента: bash "%s/tools/agent-environment/agent-env.sh" install --repo-dir "%s" - он же ведёт расширения (%s/tools/agent-extensions/install.sh) и навыки (%s/tools/agent-skills/install.sh).\n' "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" >&2
-  printf '  Перезапуск моста - слово читателя: он запускает этот скрипт из терминала сам, либо передаёт --allow-restart, когда установка и должна перезапустить сервис.\n' >&2
+  printf 'ERROR: this installer runs under the bridge it would restart (PIBOT_RESTART_PROJECT_DIR=%s): systemctl --user restart %s.service would stop the process that asked for this installation, and the installation would break off in the middle.\n' "${PIBOT_RESTART_PROJECT_DIR}" "${SERVICE_NAME}" >&2
+  printf '  Without restarting the bridge, the agent files are installed: bash "%s/tools/agent-environment/agent-env.sh" install --repo-dir "%s" - it is also what carries the extensions (%s/tools/agent-extensions/install.sh).\n' "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" >&2
+  printf '  Restarting the bridge is a word the reader gives himself: he runs this script from a terminal, or passes --allow-restart when the installation is meant to restart the service.\n' >&2
   exit 1
 fi
 
@@ -158,6 +158,18 @@ fi
 DRAIN_WINDOW_SECONDS=120
 DRAIN_STOP_MARGIN_SECONDS=60
 DRAIN_STOP_TIMEOUT_SEC=$((DRAIN_WINDOW_SECONDS + DRAIN_STOP_MARGIN_SECONDS))
+
+# The bounds of a leaving, stated where they are set (row 4.2 of restart-ends-the-host-and-stop-ends-the-bridge).
+# Measured 2026-11-16 at 18:58:24: the drain had already reported forcing five streams closed, and the process
+# stood on until the unit timer expired and killed the whole control group. The order that makes a leaving real:
+#   process own leaving bound  <  TimeoutStopSec  <  the kill that follows it
+# The first is the number the bridge names for itself (the drain window plus the slack below); the second is the
+# deadline in this unit. A bound the unit beats to is not a bound, so the installer says so and stops.
+DRAIN_LEAVING_MARGIN_SECONDS=30
+LEAVING_BOUND_SECONDS=$((DRAIN_WINDOW_SECONDS + DRAIN_LEAVING_MARGIN_SECONDS))
+if [ "$LEAVING_BOUND_SECONDS" -ge "$DRAIN_STOP_TIMEOUT_SEC" ]; then
+  fail "leaving bound $LEAVING_BOUND_SECONDS s is not below TimeoutStopSec $DRAIN_STOP_TIMEOUT_SEC s: the unit would beat the process to the leaving, which is the shape of the 18:58:24 hang"
+fi
 
 command -v go >/dev/null 2>&1 || fail "Go toolchain not found in PATH"
 command -v jq >/dev/null 2>&1 || fail "jq not found in PATH"
@@ -216,7 +228,7 @@ else
   if [[ ! -t 0 ]]; then
     fail "Cannot prompt for token: stdin is not a terminal. Provide TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})."
   fi
-  read -r -p 'Введите токен Telegram-бота: ' TOKEN
+  read -r -p 'Enter the Telegram bot token: ' TOKEN
   TOKEN_EXPLICIT=1
   jq -n \
     --arg token "${TOKEN}" \
@@ -262,13 +274,26 @@ KillSignal=SIGTERM
 # plus the margin the bridge needs to close the sessions it owns and deliver the give-up line.
 TimeoutStopSec=${DRAIN_STOP_TIMEOUT_SEC}
 Environment=PIBOT_DRAIN_WINDOW_SECONDS="${DRAIN_WINDOW_SECONDS}"
+# The slack between the drain window and the bound the process names for its own leaving, carried to the process
+# so the number in its journal line and the number in this unit are the same number.
+Environment=PIBOT_LEAVING_MARGIN_SECONDS="${DRAIN_LEAVING_MARGIN_SECONDS}"
 # The rebuild target, recorded by the installer rather than guessed by the bridge: /restart runs
 # install.sh in this directory. The bridge never falls back to its own working directory.
 Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"
+# The unit this bridge runs under, recorded rather than guessed: while a self-restart wake-up stands owed, the
+# journal names this unit and the control that restarts it, so a reader who decides the wait has run long enough
+# does not have to search the machine for the name of the thing to stop.
+Environment=PIBOT_SYSTEMD_UNIT="${SERVICE_NAME}.service"
+# The same fact in the form the reader can type: the centre is not allowed to know how a restart is performed
+# (the guard named in TestNoRunIsOfferedTheRestartPath keeps that path at the composition root), so the control is
+# recorded here and only repeated there.
+Environment=PIBOT_RESTART_CONTROL="systemctl --user restart ${SERVICE_NAME}.service"
 # The journal keeps the decisions a run made, not the stream inside it: a delta of a message or of a tool argument is
 # not written, and neither is a second record of an event the handler already wrote. Uncomment this line when the thing
 # to reproduce is what the wrapper does with a delta; every agent event is logged again, as it was before that rule.
 #Environment=PIBOT_LOG_AGENT_EVENTS=1
+
+Environment="PATH=%h/.bun/bin:%h/.local/bin:/usr/local/bin:/usr/bin"
 
 [Install]
 WantedBy=default.target
@@ -300,17 +325,12 @@ else
   bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" install --repo-dir "${SCRIPT_DIR}"
 fi
 
-# The skills this repository writes, into the same machine-wide place: a rule that lives only in a checkout is
-# read by nobody who works in another directory, and these three are the rules a pi process reads while it works.
-# They are installed for every project the session runs in, not for this checkout alone - so a skill of this
-# repository must not name a path of this repository in it.
-if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
-  log "Skipping agent skills (--no-agent-extensions)"
-  PIBOT_AGENT_SKILLS=0 bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
-else
-  log "Installing agent skills (the OpenSpec pipeline, the artifact shape, the door that asks the reader)"
-  bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
-fi
+# The skills of this repository are not installed by a step of their own. The OpenSpec pipeline and the artifact
+# shape travel in pi-workbench, which declares its skills directory; the door that asks the reader travels inside
+# the bridge package this step installs, whose generated manifest declares it (row 2.3 of
+# each-extension-stands-in-its-own-repository). A declared resource reaches every project a session runs in
+# without a copy sitting loose in the machine's skills directory, and a skill of a package must not name a path
+# of the checkout it was written in.
 
 log "Installing / updating daemon"
 if [[ "${REHEARSE}" == "1" ]]; then

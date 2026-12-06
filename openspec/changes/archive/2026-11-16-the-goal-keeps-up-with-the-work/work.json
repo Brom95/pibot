@@ -1,0 +1,16 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "all 8 rows are closed at 8b81ec8; the change waits for the reader's named word to be archived",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "2.4": {
+      "files": [],
+      "notes": [
+        "The wiring test was renamed to the name this row's Verify line asks for: 'row close reports the goal it moved (2.4)', and the file re-ran at 97 tests, 97 pass, 0 fail after the rename."
+      ]
+    }
+  }
+}

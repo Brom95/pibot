@@ -45,7 +45,7 @@ func TestTheReportConceptIsWordedHereAndNotInherited(t *testing.T) {
 // about it, and it is the row this whole change exists to make true. Three things are pinned here,
 // each of them a message the Master has already been sent or was about to be:
 //
-//   - a compaction still running is never worded as a finished one. «⏳ Контекст сжат» was sent while
+//   - a compaction still running is never worded as a finished one. "⏳ Context compacted" (worded
 //     four summarizations were still running and none of them completed — the reader asked what had
 //     arrived and had nothing to point at;
 //   - a completion carries how long it took, because the reader waiting through minutes is owed the
@@ -53,32 +53,32 @@ func TestTheReportConceptIsWordedHereAndNotInherited(t *testing.T) {
 //   - the wait that keeps going says so again with the elapsed time and names the way out.
 func TestACompactionIsWordedInTheTenseOfItsStage(t *testing.T) {
 	start := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompacting, Detail: "auto"})
-	if !strings.Contains(start, "Готовлю сжатие контекста") {
+	if !strings.Contains(start, "Preparing to compact the context") {
 		t.Fatalf("a compaction that has begun is worded %q, which does not say the agent is at work", start)
 	}
-	if strings.Contains(start, "Контекст сжат") {
+	if strings.Contains(start, "Context compacted") {
 		t.Fatalf("a compaction the agent has not finished is worded in the past tense: %q", start)
 	}
 
 	done := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompacted, Elapsed: 159 * time.Second})
-	if done != "⏳ Контекст сжат за 2 мин 39 с" {
+	if done != "⏳ Context compacted in 2 min 39 s" {
 		t.Fatalf("the completion does not carry the interval the centre measured: %q", done)
 	}
-	if noMeasure := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompacted}); !strings.HasPrefix(noMeasure, "⏳ Контекст сжат") || strings.Contains(noMeasure, "за") {
+	if noMeasure := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompacted}); !strings.HasPrefix(noMeasure, "⏳ Context compacted") || strings.Contains(noMeasure, " in ") {
 		t.Fatalf("a completion with no measured interval pretends one: %q", noMeasure)
 	}
 
 	ongoing := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompacting, Elapsed: 3 * time.Minute})
-	if !strings.Contains(ongoing, "3 мин") || !strings.Contains(ongoing, "/stop") {
+	if !strings.Contains(ongoing, "3 min") || !strings.Contains(ongoing, "/stop") {
 		t.Fatalf("the repeat of a long wait says neither how long it has gone nor how to stop it: %q", ongoing)
 	}
 
-	if cut := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompactionCancelled}); !strings.Contains(cut, "прервано") || strings.Contains(cut, "Контекст сжат") {
+	if cut := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompactionCancelled}); !strings.Contains(cut, "interrupted") || strings.Contains(cut, "Context compacted") {
 		t.Fatalf("a cancelled compaction is worded as if it had finished: %q", cut)
 	}
 
 	failed := ReportLine(contract.ReportInfo{Kind: contract.ReportContextCompactionFailed, Detail: "Auto-compaction failed: upstream said no"})
-	if !strings.Contains(failed, "не удалось") || !strings.Contains(failed, "Auto-compaction failed: upstream said no") {
+	if !strings.Contains(failed, "Context compaction failed") || !strings.Contains(failed, "Auto-compaction failed: upstream said no") {
 		t.Fatalf("a failed compaction does not name the failure or does not carry the agent's own reason: %q", failed)
 	}
 }
@@ -112,11 +112,11 @@ func TestHumanIntervalSaysALengthInTheWordsThisInterfaceUses(t *testing.T) {
 	}{
 		{0, ""},
 		{-time.Second, ""},
-		{400 * time.Millisecond, "меньше секунды"},
-		{40 * time.Second, "40 с"},
-		{159 * time.Second, "2 мин 39 с"},
-		{5 * time.Minute, "5 мин"},
-		{3661 * time.Second, "1 ч 1 мин"},
+		{400 * time.Millisecond, "less than a second"},
+		{40 * time.Second, "40 s"},
+		{159 * time.Second, "2 min 39 s"},
+		{5 * time.Minute, "5 min"},
+		{3661 * time.Second, "1 h 1 min"},
 	}
 	for _, c := range cases {
 		if got := humanInterval(c.in); got != c.want {
@@ -166,10 +166,10 @@ func TestEveryEndOfACompactionRendersInTheBatchThatTellsTheReaderHowItWent(t *te
 		info contract.ReportInfo
 		want string
 	}{
-		{contract.ReportInfo{Kind: contract.ReportContextCompacting}, "Готовлю сжатие"},
-		{contract.ReportInfo{Kind: contract.ReportContextCompacting, Elapsed: 159 * time.Second}, "сжимается уже 2 мин 39 с"},
-		{contract.ReportInfo{Kind: contract.ReportContextCompacted, Elapsed: 159 * time.Second}, "Контекст сжат за 2 мин 39 с"},
-		{contract.ReportInfo{Kind: contract.ReportContextCompactionCancelled}, "прервано"},
+		{contract.ReportInfo{Kind: contract.ReportContextCompacting}, "Preparing to compact"},
+		{contract.ReportInfo{Kind: contract.ReportContextCompacting, Elapsed: 159 * time.Second}, "compacting for 2 min 39 s"},
+		{contract.ReportInfo{Kind: contract.ReportContextCompacted, Elapsed: 159 * time.Second}, "Context compacted in 2 min 39 s"},
+		{contract.ReportInfo{Kind: contract.ReportContextCompactionCancelled}, "interrupted"},
 		{contract.ReportInfo{Kind: contract.ReportContextCompactionFailed, Detail: "Auto-compaction failed: <upstream> said _no_"}, "Auto-compaction failed:"},
 	}
 	for _, c := range cases {

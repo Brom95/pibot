@@ -1,6 +1,9 @@
 package telegram
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Markdown to rich blocks: rendering an answer, thinking text and interim stream text
 // into Telegram rich blocks, with entity encoding and paragraph splitting.
@@ -20,11 +23,20 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 	if answerText == "" {
 		return nil
 	}
-	resolve := func(s string) string {
-		if resolveProse {
-			return ToTelegram(s)
+	// Footnote definitions are read out of the answer before its blocks are cut: the line that defines a note is
+	// not a paragraph of its own, and a marker is a link only when the answer carries the definition it points
+	// at (design decision 8).
+	answerLines, footnotes := splitFootnoteDefinitions(answerText)
+	// proseRich turns one piece of prose - a paragraph, a heading's text, a list item's text - into the rich
+	// text the transport styles. Raw markdown goes in and runs come out, which is the order the constructs
+	// need: the older reading escaped for MarkdownV2 first and then took markers out in passes, so a backtick
+	// span lost its monospace on the way and a link its address. A caller that hands this text it has already
+	// spoken (resolveProse false) keeps the stripping path, because no markdown is left in it to read.
+	proseRich := func(s string) any {
+		if !resolveProse {
+			return ProseRichText(s)
 		}
-		return s
+		return InlineRichWith(footnotes, s)
 	}
 	var blocks []map[string]any
 	var prose strings.Builder
@@ -34,26 +46,30 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		if paraText == "" {
 			return
 		}
-		if resolveProse {
-			paraText = ToTelegram(paraText)
-		}
 		for _, chunk := range SplitRichText(paraText, paragraphLimit) {
 			if chunk = strings.TrimSpace(chunk); chunk != "" {
-				blocks = append(blocks, RichBlockParagraph(ProseRichText(chunk)))
+				blocks = append(blocks, RichBlockParagraph(proseRich(chunk)))
 			}
 		}
 	}
 	var list *ListRun
+	// blankInsideList records that a blank line was seen while a list run was open: the next line decides
+	// whether it is a paragraph inside the item or the prose that ended the list.
+	blankInsideList := false
 	flushList := func() {
 		if list == nil {
 			return
 		}
-		if b := RichListBlock(list, resolve); b != nil {
+		if b := RichListBlock(list, proseRich); b != nil {
 			blocks = append(blocks, b)
 		}
 		list = nil
 	}
 	var tableRows [][]string
+	// tableAlign carries what the separator row marked: one entry per column, left, center or right, empty where
+	// the author wrote no colon. The separator row itself never becomes a row, but what it says about its columns
+	// applies to every cell under it, headers included (design decision 5.3).
+	var tableAlign []string
 	flushTable := func() {
 		if len(tableRows) == 0 {
 			return
@@ -61,10 +77,13 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		rows := make([][]any, 0, len(tableRows))
 		for i, row := range tableRows {
 			cells := make([]any, 0, len(row))
-			for _, c := range row {
-				cell := map[string]any{"text": ProseRichText(c)}
+			for c, cellText := range row {
+				cell := map[string]any{"text": proseRich(cellText)}
 				if i == 0 {
 					cell["is_header"] = true
+				}
+				if c < len(tableAlign) && tableAlign[c] != "" {
+					cell["align"] = tableAlign[c]
 				}
 				cells = append(cells, cell)
 			}
@@ -72,19 +91,65 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		}
 		blocks = append(blocks, RichBlockTable(rows))
 		tableRows = nil
+		tableAlign = nil
+	}
+	// A quotation is collected line by line and minted as one block: markdown reads consecutive `>` lines as one
+	// quotation even when a bare `>` inside it separates two paragraphs. A quoted line under an open list is the
+	// item's own continuation and is read there, not here.
+	var quote []string
+	flushQuote := func() {
+		if quote == nil {
+			return
+		}
+		var paragraphs []string
+		var cur strings.Builder
+		for _, q := range quote {
+			if q == "" {
+				if cur.String() != "" {
+					paragraphs = append(paragraphs, strings.TrimSpace(cur.String()))
+					cur.Reset()
+				}
+				continue
+			}
+			if cur.Len() > 0 {
+				cur.WriteString("\n")
+			}
+			cur.WriteString(q)
+		}
+		if cur.String() != "" {
+			paragraphs = append(paragraphs, strings.TrimSpace(cur.String()))
+		}
+		quote = nil
+		if len(paragraphs) == 0 {
+			return
+		}
+		inner := make([]map[string]any, 0, len(paragraphs))
+		for _, p := range paragraphs {
+			inner = append(inner, RichBlockParagraph(proseRich(p)))
+		}
+		blocks = append(blocks, map[string]any{"type": "blockquote", "blocks": inner})
 	}
 	inFence := false
+	inMath := false
 	lang := ""
 	var code strings.Builder
 	flushCode := func() {
 		if inFence {
 			flushProse()
-			blocks = append(blocks, RichBlockPreformatted(lang, strings.TrimSpace(code.String())))
+			text := strings.TrimSpace(code.String())
+			if inMath {
+				// A fence tagged math is a formula, not code: the block carries the expression and no language,
+				// because the word `math` is the tag the agent wrote, not a language the reader would be told.
+				blocks = append(blocks, map[string]any{"type": "mathematical_expression", "expression": text})
+			} else {
+				blocks = append(blocks, RichBlockPreformatted(lang, text))
+			}
 			code.Reset()
 			inFence = false
+			inMath = false
 		}
 	}
-	for _, line := range strings.Split(answerText, "\n") {
+	for _, line := range answerLines {
 		trimmed := strings.TrimRight(line, " \t")
 		if inFence {
 			if IsFenceEnd(trimmed) {
@@ -95,38 +160,104 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 			}
 			continue
 		}
+		if quote != nil || (list == nil && strings.HasPrefix(trimmed, ">")) {
+			if strings.HasPrefix(trimmed, ">") {
+				if quote == nil {
+					quote = []string{}
+				}
+				quote = append(quote, quoteBody(trimmed))
+				continue
+			}
+			if trimmed == "" && quote != nil {
+				// A bare `>` between two quoted lines is the quotation's own paragraph break.
+				quote = append(quote, "")
+				continue
+			}
+			flushQuote()
+		}
 		if IsTableRow(trimmed) {
 			flushProse()
 			flushList()
 			cells := TableCells(trimmed)
-			if len(cells) >= 2 && !IsTableSeparatorRow(cells) {
-				tableRows = append(tableRows, cells)
+			if len(cells) >= 2 {
+				if IsTableSeparatorRow(cells) {
+					tableAlign = TableAlignments(cells)
+				} else {
+					tableRows = append(tableRows, cells)
+				}
 			}
 			continue
 		}
 		flushTable()
 		if IsFenceStart(trimmed) {
 			inFence = true
-			lang = FenceLanguage(trimmed)
+			inMath = strings.EqualFold(FenceLanguage(trimmed), "math")
+			lang = NormaliseLanguage(FenceLanguage(trimmed))
 			code.Reset()
+			continue
+		}
+		if expr, ok := displayMath(trimmed); ok {
+			flushProse()
+			flushList()
+			blocks = append(blocks, map[string]any{"type": "mathematical_expression", "expression": expr})
+			continue
+		}
+		if level, rule := ruleLine(trimmed); rule {
+			if level > 0 && strings.TrimSpace(prose.String()) != "" {
+				// The rule underlines the paragraph it sits directly under: markdown reads `===` as a heading of
+				// level 1 and `---` as one of level 2, and the dashes never reach the reader.
+				headText := strings.TrimSpace(prose.String())
+				prose.Reset()
+				flushList()
+				blocks = append(blocks, RichBlockHeading(level, proseRich(headText)))
+				continue
+			}
+			flushProse()
+			flushList()
+			blocks = append(blocks, RichBlockDivider())
 			continue
 		}
 		if size := HeadingSize(trimmed); size > 0 {
 			flushProse()
 			flushList()
-			blocks = append(blocks, RichBlockHeading(size, RichText(UnescapeRichText(resolve(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))))
+			blocks = append(blocks, RichBlockHeading(size, proseRich(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))
 			continue
 		}
 		if item, ok := ParseListItem(trimmed); ok {
+			flushProse()
 			indent := item.Indent
 			if list == nil || !list.Accepts(item, indent) {
 				flushList()
-				list = &ListRun{Ordered: item.Ordered, BaseIndent: indent}
+				list = &ListRun{Ordered: item.Ordered, BaseIndent: indent, Depth: 1}
 			}
 			list.Add(item, indent)
+			blankInsideList = false
 			continue
 		}
-		flushList()
+		if list != nil {
+			// A line that is not an item is either the item's own continuation or the end of the list. Markdown
+			// reads a deeper line, and any line at the margin with no blank line above it, as the item running
+			// over; with a blank line between, only a line indented into the item still belongs to it. Reading
+			// every non-item line as the end of the run is what made a list of two arrive as "1." and "1.": the
+			// paragraph under the first item split the list and the second item started counting again.
+			if trimmed == "" {
+				flushProse()
+				blankInsideList = true
+				continue
+			}
+			if !endsTheRunLine(trimmed) && list.ContinuesItem(LeadingSpaces(line), blankInsideList) {
+				// A quoted line under an item belongs to the item; its `>` is the quotation's marker, not text the
+				// reader was asked to see.
+				if strings.HasPrefix(trimmed, ">") {
+					trimmed = quoteBody(trimmed)
+				}
+				list.ContinueItem(trimmed, blankInsideList)
+				blankInsideList = false
+				continue
+			}
+			flushList()
+			blankInsideList = false
+		}
 		if strings.TrimSpace(trimmed) == "" {
 			// A blank line terminates the current markdown paragraph.
 			flushProse()
@@ -136,35 +267,84 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		prose.WriteString("\n")
 	}
 	flushCode()
+	flushQuote()
 	flushProse()
 	flushTable()
 	flushList()
+	// A definition becomes the reference its markers point at, delivered once at the end of the answer in the
+	// order the agent wrote the definitions, under the name the marker used. A definition the answer never
+	// references still arrives: the note is the agent's own text, and dropping it because no marker reached it
+	// would be the renderer choosing what the reader may read.
+	for _, id := range footnotes.Order {
+		blocks = append(blocks, RichBlockParagraph(map[string]any{
+			"type": "reference",
+			"text": InlineRich(footnotes.Text[id]),
+			"name": id,
+		}))
+	}
 	return blocks
+}
+
+// footnoteDefinitionRe reads the line markdown writes a footnote definition with: the marker in brackets, a
+// colon, and the note on the same line.
+var footnoteDefinitionRe = regexp.MustCompile(`^\[\^([^\]\s]+)\]:\s*(.*)$`)
+
+// splitFootnoteDefinitions takes those lines out of the answer's lines and returns the definitions with the
+// order they were written in. A definition is read as the one line it is: an answer that hangs a paragraph
+// under a definition line by indenting it would have that paragraph read as prose by the block loop anyway,
+// and a note the agent wrote on one line is what an agent writes in practice (measured in this checkout on
+// 2026-11-16 across the answers this bridge renders).
+func splitFootnoteDefinitions(answerText string) ([]string, *Footnotes) {
+	f := NewFootnotes()
+	kept := []string{}
+	for _, line := range strings.Split(answerText, "\n") {
+		if m := footnoteDefinitionRe.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			if _, seen := f.Text[m[1]]; !seen {
+				f.Order = append(f.Order, m[1])
+			}
+			f.Text[m[1]] = strings.TrimSpace(m[2])
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return kept, f
 }
 
 // richListBlock renders a finished list run as a Telegram rich list block. The run
 // already holds the items, their style and their checkbox state: this is the one place
 // that turns them into Telegram block dictionaries, and it stays in the bridge until 4.4
 // moves the rendering itself, because these dictionaries are transport shapes.
-func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
+func RichListBlock(l *ListRun, resolve func(string) any) map[string]any {
 	if l == nil || len(l.Items) == 0 {
 		return nil
 	}
 	items := make([]any, 0, len(l.Items))
 	for i := range l.Items {
-		if strings.TrimSpace(l.Items[i].Text) == "" {
+		if strings.TrimSpace(l.Items[i].Text) == "" && len(l.Items[i].Inside) == 0 {
 			continue
 		}
-		item := map[string]any{
-			"blocks": []map[string]any{RichBlockParagraph(ProseRichText(resolve(l.Items[i].Text)))},
+		blocks := make([]map[string]any, 0, 1+len(l.Items[i].Inside))
+		if text := strings.TrimSpace(l.Items[i].Text); text != "" {
+			blocks = append(blocks, RichBlockParagraph(resolve(text)))
 		}
+		for _, para := range l.Items[i].Inside {
+			if para = strings.TrimSpace(para); para != "" {
+				blocks = append(blocks, RichBlockParagraph(resolve(para)))
+			}
+		}
+		for _, child := range l.Items[i].Children {
+			if nested := RichListBlock(child, resolve); nested != nil {
+				blocks = append(blocks, nested)
+			}
+		}
+		item := map[string]any{"blocks": blocks}
 		if l.Items[i].Task {
 			item["has_checkbox"] = true
 			item["is_checked"] = l.Items[i].Checked
 		}
 		if l.Ordered {
 			item["type"] = "1"
-			item["value"] = i + 1
+			item["value"] = l.ValueAt(i)
 		}
 		items = append(items, item)
 	}
@@ -172,6 +352,87 @@ func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
 		return nil
 	}
 	return RichBlockList(items)
+}
+
+// endsTheRunLine reports a line that is not a list item and not the item's continuation either: it is a block
+// construct of its own, and the list ends in front of it. A rule is the one a lazy continuation would otherwise
+// swallow into the item's text. A quoted line is not: an answer that quotes inside an item is one item's own text
+// (row 5.1), and the marker is taken off where the continuation is read.
+func endsTheRunLine(trimmed string) bool {
+	return horizontalRule(trimmed)
+}
+
+// quoteBody takes the quotation markers off a line: markdown lets an author write `> >` for a quote of a quote,
+// and none of those markers is text the reader was asked to see.
+func quoteBody(trimmed string) string {
+	body := strings.TrimSpace(trimmed)
+	for strings.HasPrefix(body, ">") {
+		body = strings.TrimSpace(body[1:])
+	}
+	return body
+}
+
+// ruleLine reads a line that is only a run of one rule character: `===` underlines as a heading of level 1,
+// `---` as one of level 2, and any other run (`***`, `___`) divides without underlining, because markdown gives
+// those no setext meaning.
+func ruleLine(trimmed string) (int, bool) {
+	s := strings.ReplaceAll(trimmed, " ", "")
+	if len(s) < 3 {
+		return 0, false
+	}
+	switch s[0] {
+	case '=', '-', '*', '_':
+	default:
+		return 0, false
+	}
+	for _, r := range s {
+		if r != rune(s[0]) {
+			return 0, false
+		}
+	}
+	switch s[0] {
+	case '=':
+		return 1, true
+	case '-':
+		return 2, true
+	}
+	return 0, true
+}
+
+// displayMath reads a display formula on a line of its own: `$$` at both ends, with something between them.
+func displayMath(trimmed string) (string, bool) {
+	s := strings.TrimSpace(trimmed)
+	if len(s) < 5 || !strings.HasPrefix(s, "$$") || !strings.HasSuffix(s, "$$") {
+		return "", false
+	}
+	inner := strings.TrimSpace(s[2 : len(s)-2])
+	if inner == "" {
+		return "", false
+	}
+	return inner, true
+}
+
+// TableAlignments reads what the separator row of a table says about its columns: a colon on the left edge only
+// asks for left, on the right edge only for right, on both for center, and no colon asks for nothing - which is
+// reported as no alignment at all, not as a guessed left.
+func TableAlignments(cells []string) []string {
+	out := make([]string, 0, len(cells))
+	for _, c := range cells {
+		s := strings.TrimSpace(c)
+		left := strings.HasPrefix(s, ":")
+		right := strings.HasSuffix(s, ":")
+		switch {
+		case left && right:
+			out = append(out, "center")
+		case left:
+			out = append(out, "left")
+		case right:
+			out = append(out, "right")
+		default:
+			out = append(out, "")
+		}
+	}
+	return out
 }
 
 // isFenceEnd reports whether a line closes a code fence: a bare run of fence

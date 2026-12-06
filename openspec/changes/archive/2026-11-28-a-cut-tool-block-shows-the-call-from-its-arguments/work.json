@@ -1,0 +1,41 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T19:24:18Z",
+    "set_by": "agent",
+    "holder": "01a21de7-5eb9-72f1-b007-ba9d43130088",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "pibot/internal/ui/telegram/tool_call_block_test.go"
+      ],
+      "notes": [
+        "Measured 2026-11-27 at commit 49e1b83 (the archive commit of 2026-11-27-a-blocked-wake-up-asks-again-before-it-names-the-block): `go test ./internal/ui/telegram -count=1` run 10 separate times answered red on 2 of them; `-run TestNoSilentCut -count=1` run 15 separate times answered red on 2; `-run TestNoSilentCut -count=15` answered red on 3 of the 15 repetitions inside one process. The randomness stands in the test helper `blockTextOf` (internal/ui/telegram/tool_call_block_test.go:20), which ranges over the block map with `for k, inner := range t`.",
+        "Only one helper in internal/ui/telegram ranges over a map, and only tool_call_block_test.go reads blocks through it, so the fix is confined to that file."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "pibot/internal/ui/telegram/tool_call_block_test.go"
+      ],
+      "notes": [
+        "The renderer strips the tool's name from the body (`add(strings.TrimPrefix(call, name+\"\\n\"), callLanguage)` in internal/ui/telegram/render_blocks.go) and puts the name in the summary line through `RichTextSummary(ToolSummaryPrefix, name, \" [\"+state+]\")`, so the source's own first 50 characters - `bash\\ncommand = ...` - cannot appear contiguously in a correct render. That is the assertion line 278 asks for."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "pibot/openspec/changes/a-cut-tool-block-shows-the-call-from-its-arguments/specs/telegram-bridge/spec.md"
+      ],
+      "notes": [
+        "The requirement is ADDED, not MODIFIED: no requirement of telegram-bridge states where the shown part of a cut tool block begins; the closest one (\"An over-length tool block says what it left out\", openspec/specs/telegram-bridge/spec.md:752) says only that the omission is stated."
+      ]
+    }
+  }
+}

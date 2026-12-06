@@ -34,7 +34,7 @@ func TestSendRichMessageDelivery(t *testing.T) {
 			{"type": "paragraph", "text": "hello"},
 		},
 	}
-	if _, err := c.SendRichMessage(context.Background(), 123, richMessage, false, nil); err != nil {
+	if _, err := c.SendRichMessage(context.Background(), 123, richMessage, false, nil, 0); err != nil {
 		t.Fatalf("SendRichMessage: %v", err)
 	}
 
@@ -71,7 +71,7 @@ func TestSendRichMessageSilentDelivery(t *testing.T) {
 
 	c := NewWithBase("TESTTOKEN", srv.URL)
 	richMessage := map[string]any{"markdown": "**hello**"}
-	if _, err := c.SendRichMessage(context.Background(), 77, richMessage, true, nil); err != nil {
+	if _, err := c.SendRichMessage(context.Background(), 77, richMessage, true, nil, 0); err != nil {
 		t.Fatalf("SendRichMessage: %v", err)
 	}
 

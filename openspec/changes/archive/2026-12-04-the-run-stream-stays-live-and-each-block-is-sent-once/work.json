@@ -1,0 +1,111 @@
+{
+  "goal": null,
+  "tasks": {
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/dialogs_stream_close_test.go"
+      ],
+      "notes": [
+        "Fixture copied from the live journal: chat 123456789, `draft closed chat 123456789: \"1\" -> \"2\" outcome=nothing-to-send blocks=10 marker=true` at 2026-12-03 12:56:17 in scratch/journal-dec3-4.txt, read 2026-12-04.",
+        "closeStreamForQuestion (bot.go:1290-1315) sends ds.Blocks and then sendBufferIfActive (bot.go:1190-1228) sends the buffer's copy of those same rendered maps.",
+        "The cadence the test must hold is window cadence: chatCadence answers CadenceEachBlock by default, so the test wires a cadence side that answers a 15-second window."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The buffer holds the rendered map (bot.go:4632-4642) and the batch holds the source *contract.Block (bot.go:1266-1280), so richBlockIsSame (cadence.go:228) cannot answer 'already sent' across them.",
+        "A tool call arrives twice: Draft.PlaceCall answers callFillsLine (cadence.go:341-368) and BatchRun.Place rewrites the open line (cadence.go:49-75); the ordinal belongs to the call, not to the arrival.",
+        "A call a call made is placed inside its caller (cadence.go:360-388) and is not copied into the buffer at all: its ordinal counts as delivered with its container."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The draft is replaced by the per-block boundary (closeDraftForNextBlock, bot.go:5553), by every window flush (closeAndRestartDraft, bot.go:1235) and by a question (closeStreamForQuestion).",
+        "clearLoss (bot.go:4371) is the existing per-run account this one stands beside: opened in StreamStartHandler, read once by the run's closing."
+      ]
+    },
+    "3.4": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "Existing test whose ordering must not break: TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething in dialogs_stream_close_test.go, which holds 'close the stream, then ask' (Master's rule of 2026-11-02).",
+        "The question door is handleStreamEvent's QuestionAsked path; it is also the path dialogs_buffer_order_test.go exercises for a chat that went quiet."
+      ]
+    },
+    "3.5": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/cadence.go"
+      ],
+      "notes": [
+        "flushBatch's whole guard today is Draft.StreamedRecently (bot.go:1341-1348, cadence.go:523) - it answers whether the draft was pushed, never whether the window message went out.",
+        "emitBufferMessages skips a chat the centre does not report as running (bot.go:1063, deliveryWindows.Running), and for such a chat the batch is the door that delivers - that case must stay deliverable.",
+        "cadence_delivery_test.go:395-427 and decoration_refusal_test.go:375 are the tests that read b.batches directly and will notice the change."
+      ]
+    },
+    "3.6": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The verdict a send answers is deliverDraftBlocks' bool (bot.go:5221-5243) and sendRichContent's error - D1 of name-what-a-refused-delivery-lost.",
+        "richDeliveryAttempts = 2 (bot.go:5200) is the whole of the retry this account must not mistake for a second delivery."
+      ]
+    },
+    "3.7": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The reader's word of 2026-12-04 at the explore approval: keep the 15-second windows, no new cadence knob.",
+        "chatDeliveryWindow (bot.go:5179) and batchFlushInterval (bot.go:858) are the two figures a reader might otherwise expect this change to retune."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T03:31:58Z",
+      "set_by": "the reader",
+      "reason": "the reader approved both explores in one tap and named the shape himself: keep the 15-second windows, no new cadence knob; a block must appear in the window as it is generated, not after the whole block is assembled in memory; leaving the chat currently loses the stream until it restarts."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: the reader approved both explores in one tap and named the shape himself: keep the 15-second windows, no new cadence knob; a block must appear in the window as it is generated, not after the whole block is assembled in memory; leaving the chat currently loses the stream until it restarts.",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T03:31:58Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf"
+    },
+    {
+      "state": "paused",
+      "reason": "paused at the reader's word of 2026-12-04: he ordered the doc merge first (\"Сначала merge\") and gave his word to arm the goal on merge-the-docs-the-bridge-and-its-interfaces-carry; this change's live-draft rows wait their turn, and its explore approval (2026-12-04T03:31:58Z, his hand) stands.",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T04:53:57Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf"
+    },
+    {
+      "state": "active",
+      "reason": "resumed at the reader's word of 2026-12-04 (\"Продолжай работу над изменениями\"): the doc merge he put first, merge-the-docs-the-bridge-and-its-interfaces-carry, left the active set on 2026-12-04 as archive/2026-12-04-merge-the-docs-the-bridge-and-its-interfaces-carry with 4 of 4 rows closed, so the rest his word named is lifted and this change's live-draft rows take their turn.",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T05:20:25Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf"
+    }
+  ]
+}

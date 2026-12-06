@@ -2,10 +2,9 @@ package manager
 
 import (
 	"context"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // TestTheCenterAnswersTheDoorAnAdapterIsGiven is the compile-time half of 5.2 stated as

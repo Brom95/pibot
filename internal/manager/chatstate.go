@@ -1,6 +1,9 @@
 package manager
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // ChatState is the centre's record of one chat: which project the reader is working
 // in, which agent session that chat is bound to, and how the reader wants the status
@@ -29,26 +32,84 @@ import "sync"
 type ChatState struct {
 	mu sync.Mutex
 
-	Dir                       string  `json:"dir"`
-	Session                   string  `json:"session"`
-	StatusLineEnabled         bool    `json:"statusLineEnabled"`
-	StatusLineShowState       bool    `json:"statusLineShowState"`
-	StatusLineShowProject     bool    `json:"statusLineShowProject"`
-	StatusLineShowContext     bool    `json:"statusLineShowContext"`
-	StatusLineShowTokens      bool    `json:"statusLineShowTokens"`
-	StatusLineShowSession     bool    `json:"statusLineShowSession"`
-	StatusLinePositionState   string  `json:"statusLinePositionState"`
-	StatusLinePositionProject string  `json:"statusLinePositionProject"`
-	StatusLinePositionContext string  `json:"statusLinePositionContext"`
-	StatusLinePositionTokens  string  `json:"statusLinePositionTokens"`
-	StatusLinePositionSession string  `json:"statusLinePositionSession"`
-	Cadence                   Cadence `json:"cadence"`
+	Dir                       string `json:"dir"`
+	Session                   string `json:"session"`
+	StatusLineEnabled         bool   `json:"statusLineEnabled"`
+	StatusLineShowState       bool   `json:"statusLineShowState"`
+	StatusLineShowProject     bool   `json:"statusLineShowProject"`
+	StatusLineShowContext     bool   `json:"statusLineShowContext"`
+	StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+	StatusLineShowSession     bool   `json:"statusLineShowSession"`
+	StatusLinePositionState   string `json:"statusLinePositionState"`
+	StatusLinePositionProject string `json:"statusLinePositionProject"`
+	StatusLinePositionContext string `json:"statusLinePositionContext"`
+	StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+	StatusLinePositionSession string `json:"statusLinePositionSession"`
+	// The two elements a project's work adds. Their visibility is a pointer, not a bool: a chat document
+	// written before these elements existed holds no field for them, and an absent field is not a choice the
+	// reader made to hide something. A nil here means "this chat never chose", and the answer to that is the
+	// default every other element starts at.
+	StatusLineShowChange       *bool  `json:"statusLineShowChange"`
+	StatusLineShowProgress     *bool  `json:"statusLineShowProgress"`
+	StatusLinePositionChange   string `json:"statusLinePositionChange"`
+	StatusLinePositionProgress string `json:"statusLinePositionProgress"`
+	// The part a published status adds. Its visibility is a pointer for the same reason those two work
+	// elements are: a chat document written before this element existed holds no field for it, and an absent
+	// field is not a reader who asked for it to be hidden.
+	StatusLineShowPublished     *bool   `json:"statusLineShowPublished"`
+	StatusLinePositionPublished string  `json:"statusLinePositionPublished"`
+	Cadence                     Cadence `json:"cadence"`
+	// HandoffSpentAt is when this bridge answered each order the agent side placed for a next session, keyed
+	// by the identity of the record entry it read (row 4.4 of bridge-doors-and-session-handoff, design decision 7).
+	// It rides the chat record rather than a cache file beside it: the fact is about this conversation, and a
+	// bridge restart hands the conversation - and the orders it has already answered - over. A chat that never
+	// ordered anything writes no field for it.
+	HandoffSpentAt map[string]int64 `json:"handoffSpentAt,omitempty"`
+}
+
+// SpentHandoff answers whether this bridge already ended one host and raised another for the order one record
+// entry of this chat carries, and when it did that.
+func (c *ChatState) SpentHandoff(entryID string) (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.HandoffSpentAt[entryID]
+	if !ok || at <= 0 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(at), true
+}
+
+// LatestHandoffSpent answers the most recent act for this chat, which is what a chain of orders is measured
+// against: an order read while the previous act still stands inside the window is refused.
+func (c *ChatState) LatestHandoffSpent() (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var newest int64
+	for _, at := range c.HandoffSpentAt {
+		if at > newest {
+			newest = at
+		}
+	}
+	if newest <= 0 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(newest), true
+}
+
+// NoteHandoffSpent records the act against the entry it answered, so one order ends one host however many times
+// the same entry is read back.
+func (c *ChatState) NoteHandoffSpent(entryID string, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.HandoffSpentAt == nil {
+		c.HandoffSpentAt = map[string]int64{}
+	}
+	c.HandoffSpentAt[entryID] = at.UnixMilli()
 }
 
 // Cadence names how the stream of a run reaches a chat: each finalised block as a message of its own,
-// or the blocks gathered into the 30-second windows the bridge grew first. The two names are also what
-// the settings menu sends, so they are a contract with the interface and not a detail of the package
-// that reads them.
+// or the blocks gathered into a window of 15 or of 30 seconds. The names are also what the settings menu
+// sends, so they are a contract with the interface and not a detail of the package that reads them.
 type Cadence string
 
 const (
@@ -56,9 +117,15 @@ const (
 	// block that follows it. This is what a chat gets when it chose nothing: the reader asked for the
 	// block, not for a window, and asked that a run be visible while it works.
 	CadenceEachBlock Cadence = "eachBlock"
+	// CadenceWindows15 gathers the interim blocks into 15-second windows. The reader asked for a
+	// second window length on 2026-12-03 and chose the shape himself - a third choice in the delivery
+	// submenu - so a window's length is a cadence a chat holds rather than a figure the bridge keeps.
+	CadenceWindows15 Cadence = "windows15"
 	// CadenceWindows gathers the interim blocks into 30-second windows, which is how the bridge
 	// delivered before the reader asked for the block to be the delivery unit. It stays reachable
-	// because a long run reads better in windows to some readers, and because it is the way back.
+	// because a long run reads better in windows to some readers, and because it is the way back. Its
+	// stored name is unchanged: a chat that chose it before a shorter window existed still means the
+	// 30 seconds it chose then.
 	CadenceWindows Cadence = "windows"
 )
 
@@ -68,14 +135,32 @@ const CadenceDefault Cadence = CadenceEachBlock
 
 // Cadences is the order a menu lists the cadences in.
 func Cadences() []Cadence {
-	return []Cadence{CadenceEachBlock, CadenceWindows}
+	return []Cadence{CadenceEachBlock, CadenceWindows15, CadenceWindows}
+}
+
+// Window answers in wall-clock terms what this cadence gathers before it sends: the length of the window,
+// and whether it gathers one at all. The delivery bridge reads the answer instead of keeping a figure of
+// its own (internal/ui/telegram/bot.go), so every window the centre lists - 15 seconds, 30 seconds, a
+// length not yet imagined - reaches the running chat through that one line, and the chat the reader chose
+// it for is the only one it moves.
+func (c Cadence) Window() (time.Duration, bool) {
+	switch c {
+	case CadenceWindows15:
+		return 15 * time.Second, true
+	case CadenceWindows:
+		return 30 * time.Second, true
+	default:
+		// CadenceEachBlock, and any name the centre does not know: the blocks are already messages of
+		// their own, so there is no window to hold a reply open for.
+		return 0, false
+	}
 }
 
 // ParseCadence resolves a name the menu sent. An unknown name is reported rather than absorbed into the
 // default, because a settings press that names no cadence is a bug worth seeing.
 func ParseCadence(name string) (Cadence, bool) {
 	switch Cadence(name) {
-	case CadenceEachBlock, CadenceWindows:
+	case CadenceEachBlock, CadenceWindows15, CadenceWindows:
 		return Cadence(name), true
 	default:
 		return "", false
@@ -93,6 +178,15 @@ const (
 	ElementContext StatusElement = "context"
 	ElementTokens  StatusElement = "tokens"
 	ElementSession StatusElement = "session"
+	// The change an OpenSpec project's work stands on, and the share of that change's task rows closed. They
+	// are two elements rather than one: a reader who wants the figure without the name of a long change is
+	// not made to take both, and a reader who wants the name is not made to read a number beside it.
+	ElementChange   StatusElement = "change"
+	ElementProgress StatusElement = "progress"
+	// What an extension published for this chat: a status it asked the bridge to hold rather than a message it
+	// sent. It is its own element because the centre's run state and a published status say different things
+	// about the same chat, and one is never drawn over the other.
+	ElementPublished StatusElement = "published"
 )
 
 // StatusElements is the canonical order of the elements: the order a menu lists them
@@ -100,19 +194,25 @@ const (
 // openings is a menu a reader presses the wrong row of, so the order is part of the
 // rule rather than an accident of how a map happens to iterate.
 func StatusElements() []StatusElement {
-	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession}
+	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress, ElementPublished}
 }
 
-// ParseStatusElement resolves a name a menu or a command sent. An unknown name is
-// reported rather than answered with a default: a settings press that names no element
-// is a bug worth seeing, not one to absorb.
+// ParseStatusElement resolves a name a menu or a command sent, out of the canonical order
+// StatusElements lists: the name a row carries and the name a setting resolves are one name,
+// so an element cannot join the list a reader is shown and stay unreachable to the door that
+// keeps his choice. An unknown name is reported rather than answered with a default: a
+// settings press that names no element is a bug worth seeing, not one to absorb.
+// The resolver reads the canonical list rather than spelling its own, because a second list is
+// where that gap opens - measured 2026-12-03 on a reader's press of Published status -> off,
+// refused with "the parts it holds are state, project, context, tokens, session, change,
+// progress, published" while the resolver refused the last of the names it had just printed.
 func ParseStatusElement(name string) (StatusElement, bool) {
-	switch StatusElement(name) {
-	case ElementState, ElementProject, ElementContext, ElementTokens, ElementSession:
-		return StatusElement(name), true
-	default:
-		return "", false
+	for _, held := range StatusElements() {
+		if held == StatusElement(name) {
+			return held, true
+		}
 	}
+	return "", false
 }
 
 // StatusPosition is where an element sits relative to the run's streamed output.
@@ -167,6 +267,42 @@ func NewChatState() *ChatState {
 		c.SetPosition(el, StatusLineDefaultPosition)
 	}
 	return c
+}
+
+// SettleElementDefaults gives an element the chat never chose the default every element starts at, and leaves
+// a choice the chat did make alone. It is called when a document is read: a field an older writer never held
+// is not a reader who asked for the element to be hidden, and the next write of the document carries one shape.
+func (c *ChatState) SettleElementDefaults() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, el := range StatusElements() {
+		switch el {
+		case ElementChange:
+			if c.StatusLineShowChange == nil {
+				yes := StatusLineDefaultVisible
+				c.StatusLineShowChange = &yes
+			}
+			if c.StatusLinePositionChange == "" {
+				c.StatusLinePositionChange = string(StatusLineDefaultPosition)
+			}
+		case ElementProgress:
+			if c.StatusLineShowProgress == nil {
+				yes := StatusLineDefaultVisible
+				c.StatusLineShowProgress = &yes
+			}
+			if c.StatusLinePositionProgress == "" {
+				c.StatusLinePositionProgress = string(StatusLineDefaultPosition)
+			}
+		case ElementPublished:
+			if c.StatusLineShowPublished == nil {
+				yes := StatusLineDefaultVisible
+				c.StatusLineShowPublished = &yes
+			}
+			if c.StatusLinePositionPublished == "" {
+				c.StatusLinePositionPublished = string(StatusLineDefaultPosition)
+			}
+		}
+	}
 }
 
 // IsEnabled reports whether this chat's status line is on.
@@ -250,6 +386,21 @@ func (c *ChatState) Visible(el StatusElement) bool {
 		return c.StatusLineShowTokens
 	case ElementSession:
 		return c.StatusLineShowSession
+	case ElementChange:
+		if c.StatusLineShowChange == nil {
+			return StatusLineDefaultVisible
+		}
+		return *c.StatusLineShowChange
+	case ElementProgress:
+		if c.StatusLineShowProgress == nil {
+			return StatusLineDefaultVisible
+		}
+		return *c.StatusLineShowProgress
+	case ElementPublished:
+		if c.StatusLineShowPublished == nil {
+			return StatusLineDefaultVisible
+		}
+		return *c.StatusLineShowPublished
 	default:
 		return StatusLineDefaultVisible
 	}
@@ -271,6 +422,12 @@ func (c *ChatState) SetVisible(el StatusElement, visible bool) bool {
 		c.StatusLineShowTokens = visible
 	case ElementSession:
 		c.StatusLineShowSession = visible
+	case ElementChange:
+		c.StatusLineShowChange = &visible
+	case ElementProgress:
+		c.StatusLineShowProgress = &visible
+	case ElementPublished:
+		c.StatusLineShowPublished = &visible
 	default:
 		return false
 	}
@@ -294,6 +451,12 @@ func (c *ChatState) Position(el StatusElement) StatusPosition {
 		stored = c.StatusLinePositionTokens
 	case ElementSession:
 		stored = c.StatusLinePositionSession
+	case ElementChange:
+		stored = c.StatusLinePositionChange
+	case ElementProgress:
+		stored = c.StatusLinePositionProgress
+	case ElementPublished:
+		stored = c.StatusLinePositionPublished
 	default:
 		return StatusLineDefaultPosition
 	}
@@ -321,6 +484,12 @@ func (c *ChatState) SetPosition(el StatusElement, pos StatusPosition) bool {
 		c.StatusLinePositionTokens = value
 	case ElementSession:
 		c.StatusLinePositionSession = value
+	case ElementChange:
+		c.StatusLinePositionChange = value
+	case ElementProgress:
+		c.StatusLinePositionProgress = value
+	case ElementPublished:
+		c.StatusLinePositionPublished = value
 	default:
 		return false
 	}

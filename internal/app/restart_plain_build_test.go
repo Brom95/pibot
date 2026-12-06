@@ -19,11 +19,11 @@ import (
 // runs. The installer must not appear in it: a self-restart rebuilds the binary and asks the init
 // system for the restart, and nothing else.
 func TestTheSelfRestartRebuildsPlainlyAndRestartsTheServiceDirectly(t *testing.T) {
-	script := plainRestartScript("/home/brom/storage/Projects/personal/pibot")
+	script := plainRestartScript("/home/brom/storage/Projects/personal/pibot", "/home/brom/.local/bin/pibot")
 
 	for _, want := range []string{
 		`cd "/home/brom/storage/Projects/personal/pibot"`,
-		`go build -o "$HOME/.local/bin/pibot" .`,
+		`go build -o "/home/brom/.local/bin/pibot" .`,
 		`systemctl --user restart pibot.service`,
 	} {
 		if !strings.Contains(script, want) {

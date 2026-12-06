@@ -486,11 +486,11 @@ func TestEveryReasonForATextChoosesTheFramePiReadsItIn(t *testing.T) {
 
 	// A process the bridge ended itself at the reader's tap is woken with the standing words about that,
 	// and with the reader's own ask inside them: the ask is his wording, so it travels as the reason.
-	command, _, err = l.frame(conv, agent.Prompt{Purpose: agent.PurposeSelfWake, Reason: "«продолжай»"})
+	command, _, err = l.frame(conv, agent.Prompt{Purpose: agent.PurposeSelfWake, Reason: "keep going"})
 	if err != nil || command["type"] != "prompt" {
 		t.Fatalf("the self-restart wake-up was framed as %v (err %v)", command, err)
 	}
-	if message, _ := command["message"].(string); !strings.Contains(message, SelfWakeNotice) || !strings.Contains(message, "«продолжай»") {
+	if message, _ := command["message"].(string); !strings.Contains(message, SelfWakeNotice) || !strings.Contains(message, "keep going") {
 		t.Fatalf("the self-restart wake-up came out as %q, want the standing wake-up words carrying the reader's ask", message)
 	}
 

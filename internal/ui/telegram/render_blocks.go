@@ -76,8 +76,7 @@ func IsReportFooterBlock(block map[string]any) bool {
 	if block == nil || block["type"] != "details" {
 		return false
 	}
-	sum, _ := block["summary"].(string)
-	return sum == ReportSummary
+	return RichTextPlain(block["summary"]) == ReportSummary
 }
 
 // FoldReportFooters keeps one report footer per message, not one per report
@@ -147,7 +146,7 @@ func CollapseWorkingBlocks(blk map[string]any) map[string]any {
 		return nil
 	}
 	kind, _ := blk["type"].(string)
-	summary, _ := blk["summary"].(string)
+	summary := RichTextPlain(blk["summary"])
 	working := kind == "details" && (strings.Contains(summary, ThinkingHeading) || strings.Contains(summary, ToolSummaryPrefix))
 	if !working {
 		if nested, ok := blk["blocks"].([]map[string]any); ok {
@@ -200,7 +199,7 @@ func BlockContentKey(block map[string]any) string {
 	}
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("%T:%v", block["type"], block["text"]))
-	if sum, ok := block["summary"].(string); ok && sum != "" {
+	if sum := RichTextPlain(block["summary"]); sum != "" {
 		sb.WriteString("|sum:")
 		sb.WriteString(sum)
 	}
@@ -332,7 +331,10 @@ func RenderBatchBlock(block *contract.Block, paragraphLimit int) (map[string]any
 		if line == "" {
 			return nil, false
 		}
-		return ReportFooterBlock(ToTelegram(line)), true
+		// The line is this interface's own sentence, or wording the agent side already spoke. A rich block carries
+		// text as written, so no MarkdownV2 escape belongs here; the other report-footer door reaches the same plain
+		// text through ProseRichText, which takes the escapes back out.
+		return ReportFooterBlock(line), true
 	case contract.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {
@@ -392,7 +394,12 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		omitted int
 		full    int
 	)
-	add := func(text string) {
+	// The language of the code this call carries, named by what the call says and by nothing else: the tool it
+	// runs for a shell or a JavaScript call, the file it names for one that carries a file's text. A call the
+	// renderer cannot place leaves the block with no language - see code_language.go.
+	callLanguage := CodeLanguage(name, call)
+	resultLanguage := ResultCodeLanguage(name, call)
+	add := func(text, language string) {
 		text = strings.TrimSpace(text)
 		if text == "" {
 			return
@@ -414,11 +421,14 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		// chat 123456789 on 2026-11-10, where the reader said the escapes made the tool output unreadable).
 		// Prose goes through ToTelegram and then through ProseRichText, which takes the escapes back out;
 		// a code block has no second pass to undo them, so it never gets the first one.
-		nested = append(nested, RichBlockPreformatted("", kept))
+		nested = append(nested, RichBlockPreformatted(language, kept))
 	}
 
+	// The name of the tool stands in the summary line, and the collapsed body starts at the arguments: a body
+	// whose first line repeats the name the reader has already read says the tool's name twice, and the reader
+	// said so about the stream on 2026-11-16.
 	if call != "" && call != name {
-		add(call)
+		add(strings.TrimPrefix(call, name+"\n"), callLanguage)
 	}
 	var shape ToolResultShape
 	shapeRead := false
@@ -437,7 +447,7 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 			// A result that repeats the payload adds nothing the block is not showing already.
 			result = ""
 		}
-		add(result)
+		add(result, resultLanguage)
 		if shapeRead && shape.OutputFileSet && shape.OutputFile != "" {
 			// The result named where it keeps its own whole text. That pointer is the agent
 			// side's, and the block passes it on as the agent side spoke it.
@@ -469,14 +479,21 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	}
 	// The name and the state are kept apart by brackets, at the reader's choice on 2026-11-10: a space
 	// between them let the collapsed line read as one phrase, with the state sounding like part of the
-	// tool's name («bash ⏳ выполняется»). A details summary is a plain string in the rich block, so what
-	// is written here is what the reader sees - no markdown layer reads these brackets away.
+	// tool's name (the state word stood there in Russian when the reader said so; today it is an icon). The summary of a details block is rich text in the transport's own
+	// schema (InputRichBlockDetails.summary is RichText), so the tool's name is carried as a bold run and the
+	// rest as plain text: the collapsed line says which tool, and the eye lands on the name.
 	return map[string]any{
 		"type":    "details",
-		"summary": ToolSummaryPrefix + name + " [" + state + "]",
+		"summary": RichTextSummary(ToolSummaryPrefix, name, " ["+state+"]"),
 		"blocks":  nested,
 		"is_open": true,
 	}, true
+}
+
+// RichTextSummary is the collapsed line of a details block: the plain words around the tool's name, and the
+// name itself as a bold run.
+func RichTextSummary(before, name, after string) []any {
+	return []any{before, map[string]any{"type": "bold", "text": name}, after}
 }
 
 // fitBlockText keeps as much of one text as one message of this transport carries, and reports the

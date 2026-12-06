@@ -1,0 +1,77 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The change is carried to its close: 28 of 28 rows closed, openspec validate --strict passes with no issues, go test ./internal/... exits 0 over 10 packages. What is left is the reader's word: archive the change, and restart the bridge so the payload split reaches the live process (the running binary was built at 15:30:41, before commit ba14b31).",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/list.go",
+        "internal/ui/telegram/render_markdown.go",
+        "internal/ui/telegram/list_numbering_test.go"
+      ],
+      "notes": [
+        "ParseListItem reads only a one-digit marker today, so items from 10 on fall into prose and formatLine eats their number.",
+        "ListRun has no start number yet; the value an item carries comes from its position today."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/render_prose.go",
+        "internal/ui/telegram/markdown_entities.go",
+        "internal/ui/telegram/emphasis.go",
+        "internal/ui/telegram/render_markdown.go",
+        "internal/ui/telegram/code_language.go"
+      ],
+      "notes": [
+        "ProseRichText today receives text that already went through ToTelegram (MarkdownV2-escaped) and then strips markers - the row asks for the opposite order: resolve raw markdown into runs once, so call sites must stop passing ToTelegram output into it.",
+        "The run shapes already minted by ProseRichText are {\"type\":\"bold\",\"text\":...} plus plain strings; the new resolver must keep that shape or the payload validator in bot_test.go (assertValidRichMessage) and the HTML renderer both need changing.",
+        "EmphasisSpans already applies the CommonMark intraword rule for underscores, which is what protects user_name and _x_ - reuse it, do not rewrite the rule.",
+        "render_markdown.go RichListBlock calls ProseRichText(resolve(text)) per item: the same resolver is the one place both prose and list items go through."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/rich_inline.go",
+        "internal/ui/telegram/rich_inline_test.go",
+        "internal/ui/telegram/markdown_entities.go",
+        "internal/ui/telegram/emphasis.go",
+        "internal/ui/telegram/render_prose.go"
+      ],
+      "notes": [
+        "Row 4.1 left the resolver standing beside the old path: InlineRich reads raw markdown into runs (bold from ** and *, italic/underline through EmphasisSpans, a longer marker winning at the same column, a marker glued to a backslash refused by unescapedMatch), and no call site uses it yet.",
+        "A code span must join inlineKinds as the kind that wins first and whose inner text is never scanned for markup - EmphasisSpans already refuses spans overlapping codeRe, which is the same shield the stripping path used; do not re-implement it.",
+        "The transport's run shapes are in the cached docs: RichTextCode.text, RichTextUrl {text, url}, RichTextMarked.text, RichTextMathematicalExpression has only {expression} and no text field at all - a mistake there is a 400 from the transport, not a wrong glyph.",
+        "The wiring trap repeats from row 4.1: the prose call sites feed ProseRichText text already escaped by ToTelegram; switching them to InlineRich means dropping ToTelegram from those sites, and the HTML rung of the redraw ladder must keep working on the same run dictionaries."
+      ]
+    },
+    "7.1": {
+      "files": [
+        "internal/telegram/limits.go",
+        "internal/telegram/limits_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/render_markdown.go",
+        "openspec/changes/render-agent-markdown-whole-in-telegram/design.md"
+      ],
+      "notes": [
+        "The budgets live in internal/telegram/limits.go (MessageTextMaxLen = 4096) and the guard is TestTelegramImposedBudgetsAreDeclaredHere at internal/telegram/limits_test.go:13; the rich renderer's own limit is bot.go:4670, richTextLimit = telegram.MessageTextMaxLen - len(ProseMarker).",
+        "Read the numbers from the Telegram pages before writing the assertion: reference/ is gitignored (.gitignore line 1), so its saved pages are local; design.md's quotes are the tracked record.",
+        "Measured 2026-11-16 while rows 5.1-5.4 were written: the block loop enforces no cap on list nesting (ListRun.Depth) and no cap on the paragraphs a quotation mints (flushQuote in render_markdown.go) - grep finds no depth or paragraph-count check."
+      ]
+    },
+    "7.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/render_markdown.go",
+        "internal/ui/telegram/statusline_parts.go"
+      ],
+      "notes": [
+        "No block-level split exists: a rich message is sent whole by sendRichOnce, and only plain text passes through Chunk(tgText, telegram.MessageTextMaxLen) at bot.go:1944, 5160 and 5177.",
+        "A split must carry the statusline decoration on the first send only, and must not strand a footer: StripStatusLine / StripStatusLineWhen remove EVERY footer block wherever it sits, which is what keeps a draft that appends past its footer from growing one footer per update.",
+        "Since row 5.2 an answer can carry a divider of its own, so a split must never cut between the statusline paragraph and the divider under it: StripStatusLineWhen reads that pair by position (see TestABoundaryIsRecognisedByPositionNotByBeingTheOnlyDivider)."
+      ]
+    }
+  }
+}

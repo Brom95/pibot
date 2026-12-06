@@ -1,0 +1,122 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "All six rows closed with measured evidence; the change is finished work waiting on the reader's named word to archive.",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T17:16:15Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:54:47Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "blocked",
+        "reason": "Two of three rows are closed and committed (2c2f88b): the rules text names the way to a hidden tool and no tool name of this repository, and the surface-budget check was rewritten red-then-green (fail 1 with all eleven names standing in the rules, then tests 310, pass 310, fail 0). Row 2.1 is blocked from this side: its Verify line wants a pi process that began after the rewritten rules copy was written at 14:53, and the counts door reads only the process that calls it - this session is resumed under a transcript that records the older loadout (registered 11, declared 11, hidden 0). The reading belongs to the reader: he said he will start the new process himself. In that process one call to the surface-counts question answers it, and the row closes there.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T12:10:12Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the lifting of the block on row 2.1",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T12:35:18Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "paused",
+        "reason": "All six rows are closed and openspec validate --strict passes; what remains is the archive, which waits on the reader's named word, so this change is not what the machine should be pushing on.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T13:27:36Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "the assertion today loops over DEFERRED plus every non-direct door and accepts a hit in a declared door description or in the rules file (line 139); with zero declared doors only the rules file can satisfy it, which is what forced the eleven-name list in",
+        "pi warns ONCE when neither tool_search nor codemode is active, which is why the old assertion exists; on this machine codemode is always active, so naming the finding call in the rules is enough for a session to reach a hidden door",
+        "ALL and DEFERRED are built at the top of the file from the extension inventory; RULES_FILE is defined at line 55"
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "the paragraph to replace begins \"A session of this machine runs with `codemode` as its only way to call a tool\" and names openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, openspec_project, openspec_install_state, openspec_install_update, service_journal, restart_own_host, agent_surface",
+        "the next paragraph names agent_surface again for the installed-to-source map: keep the fact, drop the name",
+        "rule 3 names the review-agent-tools skill and the workbench extension: those are not doors of the hidden set, leave them",
+        "a sentence carrying a measurement survives a trim (agent-tool-review), and the figures above are that measurement"
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-environment/agent-env.sh"
+      ],
+      "notes": [
+        "a resumed session keeps the loadout recorded in its transcript (measured 2026-11-18 in the process restarted for row 2.2 of the previous change), so the reading must come from a process started after the install",
+        "bash tools/agent-environment/agent-env.sh install --repo-dir <checkout> writes .pi/agent/AGENTS.md and prints installed; the root ./install.sh refuses to run from under the bridge",
+        "the install half is measured: agent-env.sh install wrote .pi/agent/AGENTS.md at 14:53, 13156 bytes, and a file diff against tools/agent-rules/AGENTS.md prints IDENTICAL; ./install.sh --check says installed",
+        "the live half is not measured: the counts door answers only about the process that calls it, and this session was resumed, so it reports 11 of 11 declared from its own transcript loadout",
+        "a nested measurement attempt was tried and failed: pi --print --no-session asked to call the counts door once was killed by a 420-second timeout and printed nothing, so do not repeat that shape at that length - a fresh session of the reader is the cheaper reading",
+        "what a new process must answer to close the row: registered 11 doors of this extension, 0 declared, 11 hidden, plus the rules text naming tool_search as the way"
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/codemode-mode-notice.test.mjs"
+      ],
+      "notes": [
+        "the seam is the fake pi host workbench.wiring.test.mjs builds near line 441 (registerTool plus on capturing handlers); this fixture adds getSettings, getAllTools, getActiveTools and setActiveTools, which pi exposes and workbench.ts already reaches for through runtime checks near line 2900",
+        "the three counts come from deps.sessionToolInventory(), the same reading the surface-counts door refuses to print one half of; reuse it instead of writing a second inventory reading",
+        "the run-start handler in activate() already returns a message object with customType, content, display and details for the work briefing - that is the shape pi injects, and one handler returns one message, so the notice rides its own subscription",
+        "one notice per process belongs on WorkState beside briefedFor, not in a module-level variable, so a test can drive two runs and see the second answer quietly"
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-visibility.test.mjs"
+      ],
+      "notes": [
+        "activate() calls buildTools(deps, host, work) with three arguments near line 2895; the mode is the fifth parameter, and this repository's name for the script-only mode is codemode-only while pi's setting value is the string only",
+        "the harness reading is pi.getSettings().codemode.mode, the same call pi's own codemode extension makes (dist/extensions/codemode/index.js line 11); a host that answers no getSettings keeps today's behaviour, so the wiring tests whose fake host carries only registerTool still get eleven deferred doors",
+        "the plain-tools fixture asserts the four doors deferred by hand at their own definitions: agent_surface, openspec_install_state, openspec_install_update, openspec_project"
+      ]
+    },
+    "3.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "pi hides the declarations of active DIRECT tools in mode only, not of deferred ones (prepareCodemodeLoadout in dist/extensions/codemode/tool.js near line 284), so a door the model-side finding call loads is declared in full: the withdrawal removes the finding call itself, not what it loads",
+        "the removal goes through pi.setActiveTools with the declared set read from pi.getActiveTools() and filtered; docs/extensions.md says calling it inside before_agent_start has the same effect as editing that run's selected tools",
+        "the way assertion splits the rules text on end-of-sentence punctuation and needs one sentence carrying both searchTools and /shell|bash/i; the paragraph to edit begins 'A session of this machine runs with' and is the one row 1.2 rewrote",
+        "the installed copy is written by: bash tools/agent-environment/agent-env.sh install --repo-dir /media/brom/storage/Projects/personal/pibot; the root ./install.sh refuses to run from under the bridge"
+      ]
+    }
+  }
+}

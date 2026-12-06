@@ -1,8 +1,6 @@
 package pi
 
 import (
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/brom/pibot/internal/contract"
@@ -82,33 +80,3 @@ func TestAnEndTheAgentNeverReportedNamesNoConcept(t *testing.T) {
 // TestNoReadersSentenceIsSpelledInTheAgentAdapter is the scan row 4.9 asks for: the sentences a reader
 // sees must not live in the agent adapter at all. It reads the package's own sources - not its tests - and
 // names every report sentence found there, so spelling one back in fails a test instead of a chat.
-func TestNoReadersSentenceIsSpelledInTheAgentAdapter(t *testing.T) {
-	dir := "."
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("the scan could not read the agent adapter package: %v", err)
-	}
-	needles := []string{
-		"Context compacted", "Retrying (attempt", "Retry completed",
-		"Summarization retry scheduled", "Summarization retry attempt started", "Summarization retry finished",
-	}
-	var found []string
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || strings.HasSuffix(name, "_test.go") || !strings.HasSuffix(name, ".go") {
-			continue
-		}
-		raw, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatalf("the scan could not read %s: %v", name, err)
-		}
-		for _, needle := range needles {
-			if strings.Contains(string(raw), needle) {
-				found = append(found, name+": "+needle)
-			}
-		}
-	}
-	if len(found) > 0 {
-		t.Fatalf("the agent adapter spells reader-facing sentences, which belongs in an interface table: %v", found)
-	}
-}

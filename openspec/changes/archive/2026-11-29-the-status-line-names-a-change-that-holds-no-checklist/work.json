@@ -1,0 +1,34 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-29",
+    "set_at": "2026-11-29T07:28:22Z",
+    "set_by": "agent",
+    "holder": "01a21de7-5eb9-72f1-b007-ba9d43130088",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/openspec/workstate.go",
+        "internal/manager/chatwork.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The skip stands at internal/openspec/workstate.go:283-287 - a change directory whose tasks.md cannot be read is continued past. The drawing already carries the no-checklist case: WorkChange.HasChecklist (internal/manager/chatwork.go:42), the wording that prints no share when it is false (internal/ui/telegram/wording.go:1194), and the status line's progress part gated on HasChecklist (internal/ui/telegram/bot.go:3737). The fix belongs in the reading."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "install.sh"
+      ],
+      "notes": [
+        "Measured 2026-11-29 on this machine: `go version -m ~/.local/bin/pibot` - build vcs.revision=10a11730ec7ccbe24b450e79739d71d275b8cbfd, vcs.time=2026-11-25T19:03:38Z; the tree stands at 604d46f dated 2026-11-28, and cadbfa7 of that day added `planningRoots` - the reading that finds the planning roots of the units standing under a bound directory. The chat is bound to /media/brom/storage/Projects/personal/pibot_project, which holds no openspec/ of its own, so a bridge without that reading finds no change and draws neither name nor counts."
+      ]
+    }
+  }
+}

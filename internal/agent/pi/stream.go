@@ -216,6 +216,12 @@ func ToolActionFromEvent(ev map[string]any) (ToolAction, bool) {
 	if id, ok := ev["toolCallId"].(string); ok {
 		action.CallID = strings.TrimSpace(id)
 	}
+	// The call that made this one is named by the event and by nothing else: pi assigns a nested call an
+	// id of its own ("<caller id>/<n>"), and reading a parent out of that shape would be reading a
+	// numbering scheme this adapter does not own.
+	if parent, ok := ev["parentToolCallId"].(string); ok {
+		action.ParentCallID = strings.TrimSpace(parent)
+	}
 	if summary := ToolActionSummary(ev["args"], toolActionSummaryMaxLen); summary != "" {
 		action.Summary = summary
 	}

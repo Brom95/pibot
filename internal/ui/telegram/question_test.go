@@ -9,8 +9,8 @@ import (
 // interface will ever render: the payload Telegram has to carry stays inside its own byte ceiling, and
 // the words of an option never become a key.
 func TestQuestionKeysCarryNoOptionTextAndStayInsideTheCeiling(t *testing.T) {
-	longOption := strings.Repeat("выбранный вариант ответа ", 8)
-	rows, err := QuestionRows("1234567890", []string{longOption, "recommended one", "third"}, "recommended one", "Откажусь ответить")
+	longOption := strings.Repeat("chosen answer option ", 8)
+	rows, err := QuestionRows("1234567890", []string{longOption, "recommended one", "third"}, "recommended one", "Refuse to answer")
 	if err != nil {
 		t.Fatalf("a question with ordinary words was refused by the layout: %v", err)
 	}
@@ -22,7 +22,7 @@ func TestQuestionKeysCarryNoOptionTextAndStayInsideTheCeiling(t *testing.T) {
 		if len(data) > 64 {
 			t.Fatalf("row %d carries %d bytes of callback data, Telegram accepts 64", i, len(data))
 		}
-		if strings.Contains(data, "выбранный") || strings.Contains(data, "recommended") || strings.Contains(data, "Откажусь") {
+		if strings.Contains(data, "chosen") || strings.Contains(data, "recommended") || strings.Contains(data, "Refuse") {
 			t.Fatalf("row %d carries the words of an option in its key: %q", i, data)
 		}
 	}
@@ -44,7 +44,7 @@ func TestQuestionKeysCarryNoOptionTextAndStayInsideTheCeiling(t *testing.T) {
 // than a question that is refused out loud: a key Telegram drops would leave the reader staring at a
 // question with no buttons and a run that never resumes.
 func TestAQuestionKeyTooLongForTelegramIsNamedRatherThanSent(t *testing.T) {
-	_, err := QuestionRows(strings.Repeat("9", 70), []string{"a"}, "", "Откажусь ответить")
+	_, err := QuestionRows(strings.Repeat("9", 70), []string{"a"}, "", "Refuse to answer")
 	if err == nil {
 		t.Fatalf("a callback payload longer than 64 bytes was accepted, and Telegram would drop the buttons")
 	}

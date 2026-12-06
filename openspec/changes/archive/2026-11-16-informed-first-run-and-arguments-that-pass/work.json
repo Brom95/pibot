@@ -1,0 +1,110 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The briefing returns null twice today: no active change, and an active change with no open rows (workBriefing). Write the fixture first and read the failure."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Same code path as 1.1, the second null. Do not invent a next row for a checklist with none open."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The quiet text lives in core.briefingText or beside it; the 700-character bound and the printed length are the measurement this row leaves for the note."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "work.briefedFor is the one-per-session guard; the no-root case is locateRoot's reason, which already returns before the briefing."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The harness refuses the call before our code sees it: the schema lists action in required. Read the parameters object, not the execute body."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "The core builds argv per action; the batch path answers each element under its heading. The refusal for neither argument must name both, and cliRuns must stay 0."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "validate renders argv already; strict is one more argument that renders --strict and nothing else."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "walk() and classify() already know 'openspec read by shell'; the door side is a count of calls whose tool name starts with openspec_. Print both for the window and the session."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "openspec/changes/informed-first-run-and-arguments-that-pass/research-doors-and-shell-2026-11-16.md"
+      ],
+      "notes": [
+        "The archived note's numbers to compare against are 416 calls / 38 wasted / 29 shell readings, from tools/measure/session-scan.mjs over the 2026-11-14 transcripts."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "openspec/changes/informed-first-run-and-arguments-that-pass/work.json"
+      ],
+      "notes": [
+        "The record is written by the door's note action, never by hand; the preflight then reads it back and the next-task answer quotes it."
+      ]
+    },
+    "6.2": {
+      "files": [
+        "tools/agent-extensions/",
+        "tools/agent-skills/",
+        "tools/measure/",
+        "internal/"
+      ],
+      "notes": [
+        "The four runners are node --test tools/agent-extensions/, node --test tools/agent-skills/, node --test tools/measure/, go test ./... . Quote each count from its own run, and ask the strict validation through row 3.2's door."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh"
+      ],
+      "notes": [
+        "Both installers take --check. The extension has four declared files; the skills six. Nothing differing and nothing missing is the answer to quote."
+      ]
+    }
+  }
+}

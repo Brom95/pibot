@@ -1,0 +1,104 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The change is proposed and its five rows carry their context; the apply step (code under tools/measure and tools/agent-extensions, tests written first) is what comes next.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T19:47:03Z",
+    "set_by": "agent",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "The class to change is the pattern at line 41 of session-scan.mjs: it matches a reading verb plus any path under openspec/(changes|specs). Planning names to require instead: tasks.md, proposal.md, design.md, spec.md under a capability directory, work.json.",
+        "Line 49 of the same file already names tasks.md in a class of its own, so naming files in the pattern is this file's established practice, not a new idea; the file's header comment at line 15 says its test pins the classifiers that were sighted failing.",
+        "Measured over this session's transcript for the before/after comparison: 36 commands touch an OpenSpec path and name no planning file, 123 name a planning file - and that 123 over-counts because a name appears in commit messages and git log patterns too. Quote both as bounded, never as totals.",
+        "The requirement being held to is 'A claim about a tool carries where its number can be re-run' in the agent-tool-review spec: it promises two numbers, doors called and the shell readings they were to replace."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "classify(call, result) at line 261 decides the wasted classes from the tool result; the shape to recognise is a count question (grep -c, test, a negated grep) whose stdout says zero - the answer is the number, not an error.",
+        "In the last-80 window only two of the nine are real mistakes: an edit whose anchor text was not in the file (#3104) and a guarded openspec validate run in the shell (#3167). Four are the path-classifier false positives (#3137, #3142, #3143, #3155), one is a grep -c expecting zero (#3164).",
+        "Two entries in that window are calls with no result recorded because the run was still in flight (#3113, #3183); keep them out of the wasted count too, and say so in the test name.",
+        "Do not solve this by telling the writer to append '|| true': that hides real failures, which is why the reading comes from the result rather than from the author's intent.",
+        "This row also took the second class from row 1.1 out of the wasted list: a read of a document no door answers is not a repeat of a door's question, so it prints in its own line only. The rule object carries repeatOfADoorCall: false and wastedReason() honours it.",
+        "Every bash result the harness writes ends with a line 'Command exited with code N'. A rule that reads the last line as the answer reads that trailer instead of the count, which is why eight expected absences first counted as nothing. The trailer is filtered before the last line is read.",
+        "wastedReason(call, result, inFlight) is now the single place the wasted classes are decided: report() and the per-window count both call it, so a class cannot be fixed in one place and left broken in the other."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-addrow.test.js"
+      ],
+      "notes": [
+        "The insert point is computed inside renderAddRow in openspec-core.js; the existing tests pin the row's number, its indent and the refusal of an unknown group, and pin nothing about where in the file the row goes - that is why the defect survived.",
+        "The insert point wanted: the end of the named group's block - the heading, its row lines and their deeper-indented continuation lines, up to the next heading or the next row.",
+        "Put a hand-written comment line inside a group in the fixture: it proves the write touches only the block it was asked to extend and leaves the reader's own lines where they are.",
+        "Sighting count for the report: three times in a month; in the change before this one the checklist had to be rewritten whole through the door to fix it by hand.",
+        "Fourth and fifth sighting of this defect, both on 2026-11-18: the change before this one needed its checklist rewritten whole because a row asked for the second group landed under the third, and in THIS change the door put row 1.2 under the second group's heading too, so the checklist here was rewritten whole as well.",
+        "A related defect found while writing this row: the work door reads a row-to-row dependency out of the row's own text, so a Verify line that quotes the CLI's mismatch warning - which names a row number inside it - is read as a dependency on that row. The preflight then refused to hand out this row. Keep the warning described rather than quoted in any Verify line, and if a closed row's evidence needs the exact text, keep it in the evidence and expect the preflight to say nothing about a closed row.",
+        "What was actually broken in the middle-group insert was smaller than the explore note guessed: the row did land inside the named group, but the insert took the blank line away from the heading that follows, gluing «## 3.» under a Verify line. The number rule was the half that produced «3.2 1.2 ...».",
+        "The group choice now lives in placeRow(groups, spec, title) beside renderAddRow: it reads a leading «N.M» out of the title, strips it, honours it when the call named no group, and refuses when it names a different one. renderAddRow keeps the writing. A function that both chooses and writes had cc 35 in the linter, which is how the split was found.",
+        "The three-group fixture in openspec-addrow.test.js is what the older single-group fixture could never show: a group in the middle of the file and a hand-written line inside it. Keep that shape when extending this file."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "The refusal sentence lives in workbench.ts - grep for 'is a question the openspec tools answer' to find it, and grep the same phrase across tools/agent-extensions/*.test.* to find the test that pins it today.",
+        "Widen that existing test rather than adding a new one, and put the sentence in the refusal answer rather than in a tool description: the surface budget is 30 593 characters over 7 doors against a bound of 34 000, and a refusal costs only the run that already made the mistake.",
+        "The requirement being widened is 'A shell run of a covered question meets the tool pointer first' in openspec-workflow-access.",
+        "The leak is found anywhere in the line, so the block takes the whole line: in the real sighting the openspec verb stood at the END, and what was lost stood before it (git add, git commit, git log). Wording that says 'chained after the guarded verb' would describe the opposite of what happened - the refusal says 'chained to'.",
+        "The list of lost commands is built by splitting the line on ; & |, which is naive about quoting: a commit message containing && would come out as two commands that never existed. The refusal is advice for a human-shaped reader, not a record to act on - nothing (a retry, an undo) should be built on that list.",
+        "workbench.wiring.test.mjs counts journal lines by prefix over one handler session ('a shell run of openspec validate was blocked' must appear once). A second chained fixture reusing the same verb breaks that count; use another covered verb (status was chosen) when adding a chained case."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "openspec/changes/counters-name-what-they-count/research-session-analysis-2026-11-18.md",
+        "tools/measure/session-scan.mjs",
+        "tools/measure/tool-surface.mjs"
+      ],
+      "notes": [
+        "The numbers to keep visible for comparison: 3183 calls with 1602 bash, 233 door calls against 88 printed shell readings, 9 wasted in the last 80, 7 nested runs, and the surface figure 30 593 characters over 7 doors (about 7648 tokens) against the 34 000 bound.",
+        "Do not delete the old numbers: the note is the comparison a later review reads, and a corrected number with nothing beside it teaches nothing.",
+        "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note.",
+        "The session-wide histogram ('calls in the session, by tool') is new with this row. The 2026-11-17 figure '1602 bash of 3183' was not reproducible from the report at all, only read out of the file by other means, so a re-taken reading had nothing to sit beside.",
+        "tools/measure/tool-surface.mjs is the surface figure as a script rather than as a budget test's assertion. It counts the same four parts (description, parameter descriptions, guidelines, snippet) that measure() in tools/agent-extensions/tool-surface-budget.test.mjs counts; keep the two in step when a door's text changes, or a note and the bound disagree.",
+        "A live transcript moves under the reading: three runs of one command over the same file answered 3342, 3358, 3360 calls. Quote a re-taken number with its call count, and never compare a window across two moments - compare one snapshot read by two instruments."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/measure/prose-shape.mjs",
+        "tools/measure/prose-shape.test.mjs"
+      ],
+      "notes": [
+        "Sighted three times, the last on 2026-11-18 while measuring this session's own analysis report: the chain matched across a sentence boundary, joining «сообщения коммитов» (end of one sentence) with «Открыл изменение» (start of the next).",
+        "Both words are terms of our trade, not канцелярит: «сообщение» is a message, and «изменение» is an OpenSpec change. The previous change's work record carries the same sighting for «изменение» and says why it was not stopped: stopping it would also hide «внесение изменений», which is the shape the tell exists to find.",
+        "Wanted shape: a chain is a chain only inside one sentence, and the stop list grows only from a sighting where the term is unmistakable. The chain is built over match positions today, with nothing about sentence ends in it.",
+        "The first two fixtures I wrote for this row passed without any change to the instrument: they were invented wording, and the detector never chained those particular words. The row became measurable only when the fixture was copied out of the report that produced the sighting (the phrase 'сообщения коммитов. Открыл изменение' from /tmp/pibot-analysis-report-v1.md). Read the failing text out of the file, do not write it from memory.",
+        "The sentence break lives in endsSentence(gap): terminator, then whitespace, then the start of a sentence (a capital, a quote or a dash), so a dot inside a number or in 'т. д.' does not break a run. verbalNounTell builds runs over match positions; the RU_GENITIVE_STACK half of the same tell is not sentence-bounded - no sighting of a stack crossing a sentence end yet, so it was left alone.",
+        "Risk recorded: 'несовпадени' is an ordinary Russian word, not a proper noun of this tooling. If a later report needs it marked as padding, this stop hides that case. It was added because the sighting in the 2026-11-18 report named the strict check's own warnings about a row number and its group heading.",
+        "VERBAL_NOUN_STOPS now carries a comment naming the sighting behind each recent addition; the list is where the next false positive should be fixed, and 'изменение' stays out of it on purpose so that 'внесение изменений' remains markable."
+      ]
+    }
+  }
+}

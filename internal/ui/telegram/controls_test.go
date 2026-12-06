@@ -32,18 +32,18 @@ func TestAControlMarkNamesTheStateTheReaderIsKeeping(t *testing.T) {
 // TestAMarkedControlCarriesItsMarkInFrontOfItsOwnWords pins where the mark sits: in front of the control's own
 // words, so the words a reader taps stay the option's words, and no mark is glued into the middle of a label.
 func TestAMarkedControlCarriesItsMarkInFrontOfItsOwnWords(t *testing.T) {
-	kept := MarkedControl("Строка состояния", true)
-	skipped := MarkedControl("Строка состояния", false)
-	if kept != "\u2611 Строка состояния" {
+	kept := MarkedControl("Status line", true)
+	skipped := MarkedControl("Status line", false)
+	if kept != "\u2611 Status line" {
 		t.Fatalf("a kept switch reads %q", kept)
 	}
-	if skipped != "\u2610 Строка состояния" {
+	if skipped != "\u2610 Status line" {
 		t.Fatalf("a switch the reader left reads %q", skipped)
 	}
 	if StripChoiceMark(kept) != StripChoiceMark(skipped) {
 		t.Fatalf("the mark changed what the control names: %q against %q", StripChoiceMark(kept), StripChoiceMark(skipped))
 	}
-	if got := StripChoiceMark(kept); got != "Строка состояния" {
+	if got := StripChoiceMark(kept); got != "Status line" {
 		t.Fatalf("stripped of its mark the control reads %q, want its own words back", got)
 	}
 }

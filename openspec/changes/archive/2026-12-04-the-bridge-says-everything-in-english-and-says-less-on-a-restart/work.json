@@ -1,0 +1,277 @@
+{
+  "goal": null,
+  "tasks": {
+    "6.1": {
+      "files": [
+        "internal/ui/telegram/system_sentence_once_test.go"
+      ],
+      "notes": [
+        "Measured pair, live journal: chat 123456789 carries `bot: send chat 123456789 method=sendRichMessage notify=false outcome=taken` twice at 2026-12-04 06:07:41 and twice at 06:09:06 (journalctl --user -u pibot.service, window 2026-12-04 05:40:00-06:12:00 UTC, 20 matches read).",
+        "The mechanism that can answer this was built the same day: InterimDelivery, BatchRun.Owed and the two doors' account in internal/ui/telegram/cadence.go and bot.go, archived as 2026-12-04-the-run-stream-stays-live-and-each-block-is-sent-once.",
+        "A system sentence here is one the bridge composes for the chat - a notice, a refusal, a status line - not a block of the run's working text.",
+        "Premise corrected by row 6.2 (closed 2026-12-04): the pair this row was written against - 06:07:41 and 06:09:06 - is one door splitting one oversized draft into two parts, not a system sentence sent twice.",
+        "The test this row writes must stand on two doors of one run holding the same sentence (the draft-closing door and the window door, or a notice door and the window door), not on a counted pair of send lines.",
+        "The journal cannot supply the fixture: bot: send chat names no content (row 6.2's reading). The fixture is a chat state built in the test, and the row's evidence names the doors it put the sentence in."
+      ]
+    },
+    "6.2": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The reader named this shape on his own messages 42 seconds before his ask: journal id=988564709, 2026-12-04 06:23:41, «это особенно видно в сообщении о том, что сессия будет перезагружена».",
+        "Read the window with the journal tool (action=find, unit pibot.service, pattern 'bot: send chat', then the same window unfiltered for the witnesses) rather than a shell grep."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/cadence.go"
+      ],
+      "notes": [
+        "Rejected in design.md decision 4: a de-duplicating filter over outgoing text - identical text twice is legitimate for two blocks of one run, and a filter hides the door instead of naming it."
+      ]
+    },
+    "6.4": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The reboot and wake sentences stand at internal/ui/telegram/wording.go:561-565; the reboot control sentences at 500-501."
+      ]
+    },
+    "6.5": {
+      "files": [
+        "internal/ui/telegram/render_blocks_test.go"
+      ],
+      "notes": [
+        "The two sites, measured 2026-12-04: internal/ui/telegram/bot.go:5719 (`{\"type\":\"paragraph\",\"text\":ToTelegram(line)}`) and internal/ui/telegram/render_blocks.go:334 (`ReportFooterBlock(ToTelegram(line))`).",
+        "Fixture text: the sentence the reader named (journal id=988564709) rendered through bot.go:5719 - the reboot notice is where he saw the escapes, and its current wording is internal/ui/telegram/wording.go:561-565, which carries full stops the MarkdownV2 escape hides as `\\.`.",
+        "The repository already states the upstream fact: render_blocks.go:415 and rich_inline.go:11 say the rich API reads no MarkdownV2 inside a rich block."
+      ]
+    },
+    "6.6": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/render_blocks.go"
+      ],
+      "notes": [
+        "The MarkdownV2 doors that must keep escaping: bot.go:2158, bot.go:5782, bot.go:5799, menu_screen.go:64, and the entity conversion in markdown_entities.go:23.",
+        "Existing tests over ToTelegram and the menu redraw ladder must not change their verdict."
+      ]
+    },
+    "6.7": {
+      "files": [
+        "internal/ui/telegram/render_prose.go"
+      ],
+      "notes": [
+        "The repair step is UnescapeRichText at internal/ui/telegram/render_prose.go:46, the last step of ProseRichText.",
+        "The reading is the call sites of ToTelegram in rich paths: grep over internal/ui/telegram after 6.6 landed."
+      ]
+    },
+    "6.8": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/manager/selfwake.go"
+      ],
+      "notes": [
+        "The sentences: RebootIssued (wording.go:500) `всё, что он успел написать, придёт`; RebootAlreadyUnderway (501); ReportSelfRestartEnded (561); ReportSelfRestartWakeUp/WakeUpAgo/WakeOwed/WakeBlocked (562-565).",
+        "Measured 2026-12-04: `grep -rn 'ReportSelfRestartEnded' internal/` answers the table entry and no sender outside it.",
+        "The journal side of the same facts: `pibot: self-restart wake-up of chat=123456789 is spent ... 3h42m28s after the ask` and `... owed again: ... unit pibot.service, the control is systemctl --user restart pibot.service` (2026-12-02 18:51:02 and 16:06:39)."
+      ]
+    },
+    "6.9": {
+      "files": [
+        "internal/ui/telegram/selfrestart_wording_test.go"
+      ],
+      "notes": [
+        "The controls the reader can act on are named in the unit this installer writes: PIBOT_SYSTEMD_UNIT and PIBOT_RESTART_CONTROL (install.sh).",
+        "Rejected in design.md decision 6: keeping the advice because it was true when written."
+      ]
+    },
+    "6.10": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/manager/selfwake.go",
+        "internal/ui/telegram/selfrestart_wording_test.go",
+        "internal/ui/telegram/selfrestart_owed_wording_test.go",
+        "internal/ui/telegram/selfrestart_relay_test.go"
+      ],
+      "notes": [
+        "The sentences are English by then (row 6.13 landed before this one only in wording, not in order - this row rewrites the English text 6.13 produced, or is worked after 6.13).",
+        "The wording tests of the change `the-self-restart-wake-up-opens-its-session` must keep their verdict with the new text.",
+        "The owed line's control travels as a value: emitSelfWakeOwedReport now takes it from selfWakeUnitNames, which never answers empty - a unit that predates the record gets the fallback wording that names /reboot.",
+        "RebootBinaryNotRebuilt ends in a space because Failure() concatenates Sentence(code) + reason with no separator of its own; the other refusal phrases in this table already carry their own separator (RestartFailed, FailedStatuslineOption).",
+        "Row 6.13 moves these sentences to English; the ban lists TestTheRebootNoticeCarriesOnlyWhatTheReaderCanActOn holds are already English, so the guard is the gate that rewrite has to pass.",
+        "Live wording lands with the rebuilt binary: pibot.service ran the artifact dated 09:12 while this row was worked."
+      ]
+    },
+    "6.11": {
+      "files": [
+        "pibot/internal/ui/telegram/../../.pi extensions"
+      ],
+      "notes": [
+        "Measured duplicate: `self-restart: armed: the host ends at this run's settle ...` appears twice at 2026-12-02 15:08:48 - bare, and as `pibot: pi stderr pid=1866871: self-restart: armed: ...` (journalctl --user -u pibot.service --since 2026-12-02T00:00:00 --grep self-restart, 9 lines read).",
+        "The rule that already stands: `An agent-side journal line is written where a reader of the stream exists` (diagnostic-journal), settled by the change archived 2026-12-03 the-agent-extensions-stop-writing-into-the-readers-terminal.",
+        "The unit whose line this is lives in the extension this repository installs: its journal helper (journalForSession) and the self-restart arm line it writes stand in tools/agent-extensions - the row's files entry `pibot/internal/ui/telegram/../../.pi extensions` was written wrong and names nothing; this note is the correction, and the row's own reading names the file it touched."
+      ]
+    },
+    "6.12": {
+      "files": [
+        "internal/agent/pi/client.go",
+        "internal/manager/selfwake.go"
+      ],
+      "notes": [
+        "Rejected in design.md decision 7: stripping the bridge's `pi stderr` prefix instead - the prefix is what names the process the line came from.",
+        "Fresh act used for the re-count: armed 11:57:12, host ended at the settle 11:57:31, wake-up driven 11:57:33, on the daemon rebuilt at 11:51 (md5 60bc02c95e9181dbe1c05ecdb5bd3340).",
+        "The count that closed the row is over the extension's own line: 1 copy of the armed sentence, 0 lines of re-printed tail, 1 exit record naming the process.",
+        "The journal cannot show the wording a reader got (emit agent_report carries Text empty, bot: send chat names no content) - that gap is row 6.19's subject, not this one."
+      ]
+    },
+    "6.13": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/wording_report_test.go",
+        "internal/ui/telegram/wording_stop_test.go"
+      ],
+      "notes": [
+        "Measured 2026-12-04: wording.go carries 84 Cyrillic lines; DaemonRestarted (433) is already English.",
+        "Statusline phrases are in the table too: StatuslineArrivalJoined `передано в ран` (544)."
+      ]
+    },
+    "6.14": {
+      "files": [
+        "internal/agent/live.go",
+        "internal/agent/pi/sessions.go",
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/protocol.go",
+        "internal/app/restart.go",
+        "internal/contract/run_ending.go",
+        "internal/manager/manager.go",
+        "internal/manager/ports.go",
+        "internal/manager/selfwake.go",
+        "internal/manager/warm_commands.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/render_blocks.go",
+        "internal/ui/telegram/tool_result_shape.go",
+        "internal/ui/telegram/menu_screen.go",
+        "internal/ui/telegram/session_keys.go",
+        "internal/ui/telegram/layout.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "The file list is the reading `grep -rlP '[\\x{0400}-\\x{04FF}]' --include='*.go' . | grep -v '_test\\.go$'` taken 2026-12-04; re-take it before the row closes and quote the difference.",
+        "Quoted reader words inside a comment (the reader's rulings dated in the comment) are reader's words: keep them and name them in the row's evidence."
+      ]
+    },
+    "6.15": {
+      "files": [
+        "internal/ui/telegram",
+        "internal/manager",
+        "internal/agent/pi"
+      ],
+      "notes": [
+        "Measured 2026-12-04: `grep -rP '[\\x{0400}-\\x{04FF}]' --include='*_test.go' . | wc -l` answers 397 lines in 109 files; the densest are bot_test.go (20), wording_report_test.go (18), emergency_stop_test.go (18), wording_stop_test.go (17), tool_call_block_test.go (14).",
+        "The named exception is the translator's reader-to-agent direction and the reply-to-the-reader tests: a fixture that stops holding the reader's language stops testing the direction it names."
+      ]
+    },
+    "6.16": {
+      "files": [
+        "install.sh",
+        "tools/agent-environment/agent-env.sh"
+      ],
+      "notes": [
+        "A refusal a reader cannot read is a refusal he cannot act on - the installer's `--allow-restart` refusal and the `--rehearse` refusal are both read at a terminal.",
+        "The installer's own tests (the suite that answered 26 pass 0 fail on 2026-12-03) keep their verdict against the new text."
+      ]
+    },
+    "6.17": {
+      "files": [
+        "openspec/specs/agent-message-streaming/spec.md"
+      ],
+      "notes": [
+        "Measured 2026-12-04: `grep -rlP '[\\x{0400}-\\x{04FF}]' openspec/specs/` names this file only.",
+        "The spec is edited through a delta of this change, not by hand: the delta already written for telegram-bridge carries no Cyrillic, and the text here is example text inside a requirement."
+      ]
+    },
+    "6.18": {
+      "files": [
+        "internal",
+        "install.sh",
+        "tools"
+      ],
+      "notes": [
+        "The deploy figures are untouched by this change: install.sh's DRAIN_WINDOW_SECONDS and DRAIN_STOP_MARGIN_SECONDS, the unit's TimeoutStopSec, and every cadence or window figure the reader fixed on 2026-12-04."
+      ]
+    },
+    "6.19": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "Measured 2026-12-04 over the window 2026-12-01T00:00:00 onward: 3836 send lines (bot: send chat), 78 rich payload split lines, 527 send pairs within one second, 81 of them with a split line within 6 seconds behind them. The remaining 446 cannot be read either way, because the send line names no content (row 6.2's reading).",
+        "The account that can name what a send carried already exists: InterimDelivery ordinals and BatchRun.Owed, written by the change archived 2026-12-04-the-run-stream-stays-live-and-each-block-is-sent-once.",
+        "The line stays one line per send and does not carry the reader's words wholesale: it names the kinds of block and the ordinals, the way the refusal line bot: rich delivery refused already names kinds."
+      ]
+    },
+    "6.20": {
+      "files": [
+        "internal/app/restart.go",
+        "internal/app/rebuild_target_test.go",
+        "internal/app/restart_plain_build_test.go",
+        "internal/app/restart_emergency_test.go"
+      ],
+      "notes": [
+        "Measured 2026-12-04 over the reader's own /restart at 11:08:13: the transient unit pibot-restart-1796371693 carried the argument \"$HOME/.local/bin/pibot\", and systemd logged «Invalid environment variable name evaluates to an empty string: HOME/.local/bin/pibot» - the build step ran as go build -o \"\" . with exit 0.",
+        "The artifact the service starts from is named by ExecStart=/home/brom/.local/bin/pibot and by /proc/<MainPID>/exe; it kept the date 2026-12-04 09:12 across that act, so the restart line's promise (the service will come back up on the rebuilt binary) was not kept.",
+        "Red first over the code as committed (HEAD in a throw-away worktree): the rebuild target \"$HOME/.local/bin/pibot\" is not an absolute path. The suite was green on it because restart_plain_build_test.go:26 pinned the shell spelling.",
+        "The fix reads the artifact from the running process (installedArtifactPath(os.Executable)) and refuses the restart when it cannot be named; the artifact travels to the unit as the argument it already was.",
+        "Not live yet: pibot.service still runs the 09:12 artifact; the fix lands at the next restart of the unit."
+      ]
+    },
+    "6.21": {
+      "files": [
+        "internal/ui/telegram/wording_codes_test.go",
+        "internal/ui/telegram/wording_centre_scan_test.go",
+        "internal/agent/pi/report_concept_test.go",
+        "internal/ui/telegram/draft_only_blocks_test.go"
+      ],
+      "notes": [
+        "The reader named these three shapes as the extra ones on 2026-12-04 (the question 'Какие тесты считать лишними и удалить?' he answered by choosing all three options). The rules the cuts rest on stand in 'What a test is held to' of pi-workbench/skills/working-with-code/SKILL.md: one use case is guarded by the one test that states it; a test states a presence and no test is written for an absence; a guard holding a sentence a tool prints, not the use case that sentence states, is not kept. The line drawn and kept for the next session: guards over a boundary the specs state stay - architecture_test.go's arrow checks, TestTheCentreBuildsNoTelegramKeyboardOrKey, TestTheWordsTheAgentIsAskedWithNeverReachAChat, and internal/config/leftover_translator_section_test.go, which is the named scenario of requirement 'The runtime configuration file has one authority' and states what the loader does, not what it no longer does."
+      ]
+    },
+    "6.22": {
+      "files": [
+        "openspec/changes/the-bridge-says-everything-in-english-and-says-less-on-a-restart/tasks.md",
+        "internal/ui/telegram/send_content_record.go",
+        "internal/telegram/posted_sha.go"
+      ],
+      "notes": [
+        "The live confirmation rows 6.13 and 6.19 both flagged as 'not live yet' is measured here; the restart that made it live came from a deferred systemd unit, not from the armed self-restart path, so no 'self-restart: armed' line stands in the window.",
+        "The wake-up ran on the owed ask left by the 11:57:12 act (marker a7892f9ee8008368.wake.json, attempt 2), and the ask its marker carries names row 6.12 - a step commit c37262c already proved. An owed ask has no way to say it was paid by other means; named, not worked.",
+        "Staging the artifact with go build to a sibling path plus mv onto /home/brom/.local/bin/pibot avoids writing into the inode the running process is executing (the practice analyses/2026-11-21 records)."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T06:23:30Z",
+      "set_by": "the reader",
+      "reason": "the reader's word of 2026-12-04 06:05:42 (journal id=988564708) named the work - move the project completely to English, fix the escaping in some system messages and their double delivery, strip the reboot message of its extra and outdated advice; the explore reading was put in front of him with its numbers (540 Cyrillic lines in 126 go files, the two rich-block escaping sites, the doubled sends at 06:07:41 and 06:09:06, the doubled self-restart journal line), and his word of 2026-12-04 'Продолжай' carries it on. His own word 'полностью' answers the language question he was asked: the bridge's reader-facing sentences go English with the rest of the project; the agent's answers to him in this session stay natural Russian by the machine's standing rule."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: the reader's word of 2026-12-04 06:05:42 (journal id=988564708) named the work - move the project completely to English, fix the escaping in some system messages and their double delivery, strip the reboot message of its extra and outdated advice; the explore reading was put in front of him with its numbers (540 Cyrillic lines in 126 go files, the two rich-block escaping sites, the doubled sends at 06:07:41 and 06:09:06, the doubled self-restart journal line), and his word of 2026-12-04 'Продолжай' carries it on. His own word 'полностью' answers the language question he was asked: the bridge's reader-facing sentences go English with the rest of the project; the agent's answers to him in this session stay natural Russian by the machine's standing rule.",
+      "at": "2026-12-04",
+      "set_at": "2026-12-04T06:23:30Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23f02-0a0e-708b-8c89-120fbeb93cdf"
+    }
+  ]
+}

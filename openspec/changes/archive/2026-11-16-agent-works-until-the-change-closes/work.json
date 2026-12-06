@@ -1,0 +1,91 @@
+{
+  "goal": null,
+  "tasks": {
+    "5.2": {
+      "files": [
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "openspec/changes/agent-works-until-the-change-closes/research-work-state-2026-11-15.md"
+      ],
+      "notes": [
+        "The test prints the briefing's length; the research note is where that number has to be quoted, beside the calls it replaces.",
+        "The bound is 700 characters; the measured length for a change of four rows is 571."
+      ]
+    },
+    "11.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "A source edit leaves the installed copy behind until the installer runs; --check reads exactly that gap and answers in the installer's own language - quote its line, do not translate it.",
+        "Only a NEW pi process loads an installed extension; the running session keeps the tools it started with."
+      ]
+    },
+    "11.2": {
+      "files": [
+        "openspec/changes/agent-works-until-the-change-closes/work.json",
+        "tools/agent-extensions/openspec-core.js",
+        "internal/openspec/workstate.go"
+      ],
+      "notes": [
+        "The record is written by the door's own note action, never by hand: hand-writing it is the drift the file exists to prevent.",
+        "core.WORK_FILE and the Go leaf name the same file, openspec/changes/<change>/work.json, so the agent's door and the reader's status line read one record.",
+        "staleWorkEntries prunes an entry when its row closes, so the record names the rows that are still open and nothing else."
+      ]
+    },
+    "11.3": {
+      "files": [
+        "openspec/changes/agent-works-until-the-change-closes/research-work-state-2026-11-15.md",
+        "tools/measure/session-scan.mjs"
+      ],
+      "notes": [
+        "The before-side counts come from session-scan over sessions written before this door existed; the after-side session counts land only in a process that loads the installed extension, and the note says so rather than implying they were measured.",
+        "A measurement command that greps openspec paths is itself counted as a shell read of planning files by the scanner - name that when quoting the after side."
+      ]
+    },
+    "11.4": {
+      "files": [
+        "ARCHITECTURE.md",
+        "architecture_test.go"
+      ],
+      "notes": [
+        "The package table and the guard row are two spellings of one fact: the guard's row for a leaf is `imports: nil`, and the table renders that as no imports.",
+        "internal/app's arrow row is the only one that names internal/openspec - the root maps the reading into the centre's projection, and no layer below it touches the leaf."
+      ]
+    },
+    "11.5": {
+      "files": [
+        "tools/agent-extensions/",
+        "tools/agent-skills/",
+        "internal/"
+      ],
+      "notes": [
+        "Every suite's number is quoted from the run that closed the row, not from an earlier one: the counts move as rows close.",
+        "Strict validation is asked through openspec_query action=validate with this change named."
+      ]
+    },
+    "11.6": {
+      "files": [
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "A live test that assumes how many changes a repository holds open breaks when the repository closes one: assert at least one, then assert the per-change facts and the three-door sum.",
+        "The three doors are aboutNote + aboutProposal + aboutNone, and their sum must equal the number of change directories read."
+      ]
+    },
+    "11.7": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-skills/openspec-pipeline/SKILL.md",
+        "tools/agent-skills/openspec-artifact-writing/SKILL.md",
+        "tools/agent-environment/check.sh"
+      ],
+      "notes": [
+        "A rule the machine reads lives in an installed copy, not only in the repository's source: check.sh answers installed or differs, and differs means a session is reading the older words.",
+        "The evidence of a closed row names the red it measured, so the order the rule states is checkable after the fact."
+      ]
+    }
+  }
+}

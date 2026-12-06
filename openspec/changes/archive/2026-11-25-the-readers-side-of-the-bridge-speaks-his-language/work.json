@@ -1,0 +1,92 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 2.1",
+    "at": "2026-11-25",
+    "set_at": "2026-11-25T17:13:02Z",
+    "set_by": "agent",
+    "holder": "01a212b9-88a6-7717-ba95-262844078856",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/translator/install.sh",
+        "tools/translator/installer.test.mjs"
+      ],
+      "notes": [
+        "Model to follow: tools/agent-extensions/install.sh (record lines installedPath<TAB>sha256<TAB>sourcePath, --check counts, refusal to touch a live unit it would restart). The GGUF is already on the machine at /home/brom/Models/hy-mt3/Hy-MT3-1.8B-Q4_K_M.gguf; the runner binary at /home/brom/.unsloth/llama.cpp/llama-server (b12588, backend CUDA)."
+      ]
+    },
+    "1.2": {
+      "files": [],
+      "notes": [
+        "Numbers from the explore probe through the same binary and model: 0.705 s for 91 characters, 2.58 s for a 100-word paragraph (ru->en), 2.04 s for 45 words (en->ru)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go"
+      ],
+      "notes": [
+        "Hy-MT3 card instruction: Translate the following text into <Language>. Note that you should only output the translated result without any additional explanation: then the source text. The GGUF has no chat template (/props chat_format Content-only), so the bridge composes it."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/translator_wiring_test.go"
+      ],
+      "notes": [
+        "Hook points measured while exploring: bot.go:2609 sendAgentPrompt (the single door to pi) and bot.go:2603, which sends \"/\"+cmd and must stay untouched."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/translator_wiring_test.go"
+      ],
+      "notes": [
+        "sendAnswerBlocks is the single funnel for answer text, so one hook covers every answer path rather than four."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/config/config.go",
+        "internal/config/config_test.go"
+      ],
+      "notes": [
+        "Config is read from pibot.json (internal/config/config.go, ConfigFileName). Nothing in the config named a language before this change: symbol search for Language over internal/config answered no match."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/translator_wiring_test.go"
+      ],
+      "notes": [
+        "No retry loop by design (decision 4): the reader's message is already waiting."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "BACKLOG.md"
+      ],
+      "notes": [
+        "F5 asked for seconds per thousand words before choosing a quantisation; this row carries the number instead of a guess."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/translate/translate.go",
+        "internal/translate/translate_test.go"
+      ],
+      "notes": [
+        "The reader's word of 2026-11-25: the translator applies to prose and questions only. A slash command is the bridge's own speech; a lone word is not prose; a message whose content is one fenced block holds nothing to translate. Each would cost a round trip to the service for no gain."
+      ]
+    }
+  }
+}

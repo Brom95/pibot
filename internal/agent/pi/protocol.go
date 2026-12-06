@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -79,6 +80,15 @@ func PromptCommand(message string, images []ImageContent) map[string]any {
 // instead)." A reader's slash command therefore never travels this way - the caller decides that, and
 // TestTheSteerCommandCarriesNoExtensionCommandAndNoPromptTemplate holds this builder to carrying nothing
 // but the reader's own text.
+// SteeringModeCommand is pi's set_steering_mode frame, which says how many of the messages waiting in
+// its steering queue enter at one boundary. pi's own default is one-at-a-time (docs/settings.md of the
+// installed release), so a reader who speaks twice while one step is still going would have his second
+// text wait for a boundary after the first; docs/rpc-commands.md describes the boundary as the point
+// where the current turn's tool calls have finished and the next model request has not been made.
+func SteeringModeCommand(mode string) map[string]any {
+	return map[string]any{"type": "set_steering_mode", "mode": mode}
+}
+
 func SteerCommand(message string, images []ImageContent) map[string]any {
 	return map[string]any{
 		"type":    "steer",
@@ -185,6 +195,14 @@ type ToolAction struct {
 	// when the arguments are known. It is surfaced verbatim in the stream so the
 	// chat sees the complete tool call, not just a human-friendly hint.
 	Raw string
+	// ParentCallID is pi's id for the call that made this one, when another call made it: the id the
+	// calling tool was running under when this call began. pi names it on the same event as the call
+	// itself ("parentToolCallId"; dist/core/nested-tool-calls.js of the installed 1.5.2 bundle emits it
+	// on every tool_execution_* event of a call made through ctx.executeTool, which is how a codemode
+	// script reaches the other tools). It is read out of that field and never inferred from the shape of
+	// CallID: "<parent>/<n>" is pi's own numbering, and a parent read from a spelling is a parent guessed.
+	// Empty for a call the agent asked for, and for an event that named none.
+	ParentCallID string
 	// Result is the finished call that closed this action, once the run reported one.
 	// It stays nil while the call is open, and it is set only by the pairing in
 	// tool_result.go - never by the tool name.
@@ -521,7 +539,7 @@ func ClosingAskCommand(message string) map[string]any {
 // carries stopReason "pending", and Pi does not persist pending assistant messages in the session
 // JSONL - so a session reopened after the daemon died contains nothing about the turn the restart cut,
 // and the agent resumes as if nothing had happened.
-const RestartNotice = "[pibot] The bridge restarted your process while this session was working. The turn that was cut is not in your record: re-read the files and the state you need before continuing."
+const RestartNotice = agent.HarnessPromptTag + " The bridge restarted your process while this session was working. The turn that was cut is not in your record: re-read the files and the state you need before continuing."
 
 // SelfWakeNotice is the prompt the bridge hands a session whose own process ended by an accepted
 // self-restart ask. It differs from RebootNotice in who moved: there the bridge's process was replaced and
@@ -532,7 +550,7 @@ const RestartNotice = "[pibot] The bridge restarted your process while this sess
 //
 // It is a prompt rather than a notice carried onto another message, because there is no other message: at a
 // self-restart the conversation's work is what is unfinished, and the reader is not going to type "continue".
-const SelfWakeNotice = "[pibot] You ended yourself: the reader's tap was accepted, this session's host shut down at its run's settle, and the bridge is waking you back up. Nothing else moved - the bridge's process, its unit and every other chat are the processes they were. One line to the chat naming this wake-up and what was reloaded is owed before the work resumes, and then continue where you stopped: the machine's rules file names the one reading that says where the work stood. A step that a commit and a closed task already prove is not done a second time."
+const SelfWakeNotice = agent.HarnessPromptTag + " You ended yourself: the reader's tap was accepted, this session's host shut down at its run's settle, and the bridge is waking you back up. Nothing else moved - the bridge's process, its unit and every other chat are the processes they were. One line to the chat naming this wake-up and what was reloaded is owed before the work resumes, and then continue where you stopped: the machine's rules file names the one reading that says where the work stood. A step that a commit and a closed task already prove is not done a second time."
 
 // SelfWakeNoticeWithAsk carries the ask the marker held - the reader's own words, written by the process that
 // ended - in front of the agent that is being woken. The ask is not reworded here: it is what the reader said,
@@ -544,6 +562,21 @@ func SelfWakeNoticeWithAsk(ask string) string {
 		return SelfWakeNotice
 	}
 	return SelfWakeNotice + " The ask that marker carries, in the words it was written in: " + named
+}
+
+// StartNextSessionNotice frames the command one run ordered for the session that comes after it (row 4.3 of
+// bridge-doors-and-session-handoff). Two things are fixed here and neither is the command: the frame begins with
+// this bridge tag, because the extension on the other side of the pipe has only that to tell a run the bridge
+// opened from one the reader opened (agent.HarnessPromptTag, row 3.4 of work-resumes-on-the-readers-word), and
+// the ordered words travel exactly as the run wrote them - they are its own decision about what its successor
+// should begin with, and rewording them here would put this package words of the run. The sentence names the
+// session that ordered the act, so the fresh process can say where its first instruction came from.
+func StartNextSessionNotice(command string, orderedFrom string) string {
+	named := strings.TrimSpace(orderedFrom)
+	if named == "" {
+		return agent.HarnessPromptTag + " The session that ended ordered this session to begin with its work, in the words it wrote: " + command
+	}
+	return agent.HarnessPromptTag + " The session " + named + " ended and ordered this session to begin with its work, in the words it wrote: " + command
 }
 
 // CarryRestartNotice puts the restart notice in front of a message the agent is about to receive, and
@@ -697,24 +730,54 @@ func ClosingAskForUnexecutedCallNamed(name string) string {
 	// sentence only said the name was unknown and left the agent to rediscover the script form.
 	what := "call a tool this session does declare, or write the final message the reader is waiting for."
 	if inner := nestedToolScriptName(name); inner != "" {
-		what = "a tool of that shape is reached from inside a codemode script, as tools." + inner + "({ ... }), not as a call of its own; or write the final message the reader is waiting for."
+		if codemodeCarriesToolName(inner) {
+			what = "a tool of that shape is reached from inside a codemode script, as tools." + inner + "({ ... }), not as a call of its own; or write the final message the reader is waiting for."
+		} else {
+			// The shape says how a script addresses a tool; it says nothing about whether a tool of that inner
+			// name is one a script declares. Measured 2026-11-18: the one-underscore strip kept a second underscore
+			// and offered tools._read, a call the harness does not have, and the run wrote the same call three times
+			// in one session. What a script can call is answered by the readings inside the script, so the ask points
+			// at them rather than inventing a form.
+			what = "the shape is how a codemode script addresses a tool, but this bridge knows no script that declares one of that inner name, and it says nothing about what else a script can call. Or write the final message the reader is waiting for."
+		}
+	} else if codemodeCarriesToolName(name) {
+		what = "this run works in codemode only, and a tool of that name is reached from inside a codemode script, as tools." + name + "({ ... }); or write the final message the reader is waiting for."
 	}
 	return closingAskUnexecutedHead + " It asked for a tool named '" + name + "' and this session declares no tool of that name, so writing the request again ends the same way: " + what
 }
 
-// nestedToolScriptName strips the tools_ prefix that a codemode script puts in front of a nested tool's
-// name, and says so only for that shape: tools_write -> write, tools_bash -> bash. Anything else, including
-// an invented name like code_mode_note, gets no claim about a form.
+// nestedToolScriptName strips the tools prefix and the underscores a codemode script puts in front of a
+// nested tool's name, and says so only for that shape: tools_write -> write, tools_bash -> bash, and - measured
+// 2026-11-18 in a session of this project, three calls written as text in one run - tools__read -> read. The
+// underscores after the prefix are part of the shape, not part of the name: keeping one offered the agent
+// tools._read, a form that exists nowhere, and the run wrote the call again. Anything without an underscore
+// after the prefix, an empty inner name, or an invented name like code_mode_note, gets no claim about a form.
 func nestedToolScriptName(name string) string {
-	const prefix = "tools_"
-	if !strings.HasPrefix(name, prefix) {
+	const prefix = "tools"
+	trimmed := strings.TrimSpace(name)
+	if !strings.HasPrefix(trimmed, prefix) {
 		return ""
 	}
-	inner := strings.TrimSpace(name[len(prefix):])
-	if inner == "" || strings.ContainsAny(inner, " \t\"'") {
+	rest := trimmed[len(prefix):]
+	inner := strings.TrimLeft(rest, "_")
+	if inner == rest || inner == "" || strings.ContainsAny(inner, " \t\"'") {
 		return ""
 	}
 	return inner
+}
+
+// codemodeCarriesToolName says whether the harness itself owns a tool of this name, which is what lets the
+// ask name the mode the run works in instead of only the name that failed. Measured on 2026-11-18 in one
+// session record: four endings of this kind, two of them among the last 60 calls, every one asking for a
+// bare read, and each of them wrote the name again, because the sentence before this one said only that no
+// tool of that name is declared. An invented name is not on this list and takes no claim about a mode, and
+// that is what row 1.2 holds.
+func codemodeCarriesToolName(name string) bool {
+	switch strings.TrimSpace(name) {
+	case "read", "write", "edit", "bash":
+		return true
+	}
+	return false
 }
 
 // ClosingAskFor chooses the sentence the bridge sends from the ending kind it measured. The no-words

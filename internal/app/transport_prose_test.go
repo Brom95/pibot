@@ -35,7 +35,6 @@ func TestNoTransportNameIsSpelledAsProseOnTheAgentSideOrTheCore(t *testing.T) {
 	exempt := map[string]bool{
 		"internal/telegram":    true,
 		"internal/ui/telegram": true,
-		"internal/bot":         true,
 		"internal/app":         true,
 	}
 	var offenders []string

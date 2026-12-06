@@ -1,9 +1,8 @@
 package manager
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // TestAWindowStillHeldAfterTheRunReportedItsEnd is the row 5.4 half of the delivery window: the stretch

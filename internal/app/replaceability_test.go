@@ -51,14 +51,18 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/manager":  core,
 		"internal/contract": core,
 		"internal/config":   core,
+		// The planning reader of 7.1: a leaf that reads a project's OpenSpec files. It belongs with the core
+		// because the figures it answers belong to no side - the centre reads it through a port, the interface
+		// side renders what the centre answers, and the reader's own status line is drawn from both.
+		"internal/openspec": core,
 		// The centre: orchestration. It may use the core; it may not reach into an implementation.
-		"internal/pi": centre,
 		// The concrete agent side: translates pi into the generalized agent language.
 		"internal/agent/pi": agentSide,
-		// The concrete interface side: translates Telegram into the generalized UI language.
+		// The concrete interface side: translates Telegram into the generalized UI language. Since 16.14
+		// (Decision 18) it is one package: the transport shapes, the screens and the update loop that used
+		// to be the bridge.
 		"internal/telegram":    uiSide,
 		"internal/ui/telegram": uiSide,
-		"internal/bot":         uiSide,
 		// The wiring: the only group that may name a concrete side at all.
 		"internal/app": wiring,
 	}

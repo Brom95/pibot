@@ -20,6 +20,7 @@ package ui
 
 import (
 	"context"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -81,6 +82,29 @@ type Screen struct {
 	Name  string
 	Title string
 	Panes []Pane
+}
+
+// View is one thing a reader could be shown for a conversation, stated as state: the identity the
+// interface maps to a screen of its own, whether this conversation can be shown that view right now,
+// and - when it cannot - a code the interface words a reason with.
+//
+// It exists because ui.Screen is not an answer the centre may give: a Screen carries a Title and Panes
+// of Rows, which are a sentence and a transport key, and the layer-boundaries spec gives both to the
+// layer that shows them (a sentence shown to a user is the interface's, and a button key is minted
+// where the transport's byte rules live). The centre answers which views a conversation is in a state
+// to be shown, and the interface turns an identity into a screen.
+type View struct {
+	// ID is the identity of the view, from a vocabulary the centre declares and the interface's own
+	// screen inventory is checked against, so neither side can drift into naming a screen the other
+	// does not have.
+	ID string
+
+	// Available reports that nothing this centre holds excludes the view for this conversation.
+	Available bool
+
+	// Barrier is the centre's code for why the view is not on offer - the name of the state it lacks,
+	// never a sentence. An empty Barrier with Available=false is a hole in the answer, not a default.
+	Barrier string
 }
 
 // Pane is one section inside a screen: a titled run of rows, and whether the rows of this pane
@@ -149,6 +173,21 @@ type MenuEntry struct {
 // builds it, owns its byte budget, and reads it back.
 type CallbackKey string
 
+// PressedIntent is what one of a reader's presses meant, stated as data the centre can act on: which
+// part of the interface the control belonged to, and the item inside that part.
+//
+// The seam used to hand the centre a CallbackKey and ask what it meant, which it cannot do: a key is
+// minted where the transport's byte rules live (1 to 64 bytes of UTF-8 in Telegram's case), and the
+// spelling of one is the interface's to change. The intent is the other half - the meaning - and the
+// owners whose meanings the centre holds are listed by the centre itself.
+type PressedIntent struct {
+	Owner CallbackOwner
+
+	// Item is the thing inside that part this press is about, spelled in the owner's own shape. An
+	// item the centre cannot read is reported, never repaired.
+	Item string
+}
+
 // CallbackOwner says which part of the interface a key belongs to, so a key that arrives back can
 // be routed without any other layer guessing what it meant. This package names the type and no
 // value: the owners are the interface adapter's own screens.
@@ -183,17 +222,36 @@ type RunView struct {
 	Truncated bool
 }
 
-// SessionRow is one session in the reader's session list: the row's label, the session handle
-// the interface may act on, and what the row says about the session without naming a file.
+// SessionRow is one session in the list a conversation is shown, stated as state rather than as the
+// line a reader reads: the identity the record carries, whether this is the session the conversation is
+// on now, and what the agent side says about the session in its own bytes.
 //
-// It stands for today's sessionListKeyboard entry rendering over pi.SessionEntry, where a
-// session's label is the agent's own name when the agent was given one and the first message
-// otherwise.
+// The row used to carry a Label and a Summary, and it no longer does: the spec of this change gives a
+// sentence shown to a user to the layer that shows it, and a button line - a clock glyph, the agent's
+// name or the first message, the truncation, the order the two halves read - is a sentence. So the
+// centre answers what a session is, and the interface layer words it. That is also the reason the
+// agent's own title is carried unchanged: a name exactly as an agent program spells it is the agent
+// adapter's answer, and no layer between them may improve its spelling.
 type SessionRow struct {
-	Label   string
-	Ref     string
-	Active  bool
-	Summary string
+	// Ref is the identity the store gave the record. The interface acts on it; no reader sees it.
+	Ref string
+
+	// Active reports that this is the session the conversation is answering in now.
+	Active bool
+
+	// Name is the agent's own title for the session, empty when it has none. An empty Name means
+	// the agent was never given one, not that its name was cleared - the agent records that difference.
+	Name string
+
+	// FirstPrompt is the first thing a user said in that session, as the record holds it.
+	FirstPrompt string
+
+	// LastActiveAt is when the record last moved, as the record reports it.
+	LastActiveAt time.Time
+
+	// Turns and Waiting are the agent's own counts, carried for an interface that shows them.
+	Turns   int
+	Waiting int
 }
 
 // ModelRow is one model a reader could be told to run, in the agent's own identifiers.
@@ -231,14 +289,17 @@ type DetailRow struct {
 // asks for an agent: it asks for what the centre already knows about the conversation the agent
 // is serving.
 type Host interface {
-	// Screens answers which views this conversation can be shown right now.
-	Screens(ctx context.Context, c contract.ConversationID) ([]Screen, error)
+	// Screens answers which views this conversation can be shown right now, as identities with
+	// availability and a reason code. It does not answer with ui.Screen: that type carries a title and
+	// rows with keys, which are the interface's to word and mint.
+	Screens(ctx context.Context, c contract.ConversationID) ([]View, error)
 
 	// Menu answers which commands this conversation can be offered, with the interface's entry
 	// limit already applied by whoever composes the answer.
 	Menu(ctx context.Context, c contract.ConversationID) (Menu, error)
 
-	// Sessions answers the rows of this conversation's session list.
+	// Sessions answers the sessions this conversation can be moved onto, as records rather than as
+	// lines: identity, which one it is on now, and what the agent side says about each.
 	Sessions(ctx context.Context, c contract.ConversationID) ([]SessionRow, error)
 
 	// Details answers what this conversation can be made to show, stream by stream.
@@ -276,12 +337,20 @@ type Host interface {
 	// StartRun asks the centre to begin a new conversation turn of its own kind — today's /new.
 	StartRun(ctx context.Context, c contract.ConversationID) error
 
-	// ForgetSession asks the centre to drop one session it owns for this conversation.
-	ForgetSession(ctx context.Context, c contract.ConversationID, ref string) error
-
-	// Pressed hands back a key a reader pressed, and asks the centre to act on what it means.
-	Pressed(ctx context.Context, c contract.ConversationID, key CallbackKey) error
+	// Pressed hands the centre what a press meant, as data rather than as the key: the interface mints
+	// and reads its own keys (their byte budget is the transport's rule), and the centre acts on the
+	// meaning a press carried. It answers for the owners whose meaning it holds and refuses the rest by
+	// name, so a press that means nothing to the centre is not absorbed into silence.
+	Pressed(ctx context.Context, c contract.ConversationID, intent PressedIntent) error
 }
+
+// Host no longer carries an ask to drop one session by reference. It used to, and the ask was
+// removed on the reader's decision rather than by a refactor: measured across the product, no
+// screen mints such a control, no wording waits to show it, and the one removal a reader can ask
+// for - a project's finished sessions - is already answered by the centre through its own port
+// (manager.SessionCatalogReader.DeleteCompletedSessions). An ask with no control behind it is not a
+// seam: it is a promise the interface cannot keep and the centre has nothing to answer, so the
+// question went away instead of standing refused.
 
 // Presenter is what the centre may deliver to an interface. It is the only direction in which
 // presentation moves: the centre decides what a run produced and which of it a reader is shown,

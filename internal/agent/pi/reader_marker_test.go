@@ -14,8 +14,8 @@ import (
 // transport. The command path is checked in the same breath because that is the other half of why
 // the marker exists at all - pi reads a leading "/" as its own command.
 func TestTextTheAgentSideHandsPiNamesNoTransport(t *testing.T) {
-	got := AgentFacingMessage("Проверяющий текст", nil)
-	if got != "[reader] Проверяющий текст" {
+	got := AgentFacingMessage("Check text", nil)
+	if got != "[reader] Check text" {
 		t.Errorf("AgentFacingMessage = %q, want the reader marker followed by the reader's words", got)
 	}
 	command := AgentFacingMessage("/help", nil)

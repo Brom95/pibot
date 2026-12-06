@@ -1,11 +1,10 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"strconv"
 	"sync"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestRunRefsAreIssuedOnceAndNeverRepeats is the whole job of an identity issuer:

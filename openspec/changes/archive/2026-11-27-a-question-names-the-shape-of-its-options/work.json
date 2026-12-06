@@ -1,0 +1,66 @@
+{
+  "goal": {
+    "state": "paused",
+    "reason": "every row is closed with its evidence written; what remains is the archive, which is the reader's word, not work left open",
+    "at": "2026-11-27",
+    "set_at": "2026-11-27T02:31:49Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a218aa-8344-773b-aa1a-b309df2e0693",
+    "history": [
+      {
+        "state": "active",
+        "reason": "Working the queued change to its close: the option shape stated where a run reads it, so a question costs one call.",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T17:53:05Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a218aa-8344-773b-aa1a-b309df2e0693"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/skills/ask-the-master/SKILL.md"
+      ],
+      "notes": [
+        "The door's sentence and the skill's rule 4 are quoted from this checkout, not from memory. The three-call cost is quoted from the proposal (measured 2026-11-26 in the session that archived an-extension-writes-its-own-openspec-change)."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/ask-door-shape.test.mjs"
+      ],
+      "notes": [
+        "The test reads the two files as text and asserts the literal shape appears: an options array carrying an object with label and description. The base-commit worktree run is the red this row needs because the implementation is written after the test."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/skills/ask-the-master/SKILL.md"
+      ],
+      "notes": [
+        "tool-surface-budget.test.mjs stands at 34600 characters of deferred text over 12 doors across the two repositories (the pi-workbench side counts its own nine). Re-measure after the description grows and move the bound only on the printed figure."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "openspec/changes/a-question-names-the-shape-of-its-options/specs/agent-questions/spec.md"
+      ],
+      "notes": [
+        "MODIFIED «The asking skill names the calling form the session can take» - copy the requirement body and both scenarios from openspec/specs/agent-questions/spec.md lines 61-78 verbatim, then add the shape sentence and one scenario."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions"
+      ],
+      "notes": [
+        "pibot runs node --test over tools/agent-extensions/*.test.mjs and go test ./... over the Go side; quote both counts."
+      ]
+    }
+  }
+}

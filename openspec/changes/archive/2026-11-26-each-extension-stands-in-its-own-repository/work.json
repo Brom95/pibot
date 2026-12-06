@@ -1,0 +1,117 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the reader's word of 2026-11-26: extensions installed normally and standing apart from the bridge repository; his word the same day sets this change's goal to its completion",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T07:41:47Z",
+    "set_by": "the reader",
+    "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the reader asked on 2026-11-26 that extensions be installed normally and stand apart from pibot",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T05:23:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b"
+      },
+      {
+        "state": "active",
+        "reason": "the reader's word of 2026-11-26 (extensions installed normally, standing apart from the bridge repository) and his word of 2026-11-27 setting this change's goal to completion",
+        "at": "2026-11-26",
+        "set_at": "2026-11-26T07:12:11Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a2162d-18bf-7026-b43a-fcf07a9c8c5b"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/unit-support-core.js",
+        "tools/agent-skills/",
+        "tools/agent-measure/"
+      ],
+      "notes": [
+        "Measured 2026-11-26: 26 test files sit in tools/agent-extensions and 11 of them carry four cases or fewer (1 case: standing-speech, language-rule; 2: compaction-pointer; 3: mode-visibility, mutate, surface-machine-reading; 4: code-pattern-declaration, codemode-mode-notice, guards-against-the-readers-rule, openspec-archive-delta, source-search-guard).",
+        "unit-support-core.js is today byte-copied into both unit directories because no import crosses an extension directory; as two packages it becomes a file each package carries once.",
+        "The new repository carries its own package.json with a pi manifest and conventional directories, and its own tsconfig for the type check."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/translator/install.sh",
+        "tools/translator/pibot-translator.service",
+        "tools/translator/installer.test.mjs"
+      ],
+      "notes": [
+        "The bridge keeps its Go client and its Go tests (internal/config, internal/translate, internal/ui/telegram) - the reader's rule of 2026-11-26 keeps bridge behavior bridge-side.",
+        "The door is what makes the package a package: pi list names a declared package, and a package carrying only a shell installer loads nothing."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "openspec/"
+      ],
+      "notes": [
+        "init runs with the absolute path repeated in confirm, once per new root, and configures no agent instruction files (--tools none)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "install.sh",
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "The bridge unit keeps a copy step (its checkout is the bridge) and is declared with the harness's own package command, as the agent-tool-review requirement already asks.",
+        "The ask-the-master skill travels with the bridge unit: it exists to reach the reader through the bridge's dialog."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "tools/agent-extensions/surface-map.test.mjs"
+      ],
+      "notes": [
+        "The install is the reader's act for a machine-wide package; the row's measurement is the listing the harness answers, not a drill a person performs.",
+        "pi config must be able to narrow each package - that is what a declared resource directory buys.",
+        "Row 1.3 closed 2026-11-26: pi-workbench and pi-translator are registered OpenSpec stores, and a door call naming a store reads that repository (pi-workbench 12fa05b, pibot 887e80a).",
+        "This row owes the harness side: both repositories declared with the harness's own package command, and the discovery directory a fresh install finds them through.",
+        "Queued for the reader's judgement: pi-workbench row 1.3 of the-workbench-unit-stands-in-its-own-package (179 PIBOT_* / .pibot-installed / [pibot] names the moved sources read, no import reaches the bridge) and rows 1.1-1.2 of a-goal-that-moves-on-says-who-moved-it."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs",
+        "tools/agent-skills/install.sh",
+        "tools/agent-skills/installer.test.mjs",
+        "tools/agent-skills/ask-the-master"
+      ],
+      "notes": [
+        "agent_surface keeps the record reading for the unit that is still copied, and gains the harness's listing beside it.",
+        "The generated-file rule of 2026-11-26 (a generated destination is not a difference) stays true for the manifest the bridge installer still writes.",
+        "Row 2.2 closed 2026-11-26 (pibot 057e92d): pi install declares pi-workbench and pi-translator beside packages/pibot-agent, and no copy of either unit lands in the package directory.",
+        "Red first as written is now stale and the live numbers replace it: tools/agent-extensions/install.sh --check answers 5 same / 0 differ / 0 missing over ONE unit, and the two installer test files run 35 pass / 1 skip / 0 fail across 2 files - so what this row must take away is tools/agent-skills/install.sh (it still copies tools/agent-skills/ask-the-master into the machine's skills directory) with its installer-test cases, not eight copy lines of two units.",
+        "The surface map today answers copy lines: agent_surface action=map gives extension files 5 lines (same 4, generated 1) each as <installed path> <- <checkout file>, and skills 13 lines with same 1, not installed 7 and source gone 5 - the five sources that left with pi-workbench. agent_surface action=installed already reads the machine's declared packages from /home/brom/.pi/agent/settings.json (6 entries), which is the reading the map half should switch to: name the declared package of each unit rather than a copied file.",
+        "Design the row owes a decision: tools/agent-skills holds only the ask-the-master skill, so retiring its installer means that skill travels as a declared resource (pi.skills) of the bridge package the installer builds, with the copied skill under /home/brom/.pi/agent/skills retired by the retirement step installer.test.mjs already holds for units/workbench."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The requirement it guards is «One extension composes the surface a run is told about over the extensions that stand apart», which today reads the standing units from one installer's record."
+      ]
+    }
+  }
+}

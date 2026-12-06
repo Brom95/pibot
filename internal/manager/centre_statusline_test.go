@@ -2,12 +2,11 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/ui"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/ui"
 )
 
 // Row 5.2 asks the centre to answer the statusline half of the seam from the state it already

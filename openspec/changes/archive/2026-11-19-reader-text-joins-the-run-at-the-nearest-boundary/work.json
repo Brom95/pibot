@@ -1,0 +1,77 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held blocked (Rows 1.1 and 1.2 are closed. Row 1.3 reads the same wait again after the change runs, and it cannot be read from this side: pi answers the mode ask once, when a process is raised, so the reading needs the binary this change built running under pibot.service. install.sh builds it and restarts the bridge, and refuses to run from under the bridge it would restart - the reader chose to run it himself from his terminal.) set by agent",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T06:08:13Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T04:28:07Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      },
+      {
+        "state": "blocked",
+        "reason": "Rows 1.1 and 1.2 are closed. Row 1.3 reads the same wait again after the change runs, and it cannot be read from this side: pi answers the mode ask once, when a process is raised, so the reading needs the binary this change built running under pibot.service. install.sh builds it and restarts the bridge, and refuses to run from under the bridge it would restart - the reader chose to run it himself from his terminal.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T06:02:54Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f0e9-6308-72f1-a349-31705f495b03"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/agent/pi/live.go",
+        "internal/agent/pi/client.go",
+        "internal/agent/pi/raise_steering_mode_test.go"
+      ],
+      "notes": [
+        "raiseReady (internal/agent/pi/live.go:143) is the readiness sequence: start, then answersAStateRead probes with get_state; the mode frame belongs after that probe answers. SetSteeringMode exists at internal/agent/pi/client.go:867 and has no caller in the tree.",
+        "pi's default is one-at-a-time (docs/settings.md of the installed release 1.5.2); /home/brom/.pi/agent/settings.json holds no steeringMode key, read 2026-11-19, and the bridge sends no set_steering_mode frame in 14 days of journal, so the default is what runs.",
+        "pi delivers steering after the current assistant turn's tool calls finish and before the next LLM call: docs/rpc-commands.md of the installed release, and the same wording in the upstream docs at pi.dev/docs/latest/rpc-commands, which a web search reached on 2026-11-19."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/manager/steer.go",
+        "internal/manager/records.go",
+        "internal/manager/steer_boundary_record_test.go",
+        "internal/agent/pi/report.go"
+      ],
+      "notes": [
+        "The boundary marker this side can see is the agent_start notice: internal/agent/pi/report.go:87 reads it as a new turn, and pi injects queued steering before the next LLM call, so it is the first event after the read.",
+        "Today the fact is set at hand-over only: steerPromptLocked sets s.promptArrival = ArrivalJoined and logs the hand-over (internal/manager/steer.go:139-146); LastPromptArrival answers one of three names for the status line.",
+        "Baseline measured 2026-11-19 over 7 days of pibot.service: 37 hand-overs, wait to the next assistant block median 22.6 s, p90 91.9 s, max 383.7 s."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/measure/steer-boundary-wait.py"
+      ],
+      "notes": [
+        "A measurement row: it adds no behaviour, it re-runs the count the proposal quotes.",
+        "Patterns the reading pairs: the hand-over line 'the reader's text joined the run in flight' and the next 'emit run_block' line with kind=thinking or kind=answer, which is the first block of the turn that read the text.",
+        "The throwaway version of this reading sits at /tmp/pibot_steer_delay.py on this machine as of 2026-11-19; the row moves it under tools/measure and re-runs it.",
+        "The reading now lives at tools/measure/steer-boundary-wait.py (commit aad9917); run it as: python3 tools/measure/steer-boundary-wait.py --unit pibot.service --since '7 days ago'.",
+        "Before half, read 2026-11-19 over 7 days of pibot.service: 311 759 journal lines read, 37 hand-overs matched, all 37 paired to a boundary, median 22.6 s, p90 91.9 s, max 383.7 s.",
+        "The before half stands until the new code runs. The after half needs the binary built from HEAD running in pibot.service: pi answers a raised process once, at readiness, so an already-raised process keeps the mode it was given.",
+        "Once the wait record from row 1.2 is live, the same script reads it directly: --handover keeps the hand-over line and --boundary becomes the record line 'the reader's text was read at the opening of a turn', which already carries the seconds.",
+        "The mode ask is answered live: at 09:11:06 the journal of pibot.service carries 'pibot: the agent takes every reader text queued at one boundary at that boundary' for the process raised at the restart.",
+        "The after half is not readable yet: the same reading over 2026-11-19 09:11:00 to 09:20:00 reads 116 journal lines, 0 hand-overs matched, and prints 'no hand-over was paired to a boundary in this window' - the window is under two minutes and the reader has sent no text into a running chat in it.",
+        "Close it when hand-overs exist, with both halves taken by the same command and pinned windows quoted side by side."
+      ]
+    }
+  }
+}

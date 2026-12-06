@@ -1,0 +1,12 @@
+{
+  "name": "pibot-dev-tooling",
+  "private": true,
+  "description": "Dev-only tooling for this repository: a TypeScript toolchain that type-checks the agent extension sources the way pi loads them (no emit - pi loads the .ts sources through jiti).",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2",
+    "@types/node": "^22.10.2"
+  }
+}

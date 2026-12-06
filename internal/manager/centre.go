@@ -33,6 +33,11 @@ type Centre struct {
 	details  *DetailStore
 	reporter agent.Reporter
 	state    *StateStore
+	doors    Doors
+	// defaultDir is the directory a conversation's prompt runs in when its bindings name none: the
+	// deployment's working directory, stated by the composition root through WithDefaultDir rather than
+	// carried by the interface side in its own settings copy.
+	defaultDir string
 
 	mu        sync.Mutex
 	announced map[string]bool
@@ -101,51 +106,333 @@ func (c *Centre) SetDetail(ctx context.Context, conv contract.ConversationID, st
 	return nil
 }
 
-// Menu refuses: the command answer this ask needs - what the agent said it can do for the project
-// this conversation works in - is held by internal/pi today, while the offer itself is composed by
-// the Telegram interface layer (internal/ui/telegram/menu.go, moved there by 4.3).
+// Menu answers what the agent said it can do for the project this conversation works in. The answer
+// is a projection, not a second composition: the command answer is already this package's (the
+// warming lives in Manager.agentCommands, and agent.CommandSpec since row 16.8), and the centre adds
+// only the seam's shape - the name as a reader types it and the description as the agent spells it.
+// What the centre does not do is decide how many of those entries reach a reader: the transport's
+// command budget and the reader's wording stay on the interface side, which is where they were measured
+// to be needed.
 func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Menu, error) {
-	return ui.Menu{}, c.refuse("Menu", "the agent's command answer for this conversation's project is still held by internal/pi", "9.3 moves the command answer into the centre")
+	if c.doors.Commands == nil {
+		return ui.Menu{}, c.refuse("Menu", "this centre was handed no door onto the command answer - it warms none of its own", "the one that raises this centre hands Doors.Commands (see NewCentreFor), which is the orchestration's own command answer")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return ui.Menu{}, c.refuse("Menu", "the conversation identity handed to this centre does not carry a chat the command answer is keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	specs, err := c.doors.Commands.AgentCommands(ctx, chatID)
+	if err != nil {
+		return ui.Menu{}, fmt.Errorf("the centre could not ask what the agent can do for this conversation: %w", err)
+	}
+	entries := make([]ui.MenuEntry, 0, len(specs))
+	for _, s := range specs {
+		entries = append(entries, ui.MenuEntry{Name: s.Name, Description: s.Description})
+	}
+	return ui.Menu{Entries: entries}, nil
 }
 
-// Screens refuses: nothing in this centre decides which views a conversation can be shown, so
-// answering with a list would be the bridge's screen logic wearing a new name.
-func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]ui.Screen, error) {
-	return nil, c.refuse("Screens", "no component in this centre decides which views a conversation can show", "5.1 moves the screen decisions here once the bridge is not the only thing composing them")
+// ScreenIDs is the vocabulary of views this centre names in its Screens answer. The names are the
+// centre's, the screens they stand for are the interface's, and the interface's own screen inventory is
+// checked against this list by a test in internal/ui/telegram, so neither side can drift into naming a
+// view the other does not have. The order is the order an answer comes back in, which keeps a caller
+// from sorting a list that has no reason to move.
+func ScreenIDs() []string {
+	return []string{
+		"start", "projects", "manage-project", "dir-browser", "sessions",
+		"file-listing",
+		"detail", "detail-stream",
+		"statusline", "statusline-element", "cadence",
+	}
 }
 
-// Sessions refuses, and its reason is not the one it used to carry: reading the catalogue is the
-// centre's own ask since 3.4 moved it onto agent.SessionCatalog, so internal/pi no longer holds
-// this question at all. What still lives in internal/bot is the composition of the row a reader is
-// shown - which record, what its button says, which session the conversation is on - and answering
-// here while the bridge composes the same rows would be two places spelling one screen. The drop
-// half (ForgetSession below) genuinely still travels through the agent seam.
+// Screens answers which views this conversation is in a state to be shown, as identities with an
+// availability and a barrier code. What it does not answer is the screen itself: ui.Screen carries a
+// title and rows carrying keys, and the layer-boundaries spec gives a sentence shown to a reader to the
+// layer that shows it and a button key to the layer that mints it.
+//
+// The answer is a statement about state this centre holds, which is also its limit: a view is excluded
+// only when something here excludes it (no catalogue door, no project registry, a conversation bound to
+// no directory, no store behind a settings family). A view the centre holds nothing about is answered
+// available rather than refused, because the absence of an exclusion is the fact the centre can prove -
+// and each exclusion names the state it is missing, so a reader of the answer learns what would change
+// it.
+func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]ui.View, error) {
+	chatID, ok := conv.Int64()
+	if !ok {
+		return nil, c.refuse("Screens", "the conversation identity handed to this centre does not carry a chat the state is keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	var st *ChatState
+	if c.bindings != nil {
+		st = c.bindings.Get(chatID)
+	}
+	projectCount := -1
+	if c.doors.Projects != nil {
+		projectCount = c.doors.Projects.Count()
+	}
+
+	views := make([]ui.View, 0, len(ScreenIDs()))
+	for _, id := range ScreenIDs() {
+		view := ui.View{ID: id, Available: true}
+		switch id {
+		case "sessions":
+			switch {
+			case c.doors.Catalog == nil:
+				view.Available, view.Barrier = false, "no-catalogue-door"
+			case c.bindings == nil:
+				view.Available, view.Barrier = false, "no-conversation-bindings"
+			case st == nil || st.Dir == "":
+				view.Available, view.Barrier = false, "conversation-not-bound-to-a-project"
+			}
+		case "projects", "manage-project":
+			switch {
+			case c.doors.Projects == nil:
+				view.Available, view.Barrier = false, "no-project-registry-door"
+			case projectCount == 0:
+				view.Available, view.Barrier = false, "no-projects-registered"
+			case id == "manage-project" && (st == nil || st.Dir == "" || !c.doors.Projects.Has(st.Dir)):
+				view.Available, view.Barrier = false, "conversation-not-in-a-registered-project"
+			}
+		case "detail", "detail-stream":
+			if c.details == nil {
+				view.Available, view.Barrier = false, "no-verbosity-store"
+			}
+		case "statusline", "statusline-element", "cadence":
+			if c.state == nil {
+				view.Available, view.Barrier = false, "no-chat-document"
+			}
+		case "start", "dir-browser":
+			// Nothing this centre holds excludes these. Browsing a directory is a walk of the
+			// filesystem the deployment allows, and the start view is where a reader who has bound
+			// nothing at all still lands; a centre that claimed either closed would be naming a
+			// condition it does not own.
+		case "file-listing":
+			// The file listing of files-travel-between-the-chat-and-the-project is drawn from the directory the
+			// conversation works in, which is state this centre holds (row 2.3 of that change): a conversation
+			// bound to no project directory is not offered a listing of somewhere else. The centre states the
+			// missing state; the sentence the reader hears is the interface's own.
+			switch {
+			case c.bindings == nil:
+				view.Available, view.Barrier = false, "no-conversation-bindings"
+			case st == nil || st.Dir == "":
+				view.Available, view.Barrier = false, "conversation-not-bound-to-a-project"
+			}
+		}
+		views = append(views, view)
+	}
+	return views, nil
+}
+
+// Sessions answers the sessions this conversation can be moved onto. The catalogue is already this
+// centre's own ask (agent.SessionCatalog, row 3.4) and the project a conversation works in is what the
+// bindings hold, so the answer comes out of state this package keeps: a record's identity, which session
+// the conversation is on, and what the agent side says about each record, in the agent's own bytes.
+//
+// Two things are deliberately absent. The line a reader reads - wording, the clock glyph, the truncation,
+// the order the halves of a title read - is produced by the interface layer, which is what the
+// layer-boundaries spec says about a sentence shown to a user (see ui.SessionRow for the shape that
+// change made). And the order a listing is shown in is presentation, not fact, so the rows come back in
+// the catalogue's own order and the interface orders them.
 func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]ui.SessionRow, error) {
-	return nil, c.refuse("Sessions", "the catalogue reads are already this centre's ask (agent.SessionCatalog, 3.4), but the rows a reader is shown are still composed by internal/bot", "5.2 moves the composition of a session row here, so one place spells the screen")
+	if c.doors.Catalog == nil {
+		return nil, c.refuse("Sessions", "this centre was handed no door onto the session catalogue - it holds no catalogue of its own", "the one that raises this centre hands Doors.Catalog (see NewCentreFor), which is the orchestration's own ask to the agent side")
+	}
+	if c.bindings == nil {
+		return nil, c.refuse("Sessions", "this centre holds no conversation bindings, so it cannot say which project's sessions this conversation is shown", "5.1 moved the conversation document here; a centre raised without it cannot answer this ask")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return nil, c.refuse("Sessions", "the conversation identity handed to this centre does not carry a chat the bindings are keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	st := c.bindings.Get(chatID)
+	if st == nil || st.Dir == "" {
+		return nil, c.refuse("Sessions", "this conversation is not bound to a project directory, so there is no listing to answer for it", "a conversation the reader never pointed at a project has no sessions to list; answering with an empty list would reach the reader as 'this project has none'")
+	}
+	metas, err := c.doors.Catalog.Sessions(ctx, st.Dir)
+	if err != nil {
+		return nil, fmt.Errorf("the centre could not ask the agent side for the sessions of %s: %w", st.Dir, err)
+	}
+	rows := make([]ui.SessionRow, 0, len(metas))
+	for _, m := range metas {
+		rows = append(rows, ui.SessionRow{
+			Ref:          string(m.Ref),
+			Active:       m.Current,
+			Name:         m.Name,
+			FirstPrompt:  m.FirstPrompt,
+			LastActiveAt: m.LastActiveAt,
+			Turns:        m.Turns,
+			Waiting:      m.Waiting,
+		})
+	}
+	return rows, nil
 }
 
-func (c *Centre) ForgetSession(ctx context.Context, conv contract.ConversationID, ref string) error {
-	return c.refuse("ForgetSession", "the session this ask would drop is not owned by this centre", "9.3 moves the session catalogue into the centre")
-}
+// The ask to drop one named session record is gone from the seam (internal/ui/ui.go), and with it
+// this centre's refusal of it: measured, the product has no control that would press it, and the
+// removal a reader can ask for today - a project's finished sessions - is answered here already
+// through the centre's own port (manager.SessionCatalogReader.DeleteCompletedSessions).
 
-// Submit, StartRun and EndRun refuse: the prompt path and the run bookkeeping they drive are still
-// the bridge's, which is precisely what 5.4 moves.
+// Submit, StartRun and EndRun are answered or refused by one thing: the doors. The run record is handed
+// through Doors.Runs (row 5.4 brought the record and its store into this package, row 16.13 carried the
+// machinery that writes it over, and the first piece of the run-ownership slice moved its building to the
+// composition root), so StartRun and EndRun now write and close that one record. Submit still refuses on
+// one named gap: the media a reader attached arrive as opaque handles, and nothing in the core resolves
+// a handle into what the agent side is asked with.
+// Submit hands the centre what a reader said. The prompt path is a port this package declares
+// (PromptRunner) and the orchestration implements (ports.go:133), so a prompt sent through this ask
+// travels the same path the interface side sends through today, with the project the conversation is
+// bound to chosen by the centre rather than by the caller.
+//
+// A prompt that carries media refuses, and the gap is named rather than worked around: the media arrive
+// as contract.MediaRef handles, and turning a handle into what the agent side is asked with (agent.Image
+// bytes and a mime type, or an attachment path) is an ask the core does not have - measured, nothing in
+// this tree ever produces a MediaRef value, so no reader is being refused something that works today.
+// Passing the handles through as attachment paths would be the centre guessing what a handle holds,
+// which is exactly the kind of confident wrong answer this row exists to prevent.
 func (c *Centre) Submit(ctx context.Context, conv contract.ConversationID, text string, media []contract.MediaRef) error {
-	return c.refuse("Submit", "the path that hands what a reader said to the agent is still the bridge's", "5.4 moves the run bookkeeping into the centre, and 9.3 dissolves the bridge's agent wiring")
+	if c.doors.Prompts == nil {
+		return c.refuse("Submit", "this centre was handed no door onto the prompt path - it drives no agent of its own", "the one that raises this centre hands Doors.Prompts (see NewCentreFor), which is the orchestration's own prompt path")
+	}
+	if len(media) > 0 {
+		return c.refuse("Submit", fmt.Sprintf("the prompt carries %d media handles, and the core has no ask that resolves a handle into what the agent side is asked with", len(media)), "5.2 opens that ask in the core (agent.SessionCatalog answers reads only), then answers here")
+	}
+	if c.bindings == nil {
+		return c.refuse("Submit", "this centre holds no conversation bindings, so it cannot say which project this prompt belongs to", "5.1 moved the conversation document here; a centre raised without it cannot answer this ask")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("Submit", "the conversation identity handed to this centre does not carry a chat the prompt path is keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	st := c.bindings.Get(chatID)
+	if st == nil || st.Dir == "" {
+		return c.refuse("Submit", "this conversation is not bound to a project directory, so there is nowhere for its prompt to run", "a conversation the reader never pointed at a project has no working directory to answer from")
+	}
+	if err := c.doors.Prompts.SendPrompt(ctx, chatID, st.Dir, text, nil, nil); err != nil {
+		return fmt.Errorf("the centre could not hand this conversation's prompt to the agent side: %w", err)
+	}
+	return nil
 }
 
+// StartRun opens a run of this centre's own kind for the conversation - what a reader's /new asks for.
+// The run record it writes is the one the composition root raised and handed through the doors, which is
+// the same record the interface side reaches and the same one the centre's resume rules read: after the
+// first piece of row 5.2's run-ownership slice there is one run per conversation in this process, so
+// opening it here cannot create a second one. The session the conversation is on travels with the run,
+// because a run that names no session is a run the resume rules cannot direct.
 func (c *Centre) StartRun(ctx context.Context, conv contract.ConversationID) error {
-	return c.refuse("StartRun", "this centre does not open a run of its own yet", "5.4 moves the run bookkeeping into the centre")
+	if c.doors.Runs == nil {
+		return c.refuse("StartRun", "this centre was handed no run record to open a run in", "the one that raises this centre hands Doors.Runs (see NewCentreFor): the composition root raises the run record")
+	}
+	if c.bindings == nil {
+		return c.refuse("StartRun", "this centre holds no conversation bindings, so it cannot say which session a run of this conversation belongs to", "5.1 moved the conversation document here; a centre raised without it cannot answer this ask")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("StartRun", "the conversation identity handed to this centre does not carry a chat the bindings are keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	sessionRef := ""
+	if st := c.bindings.Get(chatID); st != nil {
+		sessionRef = st.BoundSession()
+	}
+	c.doors.Runs.OpenRun(conv, sessionRef)
+	return nil
 }
 
+// EndRun closes the run this conversation is in. The identity the interface handed back names the run in
+// the interface's terms; this centre's record keys the open run by the conversation, which is what the
+// drain and the resume rules read - so the identity is not what the lookup goes by, and that is stated
+// here rather than hidden: an ask that closed nothing while reporting success would be the silent
+// emptiness this row exists to avoid, so a conversation with no open run is answered with a refusal.
 func (c *Centre) EndRun(ctx context.Context, conv contract.ConversationID, run contract.RunRef) error {
-	return c.refuse("EndRun", "the run this ask would stop is not held by this centre", "5.4 moves the run bookkeeping into the centre")
+	if c.doors.Runs == nil {
+		return c.refuse("EndRun", "this centre was handed no run record to close a run in", "the one that raises this centre hands Doors.Runs (see NewCentreFor)")
+	}
+	if !c.doors.Runs.CloseRun(conv) {
+		return fmt.Errorf("the centre could not end the run of conversation %s: it holds no open run for it (the run identity the interface handed back, %q, is the interface's own and is not what the record goes by)", conv, run)
+	}
+	return nil
 }
 
-// Pressed refuses: the dialog ledger is in the centre, but the table saying what a pressed key
-// means is still the bridge's, and answering this ask means owning that table.
-func (c *Centre) Pressed(ctx context.Context, conv contract.ConversationID, key ui.CallbackKey) error {
-	return c.refuse("Pressed", "the mapping from a pressed key to what it means is still the bridge's", "5.1 moves the routing of a pressed key into the centre")
+// The owners of a press this centre acts on. A press arrives as ui.PressedIntent - the part of the
+// interface the control belonged to, and the item inside it - because the key itself is minted where the
+// transport's byte rules live, and the spelling of one is the interface's to change.
+const (
+	PressedOwnerDetail     = "detail"
+	PressedOwnerStatusline = "statusline"
+)
+
+// PressedOwners names the owners this centre answers for, in the order a refusal lists them.
+func PressedOwners() []string {
+	return []string{PressedOwnerDetail, PressedOwnerStatusline}
+}
+
+// Pressed acts on what a reader's press meant, for the owners whose meaning this centre holds.
+//
+// "detail" carries "<stream>:<level>" and goes through the same verbosity path the seam's SetDetail ask
+// uses, so a press and a settings screen cannot end up holding two sources for one setting. "statusline"
+// carries "enabled", "toggle:<element>" or "position:<element>:<above|below>", and each of those reads the
+// chat document before flipping it, which is what keeps a toggle from depending on what the interface
+// believed the value was. Any other owner is refused by name, with the owners this centre knows listed - a
+// press whose meaning lives on the interface side is not absorbed into silence.
+func (c *Centre) Pressed(ctx context.Context, conv contract.ConversationID, intent ui.PressedIntent) error {
+	switch string(intent.Owner) {
+	case PressedOwnerDetail:
+		stream, level, ok := strings.Cut(intent.Item, ":")
+		if !ok || stream == "" || level == "" {
+			return fmt.Errorf(`pibot: the centre cannot act on a press of the %q owner carrying the item %q, which is not "<stream>:<level>"`, PressedOwnerDetail, intent.Item)
+		}
+		return c.SetDetail(ctx, conv, stream, level)
+	case PressedOwnerStatusline:
+		return c.pressedStatusline(ctx, conv, intent.Item)
+	default:
+		return c.refuse("Pressed", fmt.Sprintf("the meaning of a press owned by %q is composed where that part's controls are minted, and this centre holds no part of it", string(intent.Owner)), "the owners this centre answers for are: "+strings.Join(PressedOwners(), ", "))
+	}
+}
+
+// pressedStatusline flips the status line family out of the per-chat document this centre keeps: the
+// current value is read first, so a press states an intent ("this element, the other way") rather than a
+// value the interface computed on its own.
+func (c *Centre) pressedStatusline(ctx context.Context, conv contract.ConversationID, item string) error {
+	settings, err := c.StatusSettings(ctx, conv)
+	if err != nil {
+		return err
+	}
+	switch {
+	case item == "enabled":
+		return c.SetStatusEnabled(ctx, conv, !settings.Enabled)
+	case strings.HasPrefix(item, "toggle:"):
+		name := strings.TrimPrefix(item, "toggle:")
+		for _, element := range settings.Elements {
+			if element.Name == name {
+				return c.SetStatusElementVisibility(ctx, conv, name, !element.Visible)
+			}
+		}
+		return fmt.Errorf("pibot: the centre cannot toggle %q for the %q owner, because that is not one of the elements a status line is made of", name, PressedOwnerStatusline)
+	case strings.HasPrefix(item, "position:"):
+		name, position, ok := strings.Cut(strings.TrimPrefix(item, "position:"), ":")
+		if !ok || name == "" || !isStatusPosition(position) {
+			return fmt.Errorf(`pibot: the centre cannot move an element from a press carrying the item %q, which is not "position:<element>:<%s|%s>"`, item, PositionHeader, PositionFooter)
+		}
+		for _, element := range settings.Elements {
+			if element.Name == name {
+				return c.SetStatusElementPosition(ctx, conv, name, position)
+			}
+		}
+		return fmt.Errorf("pibot: the centre cannot move %q for the %q owner, because that is not one of the elements a status line is made of", name, PressedOwnerStatusline)
+	default:
+		return fmt.Errorf(`pibot: the centre cannot act on a press of the %q owner carrying the item %q, which is none of "enabled", "toggle:<element>" or "position:<element>:<%s|%s>"`, PressedOwnerStatusline, item, PositionHeader, PositionFooter)
+	}
+}
+
+// isStatusPosition reports whether a press named one of the two places an element can sit, so a malformed
+// item is reported rather than written as a position nothing renders.
+func isStatusPosition(position string) bool {
+	for _, want := range StatusPositions() {
+		if string(want) == position {
+			return true
+		}
+	}
+	return false
 }
 
 // StatusSettings answers, part by part, what a conversation's status line is made of and how each
@@ -270,6 +557,14 @@ func (c *Centre) saveChatStateLocked() error {
 // WithChatState hands the facade the per-chat document a reader's status line settings live in, and
 // returns the centre so the wiring reads as one expression. A centre never given it keeps refusing,
 // which is the outcome row 5.2 exists to remove rather than a failure to hide.
+// WithDefaultDir states the deployment's working directory to this centre: the directory a prompt runs in
+// when the conversation is bound to none. It is the same value the root hands the orchestration and the
+// interface settings, named here so the decision about a conversation's project is made in one place.
+func (c *Centre) WithDefaultDir(dir string) *Centre {
+	c.defaultDir = dir
+	return c
+}
+
 func (c *Centre) WithChatState(store *StateStore) *Centre {
 	c.state = store
 	return c

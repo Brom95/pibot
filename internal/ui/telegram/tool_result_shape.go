@@ -19,8 +19,8 @@ import (
 // from the field that actually carries it; nothing here is inferred from how the text reads.
 type ToolResultShape struct {
 	// Completed is the result's own answer to whether the step made it. The block carries a second
-	// answer - the flag the agent side put on the finished call - and the collapsed line says «не
-	// вышло» if either of the two does.
+	// answer - the flag the agent side put on the finished call - and the collapsed line carries the failure
+	// mark if either of the two does.
 	Completed bool
 	// WallTime is the step's own wording of how long it ran, when it words one. The duration the
 	// agent side measured is the first source; this is the second, and it travels as written.

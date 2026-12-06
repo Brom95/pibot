@@ -1,0 +1,135 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The propose step is written: proposal, one capability delta (2 requirements modified, 2 added in agent-tool-review), design with eight decisions, and eight rows each created with its files and notes. The apply step comes next, tests red first, starting with the counter class.",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T00:32:27Z",
+    "set_by": "agent",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs",
+        "tools/measure/sendback-probe.mjs"
+      ],
+      "notes": [
+        "Sighting: 5 of the 8 wasted moves in the last-80 window of this machine's own transcript were send-backs - calls 3325, 3330, 3333 and 3345 answered 'RETRYABLE' or 'RE-READ REQUIRED', and call 3330 answered 'PARTIAL APPLY'. Copy those result texts from the transcript into the fixtures; do not write them from memory.",
+        "wastedReason(call, result, inFlight) is the single place the classes are chosen (report() and the per-window count both call it), so the new class goes there and nowhere else.",
+        "The class is printed in its own line and kept out of the wasted count, in the shape expectedAbsence already uses; a subtotal inside the wasted count would not be what a report quotes.",
+        "The harness words its send-backs in prose, not in a flag, so the match list is a dated table next to the class: RETRYABLE, RE-READ REQUIRED, PARTIAL APPLY. If the harness rewords, the call falls back to 'tool reported an error', which is today's behaviour.",
+        "The marker is matched at the head of the result text (an emoji and spaces may sit in front), or inside the first 120 characters right after the harness's own 'Error:' - the nested shape, a codemode run whose inner call was sent back. Measured 44 captured: 38 direct, 6 nested. A rule matching the words anywhere also booked a shell grep of this file's own table; tools/measure/sendback-probe.mjs prints that split, and one test pins the grep case.",
+        "The fixtures came out of the transcript through tools/measure/calltext-probe.mjs (calls 3325, 3330, 3331, 3333, 3345). My first attempt at the same fixtures, written before reading that file, was the vacuous kind the row warns about - it named shapes the transcript does not hold.",
+        "To re-take the before/after pair: git show 1204da1:tools/measure/session-scan.mjs > /tmp/old-session-scan.mjs, then run both over the same newest jsonl. At that commit the class does not exist yet.",
+        "This file's block comments are dense: one edit here dropped the closing terminator of a doc comment and only 'node --check' caught it, and a Unicode class written as \\pL throws at load in u-mode. Run node --check after touching a comment block.",
+        "Superseded path in the evidence above: tools/measure/calltext-probe.mjs was retired into the instrument's own --call option in commit 1abf6cd. Re-take the fixture texts with: node tools/measure/session-scan.mjs <transcript> --call 3325,3330,3331,3333,3345 --span 0. The fixtures themselves are now in the test file and need no script.",
+        "tools/measure/sendback-probe.mjs, named in the evidence above, is kept: it answers a question the option does not - how the send-backs split by tool and by marker word - and its own row is 3.1."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "openspec/changes/the-machine-names-its-own-moves/research-counter-classes-2026-11-18.md"
+      ],
+      "notes": [
+        "Do not overwrite the previous reading: the archived change's note keeps the 48-against-40 twelve-window comparison, and this note holds the new pair. A corrected number with nothing beside it teaches nothing.",
+        "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note; quote a figure with the call count of the moment it was taken, because a live transcript moves under the reading."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs",
+        "openspec/changes/the-machine-names-its-own-moves/research-counter-classes-2026-11-18.md"
+      ],
+      "notes": [
+        "The numbering must be the same numbering the wasted list prints, or a '#N' quoted in a report and a '#N' asked for mean different calls.",
+        "Delete tools/measure/callwindow-probe.mjs in the same commit that adds the option: it is a second untested walk over the same record, and the review checklist says a measurement lives where the next review can re-run it.",
+        "The archived evidence in openspec/changes/archive/2026-11-18-counters-name-what-they-count/tasks.md is the acceptance quote: the command must print the same command line and the same refusal text.",
+        "The numbering is the 1-based position in the flattened session, the same expression the wasted list uses; callAt and callWindowText are the exports, and the CLI takes --call N[,N...] with --span S. A number outside the transcript exits 2 with 'no call number N of M', because a silent empty answer reads as 'that call did not happen'.",
+        "Both one-off probes are gone (callwindow-probe.mjs, calltext-probe.mjs). Row 1.1's evidence names calltext-probe.mjs as it was at that moment: re-take those fixture texts with --call 3325,3330,3331,3333,3345 --span 0.",
+        "The CLI block parses flags into a copy of argv before the positional path, so --call may sit before or after the file name; the --reach mode runs before that block and is unaffected."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Sightings: three closed rows of the archived change needed their evidence repaired afterwards - two in commit ffde67f, one in commit 638ac26. Take the marker shape out of those two commits' diffs and put it in the fixture verbatim; it is a template-literal escape left inside a plain string, printed as a dollar-brace-quote run.",
+        "Keep the pattern list narrow on purpose. A broad rule over any dollar-brace would refuse code samples, shell substitutions and the guard's own documentation; the list is a table that grows from a named sighting, the way VERBAL_NOUN_STOPS grows in tools/measure/prose-shape.mjs.",
+        "The guard is one table and three call sites in the pure core: SUBSTITUTION_MARKERS, substitutionMarker(), and the checks inside renderArtifactWrite, renderAddRow (through firstRowMarker) and renderClose. The doors in workbench.ts need no change, because each of them already returns the pure module's error unchanged.",
+        "A quoted marker shape must sit inside backticks or a fenced block, or the guard refuses the quote: inline code and fenced spans are blanked at their own length before the scan. This row's own evidence follows that rule; a later close that quotes the shape bare will be refused by the copy it runs on.",
+        "openspec-core.js is CommonJS in style (module.exports at the end). A top-level 'export function' there flips Node's syntax detection and every extension test fails to load with 'module is not defined in ES module scope' - the way this cost one round trip during apply.",
+        "Finding for the analysis, measured while working here: nothing on this machine type-checks the extension. No tsconfig and no node_modules at the project root, install.sh runs no tsc, and node --test loads the file through pi-jiti, which strips types. An implicit-any parameter sat in workbench.ts since commit d01e66e (2026-11-17) with 302 tests green over it; pi-lens' source=lsp reading is the only check that sees it, and it is push-only, so 'cannot confirm clean' is not '0 diagnostics'."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/measure/tool-surface.mjs"
+      ],
+      "notes": [
+        "Same shape as the two existing guards: memory per process, first attempt refused, an identical repeat runs. A false refusal then costs one call and cannot wedge a run.",
+        "bash is left out deliberately: the archived change's row on chained shell lines showed how unreliable splitting one line is, and a marker inside a commit message wants a different fix.",
+        "Re-take the surface with: node tools/measure/tool-surface.mjs",
+        "Deviation from the propose note, recorded on purpose: 'an identical repeat runs' is the shell pointer's shape, and for a writing door a repeat would write the leak. The marker guard refuses the repeat too, and the escape for a false refusal is the backtick quote, pinned in openspec-core.test.js.",
+        "The subscription now walks one list of guards: [shellPointer, rowTickGuard, markerGuard]. Adding a guard means adding it to that list; the test for it fires handlers.tool_call on a fake host, which is the only way to prove the subscription rather than the guard alone.",
+        "The host passes a tool call's arguments as event.input; this repository's older fixtures pass event.args. markerGuard reads either and says why in a comment - a guard that reads only one shape does nothing when the other changes.",
+        "The event test messages must not build JSON.stringify(undefined): the message expression runs before the assertion, so a guard that rightly answers nothing (a clean call) crashed the message builder before the assertion could pass.",
+        "Surface reading to re-take: node tools/measure/tool-surface.mjs - 'declared to the model: 7 doors, 30593 characters', with 4 deferred doors at 6839 characters. A guard that lives in the pure core costs none of it; a new description line would move the figure, and that figure is the pair a later review compares."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "Sighting: the day the previous change reached six rows of six closed, its live check failed with 'at least one row was read out of a real checklist', because it filtered for open rows only. The repair made in commit 53469a6 is pinned by this row rather than left as an unowned fix.",
+        "Keep both halves: finished work is read whole, a wrong path fails naming the directory. Without the second half a moved directory would look like finished work.",
+        "The rule now lives in checkRows and checklistReading (openspec-core.js, the section 'reading a repository's own checklists'). The live test only walks the directories and hands over text-or-null; a second copy of the selection rule in a test is what made the 53469a6 fix unowned.",
+        "checklistReading stays pure: the caller reads the disk and passes {name, path, text|null}. A change written into that signature (passing paths instead of text) would put fs into the pure module, which this file's header forbids.",
+        "To re-take the red: git worktree add /tmp/pibot-pre-41 53469a6^, then node --test tools/agent-extensions/openspec-core.test.js there - 79/80 with 'OPEN ROWS READ 0 across 2 open change(s)'. Remove the worktree afterwards.",
+        "Mutation that proves the two tests guard the rule: replace the return of checkRows with 'return open;' (the pre-repair shape) and the 4.1 pair fails, 81/83; the mutation script asserts its anchor against the file it edits."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-environment/agent-env.sh"
+      ],
+      "notes": [
+        "Sentence for the rule about measurements and checks: a check that reads the project's own work files may not require the work to be unfinished - read the finished artifact whole, or say the work is done and pass. Sentence for rule 6: text meant for a file is a value, and an unresolved substitution marker is part of that text, not only a quoting hazard - the form sighted three times was a template-literal escape left in a plain string.",
+        "The installed copy under the agent directory is replaced by the installer, which stays the reader's command; report the differing state rather than installing on the side.",
+        "The rules file is installed by the manifest in tools/agent-environment/agent-env.sh (line 112: file|AGENTS.md|tools/agent-rules/AGENTS.md|~/.pi/agent/AGENTS.md). Edit the source there; the installed copy is what a running process reads, and only the reader runs the installer.",
+        "To re-take the check: bash tools/agent-environment/agent-env.sh check - exit 1, 'differs .pi/agent/AGENTS.md', 'checked: 1 declared part(s) differ or are unowned'. It writes nothing, so it is safe to run any time; the state clears when the reader installs.",
+        "Quoting the marker shapes: this file and any door text must keep them inside backticks or a fenced block, or the guard refuses the quote. The evidence note of this row follows that rule.",
+        "The shapes named in the sentence were read out of the diffs of ffde67f and 638ac26 with a script that printed the 70 characters around each occurrence, not from memory; use the same reading before changing that sentence again."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "openspec/changes/the-machine-names-its-own-moves/tasks.md"
+      ],
+      "notes": [
+        "This is guidance, not enforcement: the number the next review re-measures is whether the red run quoted by a detector row names a source document, and today that number is 1 of 3.",
+        "Keep the skill's own shape: it states duties, not commands, and it must not name paths of this repository, since the skill is installed machine-wide for every project.",
+        "The guidance lives in the section 'The Verify line has to be able to fail', right after the sentence about measurements that are not tests, and is a pair of sentences: the duty, then the measured reason (2 of 3 first fixtures vacuous, from the archived session analysis finding 4).",
+        "To re-measure that it reaches an installed skill without touching the live machine: bash tools/agent-skills/install.sh --dest /tmp/pibot-skill-dest --skill openspec-artifact-writing, then grep the temp copy; remove the temp directory afterwards. The skills installer has no --check verb, so the reading of the live copy is diff against the source.",
+        "The count decision 8 asks the next review for: rows whose evidence names a document path or a commit, over this change's tasks.md. At the close of the last row it was 7 of 7; the python split on '- [x]' blocks with the pattern .md/.mjs/.jsonl/'commit <sha>'/'worktree of' is the reading to repeat.",
+        "Finding for the next review, left unfixed on purpose: this row's own evidence note, as the door wrote it, contains the literal angle-bracketed path '<dest>/.pibot-installed', and the Markdown lint reports MD033 (inline HTML) twice on that line of tasks.md. A checklist note is prose the door owns, so the wording was not patched by hand outside the door; if it is ever reworded, say so in the row that does it."
+      ]
+    }
+  }
+}

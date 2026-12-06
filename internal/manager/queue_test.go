@@ -2,10 +2,9 @@ package manager
 
 import (
 	"context"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // TestPromptQueueHandsBackInTheOrderItWasGiven is the reason the order lives in a

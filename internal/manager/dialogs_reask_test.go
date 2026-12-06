@@ -2,13 +2,12 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // reaskHub is the output bus this test family watches: it records what the centre published and nothing

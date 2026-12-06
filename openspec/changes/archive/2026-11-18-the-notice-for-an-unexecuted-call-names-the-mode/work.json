@@ -1,0 +1,149 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held paused (All four rows are closed and committed (df43995): the notice for an unexecuted call names the mode and the calls it made, the hidden-call boundary keeps the reader's chat clean, and a codemode-only session is shown only codemode and tool_search (0 declared doors against the 30593 characters the same extension declared at 1615ae0). What waits is the reader's word, not a next pass: the archive of the change, and the bridge restart that lets a new session run on the installed extension and rules.) set by agent",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T11:27:51Z",
+    "set_by": "agent",
+    "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
+    "history": [
+      {
+        "state": "paused",
+        "reason": "Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:54:45Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:56:47Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 2.3 has its red and no green yet, and this session ran out of context at 56.8k of 58k before workbench.ts could be read for the mode. Measured: node --test tools/agent-extensions/mode-visibility.test.mjs fails with '7 door(s) of this extension stand declared to a codemode-only session: openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal' (commit 1615ae0); the four deferred doors are deferred by hand at their own definitions, which design decision 4 replaces with a rule of the mode. What the next pass owes: make exposure a function of the mode in buildTools, add the second fixture (a session in another mode keeping the exposure the doors carry today), print the surface-budget count for the codemode-only fixture, and settle the pi-lens report of 3 errors in tools/agent-extensions/workbench.ts that arrived as a cascade after the new test file started importing it - read them before touching the file, they may be the test import and not the code.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:59:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 has its red and no green yet, and this session ran out of context at 56.8k of 58k before workbench.ts could be read for the mode. Measured: node --test tools/agent-extensions/mode-visibility.test.mjs fails with '7 door(s) of this extension stand declared to a codemode-only session: openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal' (commit 1615ae0); the four deferred doors are deferred by hand at their own definitions, which design decision 4 replaces with a rule of the mode. What the next pass owes: make exposure a function of the mode in buildTools, add the second fixture (a session in another mode keeping the exposure the doors carry today), print the surface-budget count for the codemode-only fixture, and settle the pi-lens report of 3 errors in tools/agent-extensions/workbench.ts that arrived as a cascade after the new test file started importing it - read them before touching the file, they may be the test import and not the code.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:01:09Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "The reader's word of 2026-11-18: the extension intercepts the call and the answer is not given to the user, and he asks why the goal stopped on its own. It stopped because I wrote it paused; the pushing itself does not end and would have brought the row back. Resumed, and row 2.3 carries that contract: exposure as a function of the mode, the second fixture, the surface count printed, and the tool-call guard answering the attempt instead of the reader seeing it.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:01:32Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "The session reached the end of its context (58k of 58k) with row 2.3 standing on its red and no green attempted, and a half-read of workbench.ts is not a measurement worth committing. What the next pass does, already located: buildTools is declared at tools/agent-extensions/workbench.ts 938 and returns the eleven doors at 2122-2123; give it the mode as an argument with this machine's codemode-only as the default and let that mode set exposure over the returned doors, replacing the four hand-written deferred fields at 1528, 1612, 1681 and 2119 (design decision 5); then add the second fixture - another mode keeping today's four-deferred, seven-declared split - and print the surface-budget counts for the codemode-only fixture (today 30593 characters over 7 declared doors against the 34000 bound, 6839 behind four deferred ones). Red on record: node --test tools/agent-extensions/mode-visibility.test.mjs names openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal (commit 1615ae0).",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:05:49Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (The session reached the end of its context (58k of 58k) with row 2.3 standing on its red and no green attempted, and a half-read of workbench.ts is not a measurement worth committing. What the next pass does, already located: buildTools is declared at tools/agent-extensions/workbench.ts 938 and returns the eleven doors at 2122-2123; give it the mode as an argument with this machine's codemode-only as the default and let that mode set exposure over the returned doors, replacing the four hand-written deferred fields at 1528, 1612, 1681 and 2119 (design decision 5); then add the second fixture - another mode keeping today's four-deferred, seven-declared split - and print the surface-budget counts for the codemode-only fixture (today 30593 characters over 7 declared doors against the 34000 bound, 6839 behind four deferred ones). Red on record: node --test tools/agent-extensions/mode-visibility.test.mjs names openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal (commit 1615ae0).) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:06:20Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "All four rows are closed and committed (df43995): the notice for an unexecuted call names the mode and the calls it made, the hidden-call boundary keeps the reader's chat clean, and a codemode-only session is shown only codemode and tool_search (0 declared doors against the 30593 characters the same extension declared at 1615ae0). What waits is the reader's word, not a next pass: the archive of the change, and the bridge restart that lets a new session run on the installed extension and rules.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:22:10Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      }
+    ]
+  },
+  "tasks": {
+    "3.1": {
+      "files": [
+        "internal/agent/pi/protocol.go",
+        "internal/agent/pi/unexecuted_call_mode_test.go"
+      ],
+      "notes": [
+        "the ask is composed in ClosingAskForUnexecutedCallNamed at internal/agent/pi/protocol.go 688-713, and nestedToolScriptName at 714-724 already knows the script form, but only for a name the model wrote with the tools_ prefix",
+        "the readers word of 2026-11-18 in this session asks that a run working with codemode as its only door be told so in those words",
+        "four such endings were measured in the record ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/2026-11-18T06-47-07-682Z_01a1ed68-c0a1-7232-a635-3abaf9e45f85.jsonl, two of them among the last 60 calls, and each one cost the reader a turn with no answer"
+      ]
+    },
+    "1.1": {
+      "files": [
+        "internal/agent/pi/protocol.go",
+        "internal/agent/pi/unexecuted_call_mode_test.go"
+      ],
+      "notes": [
+        "the ask is composed in ClosingAskForUnexecutedCallNamed at internal/agent/pi/protocol.go 688-713, and nestedToolScriptName at 714-724 already knows the script form, but only for a name the model wrote with the tools_ prefix",
+        "the readers word of 2026-11-18 in this session asks that a run whose only door is codemode be told so in those words",
+        "four such endings were measured in the record ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/2026-11-18T06-47-07-682Z_01a1ed68-c0a1-7232-a635-3abaf9e45f85.jsonl, two of them among the last 60 calls, and each one cost the reader a turn with no answer"
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/agent/pi/unexecuted_call_mode_test.go"
+      ],
+      "notes": [
+        "requirement 101 of telegram-bridge forbids the bridge naming a tool it did not read from the text, and the archived case of 2026-11-08 measured seventeen messages of a re-issued code in one session",
+        "the word that says the run works in codemode may only stand where the run is known to take its calls inside a codemode script; design.md decision 1 states how the bridge knows that, and it is an open question"
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/unexecuted_call_partial_test.go"
+      ],
+      "notes": [
+        "the readers word of 2026-11-18 in this session is to show it: what the run had already written reaches the chat rather than dying with the run, and this row is the half the proposal promises",
+        "four endings of this kind were measured on 2026-11-18 in the record 2026-11-18T06-47-07-682Z_01a1ed68, and the chat received nothing for any of them",
+        "requirement 100 of telegram-bridge is copied whole into this change before the row is worked, since a MODIFIED requirement travels whole and that delta is the other file this change owes"
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/unexecuted_call_partial_test.go"
+      ],
+      "notes": [
+        "supersedes the wording this row was written with: the readers word of 2026-11-18 is that the markup is not shown at all and the handling belongs to the extension, recorded as design decision 2, and decision 3 is the half that stays true in either shape",
+        "measured today in the journal rather than assumed: emit run_end chat=123456789 draft=41 at 12:12 carried the request markup as the run ending text, naming the read call and the path home/.pi/agent/skills/ask-the-master/SKILL.md, and the same shape repeats later with tools/agent-skills/review-agent-tools/SKILL.md; read with journalctl --user over the pibot service unit between 11:40 and 12:20",
+        "the harness leaves room on both sides of the choice: pi 1.5.2 docs/extensions.md line 369 (an unknown tool ends with tool_execution_end and an error result) and lines 316 and 420 (message_end is a chained transformation event). The choice between stub doors and a silent strip is the readers word and is still his to give"
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "design.md decision 2 carries the readers word of 2026-11-18 and the two shapes with their costs; which one is his to give, and the row is written before that word so the change does not read as finished work",
+        "pi 1.5.2 docs/extensions.md line 369 lets a real attempt end with an error result, and lines 316 and 420 make message_end a chained transformation event",
+        "row 2.2 measured that the reader side already holds: no markup reaches the chat, and the four endings produced no words at all, which is what this row is about"
+      ]
+    }
+  }
+}

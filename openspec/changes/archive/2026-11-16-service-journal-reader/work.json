@@ -1,0 +1,17 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the reader asked for the journal tool; this is the work being carried on",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "Correction to this row's evidence, measured later the same day (row 1.5): the sentence about the live unit was false when written - against the live unit the reading answered not loaded, because the property read asked for --value while the parser reads Name=value lines. The fixture claim stands; the live claim became true only after rows 1.5 to 1.8.",
+        "The four machine-measured facts are rows 1.5-1.8, and they are re-runnable with tools/agent-extensions/journal.live.mjs, which asserts nothing and prints what each action answers on this machine."
+      ]
+    }
+  }
+}

@@ -25,9 +25,13 @@ type Config struct {
 	PiModel               string   `json:"piModel"`
 	WorkingDir            string   `json:"workingDir"`
 	MaxSessions           int      `json:"maxSessions"`
-	StateFile             string   `json:"stateFile"`
-	TempDir               string   `json:"tempDir"`
-	LogFile               string   `json:"logFile"`
+	// HandoffWindowMs is PIBOT_HANDOFF_WINDOW_MS: how long an act of ending one host and raising another stands
+	// against the next order read for the same conversation. It is read from the environment and written to the
+	// document only when the reader stated it; zero leaves the centre default (manager.defaultHandoffWindow).
+	HandoffWindowMs int    `json:"handoffWindowMs,omitempty"`
+	StateFile       string `json:"stateFile"`
+	TempDir         string `json:"tempDir"`
+	LogFile         string `json:"logFile"`
 
 	configPath string
 }
@@ -134,12 +138,36 @@ func Load() *Config {
 		}
 	}
 	c.configPath = path
-	if changed {
+	// A deployment whose runtime file still carries a translator section from the time this bridge translated
+	// has it taken out once, and written nowhere else.
+	dropped := dropLegacyTranslatorSection(data, path)
+	if changed || dropped {
 		if serr := Save(c); serr != nil {
 			log.Printf("pibot: config Save failed: %v", serr)
 		}
 	}
 	return c
+}
+
+// dropLegacyTranslatorSection says what a bridge that runs no translation service does with a translator
+// section an older deployment left in its runtime document: the section leaves that file and goes nowhere.
+// Nothing is written to a second file - there is no service whose settings file it could move into - and the
+// journal names the file the section left. The answer says whether the file has to be rewritten without it.
+// (requirement "The runtime configuration file has one authority", scenario "A leftover translator section
+// leaves the bridge's own file and goes nowhere"; row 2.1 of the-bridge-stops-translating-in-both-directions).
+func dropLegacyTranslatorSection(bridgeBytes []byte, bridgePath string) bool {
+	if len(bridgeBytes) == 0 {
+		return false
+	}
+	document := map[string]json.RawMessage{}
+	if err := json.Unmarshal(bridgeBytes, &document); err != nil {
+		return false
+	}
+	if _, holds := document["translator"]; !holds {
+		return false
+	}
+	log.Printf("pibot: %s carried a translator section; this bridge runs no translation service, so the section was dropped from that file and written to no other file", bridgePath)
+	return true
 }
 
 // usableDir says whether a recorded directory can actually be used as one. A path recorded in the
@@ -224,6 +252,9 @@ func defaultConfig() *Config {
 	// names. It was a mounted volume path of the author's machine, which is a location, not a default.
 	c.WorkingDir = getenv("PI_WORKDIR", homeDir())
 	c.MaxSessions = atoiEnv("PI_MAX_SESSIONS", 8)
+	// A chain of orders is legal work bounded by rate; the reader may name the rate, and only then does it land in
+	// the document (row 4.4 of bridge-doors-and-session-handoff).
+	c.HandoffWindowMs = atoiEnv("PIBOT_HANDOFF_WINDOW_MS", 0)
 	c.StateFile = getenv("PI_STATE_FILE", filepath.Join(homeDir(), ".pi", "agent", "pibot-state.json"))
 	c.TempDir = getenv("PI_TEMP_DIR", filepath.Join(homeDir(), ".pi", "agent", "tmp", "pibot"))
 	c.LogFile = getenv("PI_LOG_FILE", "/tmp/pibot-bot.log")

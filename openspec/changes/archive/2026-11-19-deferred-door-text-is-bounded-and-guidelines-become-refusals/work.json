@@ -1,0 +1,59 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T08:10:35Z",
+    "set_by": "agent",
+    "holder": "01a1f0e9-6308-72f1-a349-31705f495b03",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "Measured 2026-11-19 by that test: 'deferred 11 door(s) carry 37432 characters more, paid only when a session reaches for one', while TOTAL_BOUND 34000 guards the declared surface, which holds 0 doors and 0 characters today. A bound on nothing, and no bound on what is paid.",
+        "The test also guards PER_DESCRIPTION_BOUND 1800 and NAMED_DESCRIPTION_BOUND 2400, and its comment names six wiring tests that quote door sentences whole (guards 4.1, 7.3, 2.1, 2.3, 1.2, 11). The deferred bound must not push those sentences out."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-addrow.test.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "Guidelines today: openspec_query 2046 characters, openspec_work 1577, openspec_write 742 (measured 2026-11-19 by tools/measure/tool-surface.mjs over the built doors). Each of the three also ends its description with core.doorNote, 566 to 680 characters, which pi shows as part of the same string.",
+        "openspec-core.js already refuses a row carrying neither files nor notes, and refuses text that still carries a template marker - both refusals name the fix. That is the pattern the guidelines should follow rather than pre-empt."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/journal-core.js",
+        "tools/agent-extensions/journal.wiring.test.mjs",
+        "tools/agent-extensions/written-call-boundary.test.mjs"
+      ],
+      "notes": [
+        "service_journal: 1681 description, 2169 parameter descriptions, 831 guidelines. restart_own_host: 1687 description, 267 parameters, 1144 guidelines - the heaviest guidelines per character of parameter text among the eleven.",
+        "restart_own_host carries a real hazard the prose walks through: it stops the process that calls it, so the run must finish its answer first. Whether that can live in a refusal (a bound on when it is callable) is an open question for design.md."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/measure/tool-surface.mjs",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "tool-surface.mjs prints per-door parts and one total; it does not add the parts up across doors, so a trim aimed at guidelines cannot be tracked without hand arithmetic. The arithmetic in row 1.1's notes was done by hand and is what this row makes automatic.",
+        "The before figure goes into the test comment with its date, the way the declared figure already does ('before the rule the same extension paid 30 593 characters of door text over 7 declared doors', recorded 2026-11-18)."
+      ]
+    }
+  }
+}

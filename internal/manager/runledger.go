@@ -491,7 +491,7 @@ func (l *RunLedger) ChargeResume(chat contract.ConversationID, now time.Time) Re
 //
 // It is deliberately not an OpenRun. The drain counts open records among the conversations it may not walk
 // away from (internal/manager/drain.go:363), so a resume promise carried as an open record is the 1m8.7s
-// standstill over a run that had been over for 74 s (measured 2026-11-07, quoted at internal/bot/bot.go).
+// standstill over a run that had been over for 74 s (measured 2026-11-07, quoted at the bridge's bot.go).
 // A closed record plus this marker says the two things separately: nobody is waiting, and somebody still
 // owes.
 type OwedCut struct {

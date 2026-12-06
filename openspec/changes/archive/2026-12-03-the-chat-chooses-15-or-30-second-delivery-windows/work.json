@@ -1,0 +1,106 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/manager/cadence_window_test.go"
+      ],
+      "notes": [
+        "Cadences() (internal/manager/chatstate.go:131-133) is the order and the set the menu walks, so the new value joins that list rather than being a third table.",
+        "ParseCadence (chatstate.go:138-143) refuses unknown names and chatstate_cadence_test.go already asserts that \"30s\" and \"each-block\" stay unknown: the stored name is \"windows15\", not a duration string.",
+        "The window answer is (time.Duration, bool) so a cadence that gathers no window says so - CadenceEachBlock answers false rather than a length the bridge would then use.",
+        "How to go red: run the case against the package as it stands; it fails to compile on CadenceWindows15 and on the window method, which is the failure this row names."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/manager/chatstate.go",
+        "internal/manager/settings_ports.go",
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "Design D3: the stored name of the standing window stays \"windows\" so a state document written before this change reads back as the cadence its reader chose; the new value is \"windows15\".",
+        "Manager.SetCadenceMode (internal/manager/manager.go:1700-1710) already refuses a name ParseCadence does not know, so the menu's new value needs no second guard.",
+        "StreamCadenceSettings (internal/manager/settings_ports.go:47-50) and Centre.DeliveryCadence (internal/manager/centre_settings.go:47-51) spell \"30-second windows\" in their comments and have to name both window lengths."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/cadence_menu_window_test.go"
+      ],
+      "notes": [
+        "The codes and their sentences: internal/ui/telegram/wording.go:193-197 and 445-449; CadenceMenu (wording.go:1005-1013) lists the lines the reader reads at the top of the submenu.",
+        "cadenceMenuRows (internal/ui/telegram/bot.go:3000-3021) builds one row per option with MarkedControl and a back row; menuButtonByCallback and menuRows in cadence_delivery_test.go already read a drawn keyboard.",
+        "menu_control_marks_test.go:151-162 asserts which control carries the mark for a chat holding windows - the same reading has to hold for a chat holding the 15-second window."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The new sentence is the control's wording and it names the figure the stream will keep: \"blocks gathered into 15-second windows\".",
+        "cadenceCode (internal/ui/telegram/bot.go:2986-2999) maps manager.Cadence to this package's Code and today answers only CadenceWindows or CadenceEachBlock.",
+        "handleCadenceSet (bot.go:3023-3040) re-shows the submenu after a tap; the order each block / 15 s / 30 s is decided once, in Cadences() and in cadenceMenuRows."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/window_length_test.go"
+      ],
+      "notes": [
+        "emitBufferMessages (internal/ui/telegram/bot.go:1024-1030) compares now.Sub(bs.WindowStart) against batchFlushInterval; BufferWindow.ExpiredWindow (internal/ui/telegram/cadence.go) already takes the length as an argument, so the rule is stated and only its input is fixed today.",
+        "The clock is moved, not slept: backdateBufferWindow in markers_test.go sets WindowStart 31 seconds back; the new case needs a 16-second backdate for the 15-second chat and the same backdate proving the 30-second chat is not flushed.",
+        "A chat is in window cadence through the settings door - newMenuCadenceBot (cadence_delivery_test.go:546) and mutableCadence (cadence_delivery_test.go:440-470) are the harness that puts a chat into a cadence.",
+        "b.deliveryWindows.Running(conv) gates the buffer pass (bot.go:1025): the harness has to open the run the way StreamStartHandler does, or the pass skips the chat for a reason that has nothing to do with the length."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": [
+        "The four reads of the fixed figure: bot.go:941 (replayLiveDrafts), bot.go:1028 (emitBufferMessages), bot.go:1206 (flushExpiredBatches), bot.go:1283 (flushBatch's StreamedRecently guard).",
+        "Design D4: a cadence that gathers no window keeps today's 30 seconds for the draft replay and the batch guard, so a chat that never chose behaves exactly as before.",
+        "Bot.chatWantsEachBlock (bot.go:5073-5085) is where the bridge already asks the centre; the window length is asked at the same door and answers the cadence's own Window."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "architecture_test.go"
+      ],
+      "notes": [
+        "Baseline taken before the first edit of this change: go test ./... answered 11 packages ok, 0 FAIL, and gofmt -l internal answered nothing - the numbers the closed row is compared against.",
+        "architecture_test.go is the layer guard: the cadence value and its window belong to internal/manager and the bridge only asks for them, so no new edge should appear in its table."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T01:37:37Z",
+      "set_by": "the reader",
+      "reason": "His word of 2026-12-03: he tapped «Третья опция в меню доставки» on the question in what form to add the 15-second window - the delivery submenu carries each block / windows of 15 s / windows of 30 s, and the length is a property of the cadence the chat holds."
+    },
+    "propose": {
+      "state": "approved",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T01:37:38Z",
+      "set_by": "the reader",
+      "reason": "His word of 2026-12-03: he tapped «Третья опция в меню доставки» on the question in what form to add the 15-second window - the delivery submenu carries each block / windows of 15 s / windows of 30 s, and the length is a property of the cadence the chat holds."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of propose: His word of 2026-12-03: he tapped «Третья опция в меню доставки» on the question in what form to add the 15-second window - the delivery submenu carries each block / windows of 15 s / windows of 30 s, and the length is a property of the cadence the chat holds.",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T01:37:38Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23983-a192-7234-8963-65f93105e6c7"
+    }
+  ]
+}

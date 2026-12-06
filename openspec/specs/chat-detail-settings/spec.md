@@ -164,9 +164,9 @@ The system SHALL store, per chat, the position (header or footer) for each statu
 ### Requirement: Store per-chat delivery cadence
 
 The system SHALL store, per chat, a delivery cadence: each block delivered as a message of its own, or blocks
-delivered in 30-second windows. A chat that never chose has the per-block cadence. The system SHALL persist the
-cadence so it survives a restart of the bot, and SHALL read it when a block arrives, so a chat that changes
-cadence mid-run changes with its next block.
+delivered in windows of the length that chat chose — 15 seconds or 30 seconds. A chat that never chose has the
+per-block cadence. The system SHALL persist the cadence so it survives a restart of the bot, and SHALL read it
+when a block arrives, so a chat that changes cadence mid-run changes with its next block.
 
 #### Scenario: Cadence stored per chat
 
@@ -188,17 +188,24 @@ cadence mid-run changes with its next block.
 - **WHEN** the reader changes the cadence while a run of that chat is streaming
 - **THEN** the run continues with no interruption and its next block is delivered in the cadence now stored
 
+#### Scenario: A chat holds the 15-second window
+
+- **WHEN** the reader chooses the 15-second window for a chat
+- **THEN** that chat's cadence is stored as the 15-second window, and its blocks are gathered into windows of 15
+  seconds until the reader chooses another cadence
+
 ### Requirement: Delivery cadence toggle in detail menu
 
 The system SHALL expose a delivery cadence control in the chat detail menu, positioned with the thinking,
 tool-action and statusline settings, showing which cadence the chat holds and applying the choice when the
-reader selects it. Its wording comes from the interface's own table of sentences, and every word of the control
-stays in that table.
+reader selects it. It offers each block as its own message, the 15-second window and the 30-second window. Its
+wording comes from the interface's own table of sentences, and every word of the control stays in that table.
 
 #### Scenario: Cadence control shows the state held
 
 - **WHEN** the reader opens the detail menu of a chat
-- **THEN** the delivery cadence control names both cadences and shows which one the chat holds
+- **THEN** the delivery cadence control names each block as its own message, the 15-second window and the
+  30-second window, and shows which one the chat holds
 
 #### Scenario: Cadence chosen from the menu
 

@@ -1,0 +1,133 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/user-ask-core.js"
+      ],
+      "notes": [
+        "LIMITS holds questionChars: 600 and questionsProblem turns it into a refusal naming both numbers; no other file in this checkout names 600 as a question bound (measured by grep over tools, internal, openspec/specs)."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/user-ask-core.test.js"
+      ],
+      "notes": [
+        "node --test tools/agent-extensions/user-ask-core.test.js is the gate for this file; the test file already walks the option bounds (label 60, description 200, preview 1200)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/dialogs.go"
+      ],
+      "notes": [
+        "renderQuestion composes the card itself: Sentence(QuestionHeader) + blank line + prompt + one numbered line per option, then sends it with b.tg.SendMessageWithMarkup and no Chunk call; telegram.MessageTextMaxLen = 4096 lives in internal/telegram/limits.go and is what internal/ui/telegram/bot.go:SendMarkup chunks against. The parse mode passed to SendMessageWithMarkup here is the empty string, so no MarkdownV2 escaping grows the card."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/dialogs.go"
+      ],
+      "notes": [
+        "The bridge's door (internal/ui/telegram/seam_doors.go) answers RefuseQuestionAnswer(c, token); HandleDialogCallback already releases a question through it. TakeQuestionRedraw must not be consumed, recordQuestionMessage must not be written, and takeQuestionRedraw/rememberQuestionRedraw keep their own memory untouched, or the next question lands on a message that was never drawn."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/question_test.go"
+      ],
+      "notes": [
+        "The bridge tests in internal/ui/telegram (question_test.go, agent_question_interface_test.go, dialogs_question_lifecycle_test.go) drive renderQuestion against a fake transport; the log line the refusal writes is read from the captured log output."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/user-ask-core.js"
+      ],
+      "notes": [
+        "clean() replaces every run of whitespace with one space, so questionTitle and multiTitle lose the paragraph breaks the asking side wrote; the control labels, the header and the option sentences stay on clean because a control is one line."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/user-ask-core.test.js"
+      ],
+      "notes": [
+        "The prompt travels from questionTitle through the kernel facade into agent.Dialog.Prompt and out to renderQuestion unchanged (internal/agent/pi/dialog.go reads raw title/prompt; internal/manager/dialogs.go carries dialog.Prompt as given), so keeping the breaks in the core is enough for the chat."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-extensions/user-ask-core.js"
+      ],
+      "notes": [
+        "typedLine runs the reader's words through clean(); askedAbout names the question and stays compact, so an answer line that names a multi-paragraph question does not spread."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "tools/agent-extensions/user-ask-core.test.js",
+        "tools/agent-extensions/ask-tool.wiring.test.mjs"
+      ],
+      "notes": [
+        "The typed words reach the tool from takeTextQuestionAnswer -> door.AnswerOpenQuestion -> AnswerSoleQuestion with the text as the chat sent it (internal/manager/dialogs.go stores the value as given)."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "The ask_user_question description spells the option bounds ('an option label over 60 characters, or its description over 200, refuses the whole call') and says nothing today about the length of the question text.",
+        "the checklist names ask-tool-shape.test.mjs; that file and four sentence-pinning cases in ask-tool.wiring.test.mjs were removed by the reader's word of 2026-12-03, so this row is verified by npm run typecheck and node --test tools/agent-extensions/ask-tool.wiring.test.mjs"
+      ]
+    },
+    "5.2": {
+      "files": [
+        "tools/agent-extensions/skills/ask-the-master/SKILL.md"
+      ],
+      "notes": [
+        "ask-tool-shape.test.mjs is the test that reads the skill text and the tool description together; no file in this checkout states 600 as a question bound in prose."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "internal",
+        "tools/agent-extensions"
+      ],
+      "notes": [
+        "The checkout gate this project runs: go test ./..., gofmt -l internal, go vet ./..., npm run typecheck (tsc -p tsconfig.json over the agent extension sources), and node --test over the extension test files. The working tree already carries changes outside this change (internal/agent/pi/protocol.go, internal/manager/chatstate.go, internal/ui/telegram/bot.go and wording.go among them), so the gate is read as the state of the whole checkout, and files this change does not touch stay out of its commit.",
+        "the gate's node --test line names ask-tool-shape.test.mjs, which no longer exists; the ask suite that stands now is user-ask-core.test.js and ask-tool.wiring.test.mjs",
+        "two guards in tools/agent-extensions/tool-surface-budget.test.mjs answer red over the agent-home rules text (3 rule lines where ten were counted, and the hidden-tool sentence); they belong to the rules-file work, not to this change, and wait on the reader's word about which change takes them"
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T07:46:03Z",
+      "set_by": "the reader",
+      "reason": "the reader's word of 2026-12-03: «Давай тогда доделаем нормально, либо новым изменением, либо доделаем открытое. На твое усмотрение» - the open change is worked rather than a new one; which file holds which bound is left to this run"
+    },
+    "propose": {
+      "state": "approved",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T08:04:11Z",
+      "set_by": "the reader",
+      "reason": "the reader's word of 2026-12-03: «Хватит проводить расследование и займись работой» - the propose artifacts (proposal, design, two capability deltas, the 12-row checklist) stand and the rows are worked"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of propose: the reader's word of 2026-12-03: «Хватит проводить расследование и займись работой» - the propose artifacts (proposal, design, two capability deltas, the 12-row checklist) stand and the rows are worked",
+      "at": "2026-12-03",
+      "set_at": "2026-12-03T08:04:11Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a23a87-060b-713a-90cb-eb193026f618"
+    }
+  ]
+}

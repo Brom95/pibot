@@ -21,12 +21,22 @@ The system SHALL deliver agent responses to a Telegram chat using Telegram Markd
 
 ### Requirement: Escape Telegram MarkdownV2 special characters
 
-The system SHALL escape characters that hold special meaning in Telegram MarkdownV2 before embedding agent or user content.
+The system SHALL escape characters that hold special meaning in Telegram MarkdownV2 before embedding agent or user content **in a message sent as MarkdownV2**, and SHALL NOT escape them in a rich block, whose text the transport reads plainly.
 
 #### Scenario: Literal characters are preserved
 
 - **WHEN** content contains characters such as `_`, `*`, `~`, or `\`
 - **THEN** the emitted message escapes those characters with a preceding backslash
+
+#### Scenario: A rich block carries the characters unchanged
+
+- **WHEN** a paragraph, a footer line or a report line is rendered into a rich block
+- **THEN** its text carries `_`, `*`, `~` and `\` exactly as the words read, and no backslash stands in front of a character the transport has no reason to hide
+
+#### Scenario: The escape stays with the MarkdownV2 door
+
+- **WHEN** a menu screen or a plain-text message is edited as MarkdownV2
+- **THEN** that send escapes, and no other door of the same message escapes it a second time
 
 ### Requirement: Convert supported markdown entities
 The system SHALL convert supported markdown entities into their Telegram MarkdownV2 equivalents.
@@ -115,14 +125,23 @@ The system SHALL deliver agent thinking without user notifications, gated by the
 - **THEN** the system delivers the tool action with notifications disabled
 
 ### Requirement: Deliver agent thinking as collapsible block
-The system SHALL render delivered agent thinking as a collapsible block with a
-short `Thinking` summary and the thinking content as nested block content, and
-SHALL keep it collapsed by default so the user expands it to read the reasoning.
+
+The system SHALL render delivered agent thinking as a collapsible `details` block with a short `Thinking` summary and the thinking content as nested block content. In the live run stream that block SHALL be open, so the reader reads the agent's working text without expanding it; outside that stream it stays collapsed by default. A reasoning fragment SHALL NEVER reach the chat as the prose of an answer.
 
 #### Scenario: Deliver collapsible thinking
+
 - **WHEN** thinking is delivered
-- **THEN** the system renders it as a collapsible block with a `Thinking` summary
-  and nested content, collapsed by default
+- **THEN** the system renders it as a collapsible block with a `Thinking` summary and nested content, open in the live run stream and collapsed outside it
+
+#### Scenario: Reasoning is open in the live run stream
+
+- **WHEN** a thinking block is streamed into the draft of a run that is still going
+- **THEN** it is a `details` block carrying the `Thinking` summary with its nested content open
+
+#### Scenario: Reasoning never reads as an answer
+
+- **WHEN** the agent's private working text reaches the chat while the run is going
+- **THEN** it travels only inside the block that names it, and no answer paragraph carries it
 
 ### Requirement: Relay user prompts to Telegram agent
 The system SHALL route Telegram chat prompts to the appropriate agent session.
@@ -200,7 +219,7 @@ The system SHALL support starting an agent session through a start-screen inline
 - **THEN** the system starts or attaches to the last working session and prints the session name
 
 ### Requirement: Add project through Telegram
-The system SHALL support adding a project through Telegram by selecting a project directory from the source of truth session store or creating a new directory.
+The system SHALL support adding a project through Telegram by selecting a project directory from the source of truth session store or creating a new directory. The directories the reader browses for that choice are the directory screen of the requirement above, in its project-choice mode: it adds the controls that make a project of the directory the screen stands in, and states no walk of directories of its own.
 
 #### Scenario: Add project through filesystem browse
 - **WHEN** user adds a project through Telegram filesystem browsing
@@ -322,8 +341,12 @@ legible at a glance.
 
 ### Requirement: Show a compact status line
 
-The system SHALL answer `/status` with a single compact line combining state and
-bound project.
+The system SHALL answer `/status` with a compact status line combining state and
+bound project, and - when the project the chat works in holds an open OpenSpec
+change - with the change the work stands on, the rows of its checklist closed
+over their total with their share, and the state of that change's goal. The
+figures are read from the project's own files at the moment the question is
+asked. A chat whose project holds no open change is answered exactly as before.
 
 #### Scenario: Compact status line
 
@@ -331,6 +354,36 @@ bound project.
 - **THEN** the system replies with one line showing the state and the bound
   project (for example `⏳ running · /a/b`), or the state alone when no project
   is bound
+
+#### Scenario: Status names the change and how far its rows have come
+
+- **WHEN** the user requests status for a chat whose project holds one open change whose checklist carries 12
+  closed rows of 40
+- **THEN** the answer names that change, carries a figure for 12 closed rows of 40 with its share, and says the
+  goal of that change is being worked
+
+#### Scenario: Status names the store the change stands in
+
+- **WHEN** the user requests status for a chat whose project holds its OpenSpec roots in the directories under it,
+  and the change the work stands on lives in one of them
+- **THEN** the answer names that store beside the change, so the reader can name the root to a tool without
+  guessing it
+
+#### Scenario: A blocked change says so and says in whose hands
+
+- **WHEN** the user requests status while the change's goal is recorded as blocked with a reason
+- **THEN** the answer says the work is blocked, quotes the reason, and names the hands the record names
+
+#### Scenario: A change another session holds is named as held
+
+- **WHEN** the user requests status while the change's record names a different session as the one that took it
+- **THEN** the answer carries the change and its counts and says which session holds it
+
+#### Scenario: A project with no open change is answered as before
+
+- **WHEN** the user requests status for a chat whose project holds no open change, whether it has no OpenSpec
+  directory at all or only archived changes
+- **THEN** the answer carries the state and the bound project and says nothing about changes
 
 ### Requirement: Register the bot's commands on startup
 The system SHALL register the bot's supported commands with Telegram through the
@@ -500,23 +553,14 @@ exits, so a later lookup never promotes a dead process.
 - **WHEN** a detached process exits
 - **THEN** the system removes it from the detached registry
 
-### Requirement: Render thinking as a collapsible block
-
-The system SHALL render the agent's thinking as an `expandable_blockquote` so a
-user can collapse the reasoning to a one-line placeholder.
-
-#### Scenario: Thinking is collapsible
-
-- **WHEN** the agent produces thinking and the thinking level is summary or full
-- **THEN** the system adds an `expandable_blockquote` block with the thinking to
-  the delivered thinking message instead of a plain quotation
-
 ### Requirement: Render tool actions with a summary
 
 The system SHALL deliver each tool action as a `details` block whose summary names the tool and says
 how the call stands - still running, or how it ended and how long it took - and whose nested content
 carries the call itself: every argument the call carried, each named, in one stable order, and the
-result the tool returned. No argument is dropped, reworded or cut short to fit a line.
+result the tool returned. No argument is dropped, reworded or cut short to fit a line. Where the text
+the block carries is code the transport can name a language for, the block SHALL carry that language,
+and the block SHALL NOT repeat inside its code what its summary has already named.
 
 #### Scenario: Tool action shows a one-line summary
 
@@ -591,6 +635,25 @@ result the tool returned. No argument is dropped, reworded or cut short to fit a
   begins on the line under its name
 - **AND** a part that holds nothing says it is empty rather than disappearing
 
+#### Scenario: A shell call arrives as a shell command
+
+- **WHEN** the agent calls a tool that runs a shell command
+- **THEN** the block carrying that command names the shell as the language of its code, so the reader's
+  client can highlight it
+
+#### Scenario: A program the agent wrote is shown in its own language
+
+- **WHEN** a call carries a program the agent wrote in a language the call can be read to name, by the
+  tool the call was made through or by the name of the file the call carried
+- **THEN** the block carrying that program names that language, and a language the call does not name
+  leaves the block with no language rather than a guessed one
+
+#### Scenario: The code of a call does not repeat its own name
+
+- **WHEN** the summary line of a tool call already names the tool
+- **THEN** the code the block carries begins with what the call was made with and not with the tool's
+  name again
+
 ### Requirement: Render project list as a vertical column
 The system SHALL render the project selector with one project per row (a vertical column) instead of grouping multiple projects into a single horizontal row.
 
@@ -638,36 +701,48 @@ The system SHALL provide back navigation to the previous submenu: from the proje
 
 ### Requirement: Manage project sessions
 
-The system SHALL provide a project management submenu, available from every session-list page, that lets the user delete all sessions of the project except active ones, i.e. sessions that currently have a running pi instance (attached to a live client). The control that opens it is on the sessions screen whether that screen shows one page or several.
+The system SHALL provide a project management submenu, available from every session-list page, that lets the user delete all sessions of the project except active ones, i.e. sessions that currently have a running pi instance (attached to a live client), and that carries the control that deletes the project itself with all of its sessions. The control that opens it is on the sessions screen whether that screen shows one page or several.
 
 #### Scenario: Open the project management submenu
+
 - **WHEN** the user opens the project management submenu from a session list
 - **THEN** the system shows the project management options
 
 #### Scenario: Delete completed sessions of a project
+
 - **WHEN** the user confirms deletion of completed sessions
 - **THEN** the system deletes all sessions of the project except sessions that currently have a running pi instance (a live client)
 
 #### Scenario: Confirm deletion of sessions
+
 - **WHEN** the user initiates deletion of completed sessions
 - **THEN** the system requires a second explicit confirmation before deleting any session
 
 #### Scenario: A session list that fits one page still offers management
+
 - **WHEN** a project has no more sessions than fit on one page
 - **THEN** the sessions screen carries the control that opens the project management submenu
 
+#### Scenario: The submenu carries the deletion of the project itself
+
+- **WHEN** the user opens the project management submenu
+- **THEN** it carries a control that starts the deletion of the project itself, separate from the deletion of the finished sessions
+
 ### Requirement: Stream tool actions as silent messages
 
-The system SHALL stream agent tool actions during a turn, gated by the per-chat tool-action detail
-level (off, summary, or full), each rendered as a collapsible `details` block that stays collapsed by
-default. At the full level one call occupies one block, which arrives when the call opens and is
-replaced by the finished rendering when the call closes. Text of a tool block that does not fit the
-message is cut, and the cut says how much was left out and where the whole text can be read.
+The system SHALL stream agent tool actions as separate silent messages during a turn, except for a tool action
+that another tool action made, which is shown inside the block of the action that made it rather than as a
+message of its own. Tool actions stay gated by the per-chat tool-action detail level (off, summary, or full),
+each rendered as a collapsible `details` block with a summary and nested content. In the live run stream the
+block SHALL be open, so a reader sees what the agent side did without expanding each action; a tool action
+SHALL NEVER be rendered as the prose of an answer.
 
 #### Scenario: Tool actions are suppressed
 
 - **WHEN** the tool-action detail level is off and the agent performs tool actions
 - **THEN** the system delivers no tool-action messages
+- **AND** a tool action another tool action made is not delivered either, since the action that made it is
+  what this level hides
 
 #### Scenario: Tool actions are summarized
 
@@ -677,12 +752,17 @@ message is cut, and the cut says how much was left out and where the whole text 
 #### Scenario: Tool actions are detailed
 
 - **WHEN** the tool-action detail level is full and the agent performs tool actions
-- **THEN** the system delivers one block for each tool call, beginning when that call opens
+- **THEN** the system delivers a separate silent message for each tool action the agent itself asked for, each
+  carrying its own `details` block that is open in the live run stream
+- **AND** a tool action another tool action made is carried inside the `details` block of the action that made
+  it, and adds no message of its own
 
 #### Scenario: Over-length tool action is split
 
 - **WHEN** a tool-action message does not fit in one message
 - **THEN** the system splits it into multiple messages without truncating the content
+- **AND** blocks placed inside a `details` block count towards what the transport takes, the way the transport
+  counts them, so a call block holding the calls it made is divided rather than refused
 
 #### Scenario: An over-length tool block says what it left out
 
@@ -827,15 +907,22 @@ The system SHALL render the session list with: a "New session" button as the fir
 - **THEN** the screen provides a single back button returning to the project list
 
 ### Requirement: Render project list with pagination
-The system SHALL paginate the project list when the number of projects exceeds 5, showing a bounded number of projects per page with a pagination row and a back button to the start menu.
+The system SHALL paginate the project list when the number of projects exceeds the number its own row budget leaves after the controls the screen carries, showing a bounded number of projects per page with a pagination row, a back button to the start menu, and a control that opens the directory picker over the parent of the root the screen browses from. The body of the screen names that root.
 
 #### Scenario: Project list paginates when large
-- **WHEN** the number of projects exceeds 5
+
+- **WHEN** the number of projects exceeds the number of projects one page of this screen carries
 - **THEN** the system shows a bounded number of projects per page with pagination controls
 
 #### Scenario: Project list has back button
+
 - **WHEN** the user is on the project list
 - **THEN** the screen provides a single back button returning to the start menu
+
+#### Scenario: Project list names where it browses and offers the way up
+
+- **WHEN** the user is on the project list
+- **THEN** the body of the screen names the directory new projects are browsed from, and a control on the screen opens the directory picker one level above it
 
 ### Requirement: Render detail menu with unified back navigation
 The system SHALL render the detail (settings) menu with a consistent back button to the start menu using the unified navigation scheme.
@@ -943,14 +1030,29 @@ links, spoilers, blockquotes, headings, and ordered/unordered lists.
   emphasis
 
 ### Requirement: List numbering and heading rendering
-The system SHALL render ordered list numbers escaped (`1\. item`) so Telegram
-does not misinterpret them, and render headings as styled text with a
-configurable emoji prefix.
+
+The system SHALL render an ordered list as a list whose items carry the number the agent wrote, and
+SHALL render an ATX heading as a section heading of the author's level, keeping the author's number in
+plain text wherever a line is delivered as prose. A number at the head of a prose line is prose: it is
+kept in the text unless the line parses as a list item.
 
 #### Scenario: Ordered list rendering
-- **WHEN** agent text contains `1. first` / `2. second`
-- **THEN** the converter emits `1\. first` / `2\. second` as plain text with no
-  list entities
+
+- **WHEN** agent text contains `1. first` and `2. second` as a list
+- **THEN** the delivered rich blocks carry one list block whose items hold the numbers 1 and 2, and no
+  marker characters reach the reader
+
+#### Scenario: A number at the head of a prose line keeps its number
+
+- **WHEN** a delivered line opens with a number and is not a list item, because the line counts things or
+  names a year
+- **THEN** the delivered text carries that number unchanged, with no marker of a list attached to it
+
+#### Scenario: A heading keeps its level
+
+- **WHEN** agent text opens a line with one to six `#` and a space
+- **THEN** the delivered rich blocks carry a section heading of that level, and inside a collapsible
+  block the heading is carried as a marked paragraph because the transport places no heading there
 
 ### Requirement: Telegram slash commands forwarded without [telegram] prefix
 The system SHALL forward Telegram messages that begin with `/` (slash commands such as OpenSpec commands) to the pi agent without the `[telegram]` source prefix, so the pi agent's prompt-template and slash-command detection (which requires the message to start with `/`) recognizes and expands them.
@@ -1101,28 +1203,28 @@ writing leaves either the previous complete document or the new one.
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
 
-The system SHALL reconcile unfinished ledger records when the daemon starts, without waiting for a new
-user message, and SHALL NOT send a restart or interruption message to the chat. What the ledger holds
-about the unfinished run is given to the agent instead. A run that cannot be continued is recorded and
-never completed by invention.
+The centre SHALL reconcile unfinished ledger records when the daemon starts, without waiting for a new user message, and SHALL send no restart or interruption message to the chat. What the ledger holds about the unfinished run is given to the agent instead, and the agent of a session whose run a restart cut SHALL be told, in the words the agent adapter uses for the agent, that its process was restarted and that the work it was doing was cut - because an interrupted turn is not kept in the agent's own record, so nothing else in the session says it happened. One such notice SHALL be carried once per cut run, on the next work the bridge drives in that session, and it SHALL NOT arrive in the chat as a message. A run that cannot be continued is recorded and never completed by invention.
 
 #### Scenario: Reconciliation starts the continuation on its own
 
 - **WHEN** the daemon starts with an unfinished run in the ledger
-- **THEN** the bridge resumes that run's session and prompts the agent without waiting for the chat to
-say anything
+- **THEN** the centre resumes that run's session and prompts the agent through the agent adapter without waiting for the chat to say anything
 
 #### Scenario: No bridge message about the restart reaches the chat
 
 - **WHEN** the daemon reconciles an interrupted run
-- **THEN** the chat receives no restart line, no interruption line, and no copy of the run's partial
-content
+- **THEN** the chat receives no restart line, no interruption line, and no copy of the run's partial content
 
 #### Scenario: An unrecoverable run is recorded rather than narrated
 
-- **WHEN** an interrupted run cannot be continued — its session cannot be reopened, or it was already
-resumed once
+- **WHEN** an interrupted run cannot be continued — its session cannot be reopened, or it was already resumed once
 - **THEN** the ledger and the journal record why, and the chat receives no message about it
+
+#### Scenario: The agent of a cut session is told its process was restarted
+
+- **WHEN** the daemon restarts, reconciles a run the restart cut, and the bridge later drives work in that session again
+- **THEN** the agent is given the restart notice as part of that work, once for that cut run
+- **AND** the chat receives no notice line of its own
 
 #### Scenario: A drained restart reconciles nothing
 
@@ -1131,11 +1233,7 @@ resumed once
 
 ### Requirement: Bound resume attempts the way a supervisor bounds restarts
 
-The system SHALL bound resume attempts per chat the way a supervisor bounds restarts: a small burst of
-attempts, each scheduled later than the previous, and a budget that is forgotten once a run of that chat
-has settled. Once the burst is spent the system SHALL stop attempting to resume and SHALL say once in
-the chat that it stopped, rather than restarting the same session without end or leaving the chat to
-wonder whether anything is still coming.
+The centre SHALL bound resume attempts per chat the way a supervisor bounds restarts: a small burst of attempts, each scheduled later than the previous, and a budget that is forgotten once a run of that chat has settled. Once the burst is spent the centre SHALL stop attempting to resume and SHALL say once in the chat that it stopped, rather than restarting the same session without end or leaving the chat to wonder whether anything is still coming.
 
 #### Scenario: A resumed run that is unfinished again waits longer
 
@@ -1150,19 +1248,17 @@ wonder whether anything is still coming.
 #### Scenario: A spent burst is stated rather than retried
 
 - **WHEN** a chat has used every attempt its burst allows
-- **THEN** the bridge resumes it no further and says once, in the chat and in the ledger, that it
-  stopped, naming the reason it stopped for
+- **THEN** the centre resumes it no further and says once, in the chat and in the ledger, that it stopped, naming the reason it stopped for
 
 #### Scenario: Silence holds only while the bridge still means to continue
 
-- **WHEN** an attempt was refused and the bridge intends to make another one
+- **WHEN** an attempt was refused and the centre intends to make another one
 - **THEN** the chat receives nothing about that refusal, because a continued run is still coming
 
 #### Scenario: An accepted resume is left to work
 
-- **WHEN** the harness has accepted the return to the recorded session
-- **THEN** the bridge makes no further attempt while that run works, and the continued run itself is
-  recorded as unfinished so that its own end settles it and its death is reconciled by a later start
+- **WHEN** the agent adapter has accepted the return to the recorded session
+- **THEN** the centre makes no further attempt while that run works, and the continued run itself is recorded as unfinished so that its own end settles it and its death is reconciled by a later start
 
 ### Requirement: Tell a resumed agent only that it was restarted
 
@@ -1234,7 +1330,9 @@ run
 
 The system SHALL rebuild in the project directory the installer recorded for this deployment and SHALL NOT infer
 that directory from the bridge's working directory. Where no directory carrying the installer is recorded, the
-restart is refused with its reason instead of being claimed.
+restart is refused with its reason instead of being claimed. The recorded directory is the checkout the
+installer ran from, so re-running the installer from a checkout that has moved carries the rebuild directory to
+its new place, and the daemon unit the installer writes names that place.
 
 #### Scenario: A directory without the installer is not a rebuild
 
@@ -1246,6 +1344,13 @@ restart is refused with its reason instead of being claimed.
 - **WHEN** the bridge's working directory differs from the directory the installer installed from
 - **THEN** the restart does not silently rebuild in the working directory, and the rebuild happens in the
   recorded one
+
+#### Scenario: A moved checkout carries its rebuild directory with it
+
+- **WHEN** the installer is re-run from the bridge's checkout at its new place under the project root and the
+  daemon unit is reloaded
+- **THEN** the unit's recorded rebuild directory names the moved checkout, the rebuild asked through Telegram
+  happens there, and no live record of this deployment still names the path the checkout left
 
 ### Requirement: The runtime configuration file has one authority
 
@@ -1271,6 +1376,13 @@ A configuration that was loaded from no file is not written anywhere, and the re
   authoritative credential source provides
 - **THEN** the loaded configuration is corrected, and the file is written because something actually
   changed
+
+#### Scenario: Moving the translator settings out of the bridge's file is a change, not a rewrite
+
+- **WHEN** the bridge's runtime file still carries a translator section and this machine runs no translation
+  service
+- **THEN** the bridge's runtime file is rewritten once without that section, nothing is written to any other
+  file, and the journal names the file and the removal
 
 ### Requirement: An unusable recorded path does not become the deployment's path
 
@@ -1347,35 +1459,49 @@ of the same bot.
 - **THEN** the failure is logged and the bridge polls anyway
 
 ### Requirement: Intraword underscores stay literal
+
 The system SHALL treat an underscore run as an emphasis delimiter only when it is
 not glued to a word character on the side that would open or close it, following
 CommonMark's rule that `_` is not used for intraword emphasis, so identifiers,
 tool names, command names and file names keep their underscores.
 
 #### Scenario: An identifier with double underscores survives
+
 - **WHEN** agent text contains `mcp__ripwire__uses`
 - **THEN** the delivered text contains `mcp__ripwire__uses` with both underscore
   pairs intact
 
 #### Scenario: A command name with an underscore survives
+
 - **WHEN** agent text lists the command `/opsx_propose`
 - **THEN** the delivered text contains `/opsx_propose`, not `opsxpropose`
 
 #### Scenario: A single intraword underscore survives
+
 - **WHEN** agent text contains `snake_case_name`
 - **THEN** the delivered text contains `snake_case_name` with both underscores
 
 #### Scenario: Genuine emphasis is still converted
+
 - **WHEN** agent text contains `This is __underline__ and _italic_ text`
 - **THEN** the delivered text keeps the words `underline` and `italic` formatted
   as underline and italic, without marker characters
 
+#### Scenario: An identifier inside a list item stays plain
+
+- **WHEN** a list item carries an identifier with underscores in it
+- **THEN** the item's text carries that identifier with its underscores and no emphasis run around any
+  part of it
+
 ### Requirement: Markdown stripping respects escapes and code spans
-The system SHALL strip markdown markers before removing escape backslashes and
-SHALL not reinterpret the content of an inline code span, so a literal that was
-escaped stays a literal and code text is delivered verbatim.
+
+The system SHALL resolve inline markdown into the runs the transport draws instead of flattening it,
+SHALL remove a marker only where the marker is a delimiter, and SHALL not reinterpret the content of an
+inline code span, so a literal that was escaped stays a literal and code text is delivered verbatim and
+monospace. No marker character of a resolved construct reaches the reader.
 
 #### Scenario: An escaped literal underscore stays a literal
+
 - **WHEN** agent text carries an escaped underscore (`foo\_bar`) produced by the
   conversion step
 - **THEN** the delivered text contains `foo_bar` and no formatting is invented
@@ -1384,6 +1510,12 @@ escaped stays a literal and code text is delivered verbatim.
 - **WHEN** agent text contains `` `mcp__ripwire__uses` ``
 - **THEN** the delivered text carries `mcp__ripwire__uses` inside the code region
   with its underscores intact
+
+#### Scenario: A marker that is not a delimiter stays in the text
+
+- **WHEN** agent text carries a marker the resolver declines, such as emphasis opened against whitespace
+  or a tilde inside a file name
+- **THEN** the delivered text carries those characters as the agent wrote them
 
 ### Requirement: A reinstall does not cut the reply in progress
 
@@ -1443,21 +1575,12 @@ bridge afterwards
 
 ### Requirement: The drain asks the manager to end a run it cannot wait for
 
-The system SHALL, when a drain has given a run in flight a short grace and that run has not ended,
-ask the agent manager to end that run's turn and then wait for that run's delivery inside the
-remaining drain window.
-
-A run that ends during the grace SHALL NOT be aborted.
-
-The flush-and-announce fallback applies only when a run is still in flight when the drain window
-closes, and the notifying line of a run the drain ended names the daemon restart.
+The centre SHALL, once a drain has given a run in flight a short grace and that run has not ended, ask the agent adapter to end that run's turn and then wait for that run's delivery inside the remaining drain window. A run that ends during the grace SHALL NOT be aborted. A run whose record is still open once the delivery wait its ended turn was promised is spent SHALL be given up on at that point rather than at the end of the window, because a run that will not end is the run a process must not stand still for; a run that has reported its end and still owes its delivery keeps the rest of the window. The notifying line of a run the drain ended names the daemon restart, and names the wait the centre actually spent.
 
 #### Scenario: A run blocked in the command that requested the restart
 
-- **WHEN** the drain waits for a run whose agent is blocked inside the command that requested the
-  restart
-- **THEN** the bridge asks the manager to end that run's turn, the answer the run had already written
-  is delivered through the run's normal delivery path, and the process exits inside its drain window
+- **WHEN** the drain waits for a run whose agent is blocked inside the command that requested the restart
+- **THEN** the centre asks the agent adapter to end that run's turn, the answer the run had already written is delivered through the run's normal delivery path, and the process exits inside its drain window
 
 #### Scenario: A run that finishes on its own is left alone
 
@@ -1466,32 +1589,37 @@ closes, and the notifying line of a run the drain ended names the daemon restart
 
 #### Scenario: The request does not end the run
 
-- **WHEN** the manager was asked and the run is still in flight when the drain window closes
-- **THEN** the accumulated content is delivered silently and one notifying line says the run was cut
+- **WHEN** the centre asked the agent adapter to end a run's turn and the run's record is still open once its delivery wait is spent
+- **THEN** the centre gives up on that run at that point, the accumulated content is delivered and one notifying line says the run was cut, naming the wait actually spent rather than the whole window
+
+#### Scenario: An answer still arriving is not what the give-up is for
+
+- **WHEN** a run reported its end inside the delivery wait and its delivery is still in progress when that wait is spent
+- **THEN** the drain keeps the rest of its window for that delivery and announces nothing early
+
+#### Scenario: A restart the centre issued is not waited for by its own drain
+
+- **WHEN** the centre issued a restart because nothing was in flight, and a record appears on the centre's own registers only afterwards - the delivery of the announcement of that restart, or the next thing an interface opened on its way out
+- **THEN** the drain that follows waits for what was unsettled when the door was asked and for nothing that appeared after it; it neither spends the window on that record nor gives it up on, and the record stays open for the process that starts next to act on through the durable run record and the resume path
 
 #### Scenario: The chat is told which restart cut it
 
-- **WHEN** a run ends because the drain asked the manager to end its turn
+- **WHEN** a run ends because the drain asked the agent adapter to end its turn
 - **THEN** that run's single notifying message names the daemon restart
 
 ### Requirement: A drain does not end the process before a run it ended is recorded
 
-The system SHALL keep a draining process alive until every run it waited for, or asked the manager
-to end, has delivered its answer and closed its own record in the bridge's ledger. A run that has
-reported its end but has not finished that bookkeeping counts as unsettled for the drain.
+The system SHALL keep a draining process alive until every run it waited for, or asked the agent adapter to end, has delivered its answer and had its run record closed by the centre. A run that has reported its end but has not finished that bookkeeping counts as unsettled for the drain.
 
 #### Scenario: A run that reported its end is still owed its record
 
-- **WHEN** a run reports its end while the drain waits, and its delivery and its ledger record have
-  not finished
+- **WHEN** a run reports its end while the drain waits, and its delivery and its run record have not finished
 - **THEN** the drain keeps waiting for it, and the process exits only after that run's record closed
 
 #### Scenario: A run the drain ended leaves nothing to resume
 
-- **WHEN** the drain asked the manager to end a run, that run delivered its answer, and the drain
-  then finished
-- **THEN** the ledger records that run as ended before the process exits, and the process that starts
-  next finds nothing in this chat to resume
+- **WHEN** the drain asked the agent adapter to end a run, that run delivered its answer, and the drain then finished
+- **THEN** the ledger records that run as ended before the process exits, and the process that starts next finds nothing in this chat to resume
 
 ### Requirement: A run cut short by shutdown announces itself
 
@@ -1727,14 +1855,19 @@ than once while it stays unanswered, and a question the reader already answered 
 ### Requirement: A question reaches the chat on a stream that has been closed
 
 The bridge SHALL finish the live stream of a chat before it asks that chat anything: the draft being
-edited is closed with the content it carries, what the stream held and what the safety net accumulated
-are delivered, and the question arrives last. A question SHALL NOT land on a stream that goes on being
-edited after it, and closing the stream SHALL NOT silence the run.
+edited is closed with the content it carries, that content is delivered once — the window's accumulated
+copy of blocks the closed draft already carried is not sent beside them — and the question arrives last.
+A question SHALL NOT land on a stream that goes on being edited after it, and closing the stream SHALL
+NOT silence the run.
 
 #### Scenario: A question is asked while the run is streaming
 - **WHEN** a question arrives for a chat whose draft is being edited right now, with interim content and buffered content not yet delivered
-- **THEN** the chat receives the content the run had already produced before the question message arrives, and the question is the last thing delivered at that moment
+- **THEN** the chat receives the content the run had already produced before the question message arrives, in messages that carry each block once, and the question is the last thing delivered at that moment
 - **AND** the draft that existed before the question is not edited again
+
+#### Scenario: A block the draft carried is not sent a second time by the window
+- **WHEN** a chat in window cadence is asked something while its draft and its window buffer both hold the same thinking block
+- **THEN** the chat is sent one message containing that thinking block before the question, and the buffered copy is not sent as a second message
 
 #### Scenario: A run goes on after being asked
 - **WHEN** the run keeps producing content after its question was presented
@@ -1742,7 +1875,7 @@ edited after it, and closing the stream SHALL NOT silence the run.
 
 #### Scenario: A question reaches a chat with no live stream
 - **WHEN** a question arrives for a chat with no draft open and nothing accumulated
-- **AND** no message is invented to announce the closure, because there was nothing open to close
+- **THEN** the bridge sends no message for the closure, because there was nothing open to close
 
 ### Requirement: A long operation the agent started is waited out
 
@@ -1904,17 +2037,25 @@ carried: a reader who is waiting for a question has to be able to tell that it n
 
 For the ending whose tool request never ran, the bridge SHALL ask the agent in words that name the tool the
 run reached for and state that the harness declares no tool of that name. The ask SHALL NOT ask the agent to
-re-issue the request in a different form while its name is what the harness could not take.
+re-issue the request in a different form while its name is what the harness could not take. Where the name the
+run wrote is one the harness itself carries, and the run takes its calls inside a `codemode` script, the ask
+SHALL name that mode in those words and give the script form `tools.<name>({ ... })`; it SHALL NOT name a mode
+for a name the harness does not carry.
 
 #### Scenario: The name is what the harness could not take
-
 - **WHEN** the agent of a session is asked for the answer its run did not write, and that run's request named
   `code`
 - **THEN** the ask quotes the name `code` and states that no tool of that name is declared, beside the
-  standing instruction that the run is not finished and the reader has no answer
+  standing instruction that the run is not finished and the reader has no answer, and it says nothing about a
+  mode the run works in
+
+#### Scenario: The run works with codemode as its way to call a tool
+- **WHEN** the agent of a session is asked for the answer its run did not write, and that run's request named a
+  bare `read`, a name the harness carries and the run was not given at the top level
+- **THEN** the ask says plainly that the run works in codemode only, and gives `tools.read({ ... })` as the way
+  to reach that tool, and the agent does not write the bare name a second time
 
 #### Scenario: The bound on asking is what it was
-
 - **WHEN** runs of one session end this way one after another
 - **THEN** the bridge asks at most as many times in a row as it does today and then stops asking
 
@@ -2409,3 +2550,727 @@ mechanism outside the service's own cgroup.
 - **WHEN** the bridge registers the chat's contextual command set
 - **THEN** the restart command is part of that set, within the menu's entry limit, deduplicated against
   the agent's own commands like every other bridge command
+
+### Requirement: Work the answers a chat gives on a side a run cannot hold
+
+The bridge MUST work the answers a chat gives to controls it already put in front of that chat on a
+working side that no prompt handoff can occupy, so that a run waiting for an answer can never be the reason
+that answer never arrives. The reading side MUST keep acknowledging a press when it is fetched, the prompt side
+and the answer side MUST keep the arrival order of what each was given, and the poll offset MUST name only work
+this daemon has actually finished.
+
+#### Scenario: A press is answered while a prompt handoff is still standing
+
+- **WHEN** a prompt is being handed to the agent and that handoff has not returned
+- **AND THEN** a control press on an open question of the same chat arrives
+- **THEN** the press is resolved and its question message is rewritten, while that handoff is still standing
+- **AND** the press was acknowledged on the reading side before its answer was worked out
+
+#### Scenario: The poll offset names only finished work
+
+- **WHEN** an answer on the answer side finishes while a prompt fetched before it is still being worked
+- **AND THEN** the poll offset is read
+- **THEN** it does not name the prompt whose work has not finished
+- **AND** it moves past both updates only once both have been worked out
+
+#### Scenario: Presses of one chat keep their order
+
+- **WHEN** two presses of one chat are fetched in the same batch
+- **AND THEN** both are worked
+- **THEN** they are worked in the order they arrived, on the side that answers controls
+
+#### Scenario: A control that can do run-length work stays off the answer side
+
+- **WHEN** a press carries a control that switches a project or rebuilds a screen rather than an answer
+- **AND THEN** the bridge routes it
+- **THEN** it is worked on the prompt side, where it cannot delay an answer to a question
+
+### Requirement: A run that carried no answer is given to the agent to close before the interface closes it
+A run that ended the way a finished run ends and carried no answer text SHALL be given back to the agent for one closing ask before the interface closes it: once for one run, never for a run the reader stopped, and a settle does not close a held run while its ask is still owed. An ask that brings no answer text closes with the interface outcome line.
+
+#### Scenario: A run whose last act was reading a file
+- **WHEN** a run ends with a normal stop reason and its answer text is empty
+- **THEN** the agent is asked once, through the agent adapter, to write the answer the reader did not get
+- **AND** when the agent then writes text, that text is delivered as the run's answer and is notified as an answer
+
+#### Scenario: An ask that brings nothing closes with the outcome line
+- **WHEN** the asked continuation ends with no answer text either
+- **THEN** the run's closing delivery is the outcome line naming that it carried no answer
+- **AND** the ask is not repeated for that run
+
+#### Scenario: The ask puts the question of whether the work is finished
+- **WHEN** the bridge asks a run that carried no answer text to close itself
+- **THEN** the ask names the final message the reader did not get and puts to the agent whether the work is really finished
+- **AND** an agent whose work is unfinished is not forbidden from finishing it
+
+#### Scenario: The asks a chain of no-answer runs may make
+- **WHEN** a run that was asked for an answer leaves the reader without one again
+- **THEN** that run is asked in its own right, while the named bound of asks in a row holds, and a run that wrote its answer ends the chain
+- **AND** once the bound is reached the interface closes the run with its own outcome line instead of asking again
+
+#### Scenario: A reader message arrives while a run is held for its ask
+- **WHEN** the reader sends a message while a run is still held waiting for what its ask may produce
+- **THEN** the held run closes with its fallback line and the reader message travels as the new run it is, not parked behind a run that no longer has an agent working on it
+
+#### Scenario: A run the reader stopped is not asked to continue
+- **WHEN** a run ended because the reader asked it to stop, or its agent process is gone
+- **THEN** no follow-up ask is issued, and the run closes the way a stopped run closes
+
+#### Scenario: The agent settles in the same second its run ended
+- **WHEN** a run ends with no answer text and the agent says it will settle no further before the ask reached the session
+- **THEN** the run is held for the bounded wait rather than closed on the settle
+- **AND** the answer the agent writes when the ask lands closes the run the reader was already watching, on the draft its blocks travelled on
+
+#### Scenario: A run the ask itself opened leaves no answer either
+- **WHEN** the continuation an ask produced ends with no answer text as well
+- **THEN** that run is asked once in its own right, while the named bound of asks in a row is not exceeded
+- **AND** once the bound is reached the interface closes the run with its own outcome line instead of asking again
+
+#### Scenario: A tool action is never read as the run's ending
+- **WHEN** the bridge delivers a message whose only content is a thinking or a tool expander
+- **THEN** that message arrives with notifications disabled
+
+### Requirement: A directory a reader presses is carried as a key this interface issued
+A control that names a working directory SHALL carry a short key this interface issued for it, SHALL resolve back to the directory the menu was rendered from, and SHALL refuse with its reason a key this interface never issued.
+
+#### Scenario: A deep project directory renders buttons that arrive
+- **WHEN** a project browser, a sessions screen or a start menu is built over a directory deeper than what a button can carry
+- **THEN** every directory control in that keyboard fits Telegram published limit of 1-64 bytes of callback data
+- **AND** the menu is not refused at send time and does not arrive as a button that answers nothing
+
+#### Scenario: The press names the directory the menu offered
+- **WHEN** the reader presses the choose-control of a directory browser opened over a deep project
+- **THEN** the press resolves through the same mapping that handed the menu its key, and the centre is given that directory
+- **AND** re-rendering the same menu hands out the same keys
+
+#### Scenario: A press names a directory this interface never rendered
+- **WHEN** a control press carries a directory key this bridge never handed out
+- **THEN** the press is refused, the reader is told in this interface own words that the button names no directory this menu offered, and the journal names the key
+- **AND** nothing is registered as this chat's project
+
+### Requirement: An ordered list reaches the reader with the number the agent wrote
+
+The system SHALL read an ordered list marker of any width, SHALL start numbering where the agent's first
+marker started, and SHALL number each following item one past the item before it, so the list the reader
+sees carries the numbers the agent wrote.
+
+#### Scenario: A list past nine items keeps numbering its tenth
+
+- **WHEN** an agent's answer holds a numbered list running to twelve items
+- **THEN** every one of the twelve items arrives as an item carrying its own number, and no item of that
+  list falls into prose with its number eaten
+
+#### Scenario: A list that starts at three starts at three
+
+- **WHEN** the agent's list opens with the marker `3.`
+- **THEN** the items carry 3, 4, 5, and the numbering does not restart at 1
+
+#### Scenario: A list written with the same marker over and over
+
+- **WHEN** every item of the agent's list is written `1.`
+- **THEN** the items carry 1, 2, 3 in the order they were written
+
+### Requirement: A list item stays one item when its line runs over
+
+The system SHALL keep a line that continues an item inside that item - an indented tail, a paragraph set
+off from the item by a blank line, or a line at the margin that follows the item with no blank line
+between - and SHALL NOT end the list run at such a line, so the items after it keep counting.
+
+#### Scenario: An indented tail joins the item it continues
+
+- **WHEN** an item's text is followed by a line indented deeper than the item's marker
+- **THEN** one item carries both lines, and the list the reader sees has one item where the agent wrote
+  one item
+
+#### Scenario: A paragraph inside an item keeps the list counting
+
+- **WHEN** an item is followed by a blank line and a paragraph indented into that item
+- **THEN** the paragraph arrives inside the item it belongs to, the list is not split in two, and the
+  item after it carries the number it would have carried had the paragraph not been there
+
+#### Scenario: A task item that runs over keeps one checkbox
+
+- **WHEN** a task item's text runs over onto a second line
+- **THEN** the item carries one checkbox with the state the agent wrote, not one box per line
+
+### Requirement: A list inside a list stays a list of its own
+
+The system SHALL render an indented list as a list nested inside the item it belongs to, so the children
+keep their own markers, numbers and checkboxes, and SHALL keep every item of the nested list inside the
+transport's nesting budget, degrading an item too deep to nest without losing its text or its marker.
+
+#### Scenario: Children keep their own bullets
+
+- **WHEN** an agent's answer holds a bulleted list with a bulleted list under one of its items
+- **THEN** the parent item carries a list block of its own whose items are the children, and the
+  children's text is not folded into the parent's paragraph
+
+#### Scenario: A nested task item keeps its own box
+
+- **WHEN** a task list holds a task item under a task item
+- **THEN** each of them carries its own checkbox with its own state
+
+#### Scenario: Nesting deeper than the transport allows still arrives
+
+- **WHEN** a list is nested deeper than the transport's nesting budget allows
+- **THEN** no item is lost: the deepest items reach the reader inside the deepest block the transport
+  allows, each naming the marker it was written with
+
+### Requirement: Inline code reaches the reader as code
+
+The system SHALL render a backtick-delimited span inside prose, a heading or a list item as monospace
+text, without a code fence or backtick markers around it.
+
+#### Scenario: A command named in a sentence is monospace
+
+- **WHEN** an answer mentions a command inside backticks
+- **THEN** the delivered paragraph carries those words as a monospace run and no backtick character
+
+#### Scenario: A code span inside a list item is monospace
+
+- **WHEN** a list item names code inside backticks
+- **THEN** the item carries the code as a monospace run inside its own text
+
+#### Scenario: Markup characters inside code stay literal
+
+- **WHEN** a code span carries characters that would otherwise mark emphasis or a link
+- **THEN** they reach the reader as the characters the agent wrote, inside the monospace run
+
+### Requirement: Emphasis and marks the agent wrote reach the reader as runs
+
+The system SHALL render bold, italic, underline, strikethrough, spoiler and marked text as the
+corresponding rich runs, from either marker spelling of bold, and SHALL leave a marker it does not
+recognise in the text.
+
+#### Scenario: Italic, underline, strikethrough and spoiler survive
+
+- **WHEN** an answer carries `_italic_`, `__underline__`, `~~struck~~` and `||spoiler||`
+- **THEN** each arrives as a run carrying that formatting, with no marker character in the text
+
+#### Scenario: Marked text is drawn as marked
+
+- **WHEN** an answer carries `==marked==`
+- **THEN** the delivered text carries that span marked, without the `==` characters
+
+#### Scenario: Bold keeps working from both markers
+
+- **WHEN** an answer carries `**strong**` and `*emphasis*`
+- **THEN** both arrive as bold, as they do today
+
+### Requirement: A link reaches the reader with the address it carries
+
+The system SHALL render a markdown link as a link run carrying its label's text and the address the
+agent wrote, and SHALL leave a bare address in the text as it stands.
+
+#### Scenario: A labelled link keeps its address
+
+- **WHEN** an answer carries `[the design](https://core.telegram.org/bots/api)`
+- **THEN** the delivered paragraph carries the words `the design` as a link to that address, and the
+  label is not delivered as plain text with the address dropped
+
+#### Scenario: A bare address is untouched
+
+- **WHEN** an answer carries an address written out with no brackets around it
+- **THEN** the delivered text carries that address as the agent wrote it
+
+### Requirement: An image the agent named reaches the reader without a stray marker
+
+The system SHALL NOT deliver an image link with a leftover `!` marker: an image with a description
+reaches the reader as that description, and one without a description reaches the reader as the address
+the agent pointed at.
+
+#### Scenario: An image with a description
+
+- **WHEN** an answer carries `![a chart](https://example.org/chart.png)`
+- **THEN** the delivered text carries `a chart` and no `!`, no brackets and no bare parenthesis
+
+#### Scenario: An image without a description
+
+- **WHEN** an answer carries `![](https://example.org/chart.png)`
+- **THEN** the delivered text carries the address the agent pointed at
+
+### Requirement: A quoted passage reaches the reader as a quotation
+
+The system SHALL render lines opened with `>` as a quotation block carrying its paragraphs inside it,
+and SHALL leave no `>` character in the quoted text.
+
+#### Scenario: A quote of two lines
+
+- **WHEN** an answer holds two lines each beginning with `>`
+- **THEN** one quotation block carries that text, and the delivered text begins with neither `>` nor a
+  space that was left behind
+
+#### Scenario: A quote with two paragraphs
+
+- **WHEN** a quotation holds a blank line between its lines
+- **THEN** both paragraphs stay inside the one quotation block
+
+#### Scenario: A quote inside a list item stays inside the item
+
+- **WHEN** an item of a list holds a quoted line
+- **THEN** the item carries the quotation, and the list is not ended by the quoted line
+
+### Requirement: A line the agent drew reaches the reader as a divider
+
+The system SHALL render a horizontal rule the agent wrote on a line of its own as a divider between the
+blocks around it, instead of dropping it.
+
+#### Scenario: A rule between two paragraphs
+
+- **WHEN** an answer separates two paragraphs with a line of three or more `-`, `*` or `_`
+- **THEN** the delivered blocks carry a divider between them, and the rule's characters are not delivered
+  as text
+
+### Requirement: A rule drawn under a sentence makes that sentence a heading
+
+The system SHALL read a line of `=` or `-` drawn directly under a paragraph line as the underlined
+heading markdown means by it: `=` makes the line a heading of the first level, `-` of the second.
+
+#### Scenario: A dashed rule under a sentence
+
+- **WHEN** an answer carries a line of text and, directly under it, a line of `---`
+- **THEN** the delivered blocks carry that text as a section heading of the second level and no divider,
+  and the dashes are not delivered as text
+
+#### Scenario: A rule with a blank line above it stays a divider
+
+- **WHEN** the rule's line follows a blank line
+- **THEN** the delivered blocks carry a divider, and the paragraph above it is not turned into a heading
+
+### Requirement: A table column marked with an alignment keeps it
+
+The system SHALL read the alignment markers of a markdown table's separator row and SHALL carry that
+alignment on the cells of the column, keeping the header row a header row.
+
+#### Scenario: A centred and a right-aligned column
+
+- **WHEN** a table's separator row reads `|:----|:---:|---:|`
+- **THEN** the cells of those columns carry left, centre and right alignment in that order, and the
+  separator row itself is not delivered as a row of the table
+
+### Requirement: A formula reaches the reader as a formula
+
+The system SHALL render a display formula - `$$...$$` on a line of its own, or a fence tagged `math` -
+as a formula block, and SHALL render an inline `$...$` span as a formula where the span reads as a
+formula and leave it as text where it does not.
+
+#### Scenario: A display formula
+
+- **WHEN** an answer carries `$$E = mc^2$$` on a line of its own
+- **THEN** the delivered blocks carry a formula block holding that expression, not a paragraph holding
+  the dollars
+
+#### Scenario: A fence tagged math is a formula
+
+- **WHEN** an answer holds a code fence tagged `math`
+- **THEN** the delivered blocks carry a formula block and not a code block whose language is `math`
+
+#### Scenario: Money is not a formula
+
+- **WHEN** an answer carries `$5 and $6` in prose
+- **THEN** the delivered text carries the dollars and the numbers as the agent wrote them
+
+### Requirement: A footnote reaches its note and back
+
+The system SHALL render a footnote marker `[^id]` in prose as a link to the note named `id`, numbered in
+the order the markers appear, and a definition line `[^id]: text` as the note the markers point at; a
+marker with no definition stays plain text.
+
+#### Scenario: A marker and its note
+
+- **WHEN** an answer carries `A claim[^1] with a note.` and a line `[^1]: The source.`
+- **THEN** the marker arrives as a link to the note, numbered 1, and the note arrives as the referenced
+  text with its definition, without the `[^1]` characters of the definition marker
+
+#### Scenario: A marker with no note
+
+- **WHEN** an answer carries a footnote marker and no line defining it
+- **THEN** the marker reaches the reader as plain text and no link is minted to a note that is not there
+
+### Requirement: A rich message that outgrows the transport's budget is split and not lost
+
+The system SHALL count the blocks and the characters of a rich message against the budgets Telegram
+states for one rich message, and SHALL deliver the content in more than one message when it will not
+fit, without dropping a block.
+
+#### Scenario: A message of more blocks than one rich message carries
+
+- **WHEN** the blocks composed for one delivery exceed the block budget of one rich message
+- **THEN** the content goes out in two or more messages, each inside the budget, and every block the run
+  produced is delivered
+
+#### Scenario: The budgets are declared where the transport lives
+
+- **WHEN** the budgets Telegram states for a rich message are read
+- **THEN** they are the transport's own declarations, read by the presentation as numbers it is given, and
+  the presentation declares no copy of them
+
+### Requirement: The run's answer replies to the reader's own message
+
+The bridge SHALL send the messages that answer the reader — the run's answer, and the closing line of a run that
+produced no answer words — as a reply to the reader's own message: the newest of his messages this bridge forwarded
+toward the agent for that chat. A message of the run's working text SHALL NOT carry that reply.
+
+#### Scenario: The answer names the message it answers
+
+- **WHEN** a reader sends a run a second message while it works, and the run then answers
+- **THEN** the answer is sent as a reply to that second message, and the chat shows the answer under the words it answers
+
+#### Scenario: Silent working text quotes nothing
+
+- **WHEN** a run delivers its thinking and its tool calls as their own silent messages while it works
+- **THEN** none of those messages carries a reply to the reader's message
+
+#### Scenario: A refused send gives up the reply before the content
+
+- **WHEN** the transport refuses an answer that was offered with a reply
+- **THEN** the same blocks are offered again with no reply and reach the chat, and the journal names the reply as what the refusal cost
+
+### Requirement: The chat opens a listing of the project's files
+
+The bridge SHALL answer its file command with a listing of the project directory the chat works in, naming each entry, giving a file's size, and making every entry a control that carries a key this bridge issued for it. A chat working in no project is answered with that fact rather than with a listing.
+
+One directory screen stands behind that answer and behind the screen the reader uses when he chooses a project directory: the same directories in the same order, the same keys on the same entries, and the same page arithmetic. This requirement states that screen; the requirement about adding a project below states only what its mode adds. Directories are named first and in name order, then files, and the two halves are one list before any page is cut. A link is offered only when where it leads stays inside the directory being listed, and the entry it skipped is named in the journal. A page carries as many entries as the screen's own controls leave over, so a screen never offers more entries than it can carry and no entry falls out of the reader's reach; a listing that continues names which entries it carries and how many the directory holds in all. Every directory screen names in its own body the directory it is listing, so the reader knows where the controls he is about to press will take him.
+
+The screen answers with the way back out of a directory the reader walked into: a directory below where the walk is allowed to start carries a control naming its parent. Where the walk stops belongs to the mode. In the file mode it stops at the project the chat works in: at that root no control names a directory above it, and a press naming such a directory is refused rather than listed. In the project-choice mode the walk goes as far as the reader is choosing, because picking a project means reaching the directory he means; a directory the reader is standing in is made a project by the control that names that directory, not by the control that brought him there. The file mode shows files and names each one's size, because the send budget is what decides whether a press can bring the file; the project-choice mode shows no files and carries instead its controls for making a project of the directory it stands in.
+
+#### Scenario: The file command opens the directory the chat works in
+
+- **WHEN** the reader sends the file command in a chat whose session works in a project
+- **THEN** the answer lists that directory's entries, each naming its own name and a file's size, and every file entry arrives with a control of its own
+
+#### Scenario: A chat working in no project asks for files
+
+- **WHEN** the reader sends the file command in a chat with no project to work in
+- **THEN** the bridge says there is no project directory to list, and offers no control
+
+#### Scenario: A listing longer than one message carries
+
+- **WHEN** a directory holds more entries than one message carries
+- **THEN** the reader is given the remainder as a further listing whose entries carry their own controls, and no entry of the directory is dropped
+
+#### Scenario: A listing walked into a subdirectory answers with the way back
+
+- **WHEN** the reader presses a directory control of a listing and asks for that directory
+- **THEN** its listing carries a control whose press lands on the directory one level up, and that listing names again the entries the reader left
+
+#### Scenario: A press naming a directory above the chat's project is refused
+
+- **WHEN** a directory control of a file listing names a directory that lies above the project the pressing chat works in
+- **THEN** the bridge names that refusal and lists nothing, whatever key the control carries
+
+#### Scenario: The same directory answered as a project choice shows no files
+
+- **WHEN** the reader walks the same directory through the screen that chooses a project directory
+- **THEN** the directories are the same, in the same order and carried by the same keys as the file screen's, no file is offered, and the screen keeps its controls for making a project of the directory it stands in
+
+#### Scenario: A directory screen names the directory it lists
+
+- **WHEN** the reader is shown a directory screen, at the root it opened on or after a press that walked it
+- **THEN** the body of that screen carries the full path of the directory whose entries the controls name
+
+### Requirement: A pressed file control arrives as a document named for its file
+
+The bridge SHALL send the file that a pressed file control names as a document carrying the file's own name, SHALL record the sent file and its size in the journal, and SHALL refuse with its reason a control key it never issued.
+
+#### Scenario: The press brings the file
+
+- **WHEN** the reader presses a file control this bridge issued
+- **THEN** the chat holds a document whose name is that file's name on disk, and the journal names the file with its size
+
+#### Scenario: A press names a key this bridge never issued
+
+- **WHEN** a press carries a file key the bridge never handed out
+- **THEN** the press is refused with the words that it names no file this bridge offered, the journal names the key, and nothing is uploaded
+
+#### Scenario: The file went away after the listing was drawn
+
+- **WHEN** the file a control names no longer stands where the listing saw it
+- **THEN** the reader is told the file is gone, the journal names the key, and no document is sent
+
+### Requirement: A file above the send budget is refused before any upload
+
+The bridge SHALL hold the named file against the send budget the transport declares before it attempts an upload, and
+a file above that budget SHALL be answered with its own size and with the budget, with no upload attempted. The answer
+SHALL name the file it refused by the name the listing showed, SHALL name the limit that bit, and SHALL say what the
+reader can do with that file instead.
+
+#### Scenario: The file will not fit
+
+- **WHEN** the reader presses a control naming a file larger than the declared send budget
+- **THEN** the reader is told the file's size and the budget, no upload is attempted, and the journal records the refusal
+
+#### Scenario: A file filling the budget exactly still goes
+
+- **WHEN** the file named is exactly the declared send budget
+- **THEN** the document is sent, so the budget reads as the limit the transport carries rather than as a margin kept
+  under it
+
+#### Scenario: The refusal says what the reader can do instead
+
+- **WHEN** a file is refused for a budget the transport declares
+- **THEN** the answer names the file, the budget it exceeded, and the alternative the bridge can offer for that file -
+  its path handed to a tool, or a smaller file made from it - or states that it has no alternative
+
+### Requirement: A document the reader sent lands in the project under the sender's name
+
+Under each document the reader sends, the bridge SHALL offer a control that writes the downloaded bytes into the project directory the chat works in, under the name the sender wrote taken as one file name. A landing onto an existing file is refused, and nothing is overwritten.
+
+#### Scenario: The press lands the file in the project
+
+- **WHEN** the reader presses the landing control under a document he sent
+- **THEN** the project directory holds those bytes under the name the sender wrote, and the chat is told which directory the file landed in
+
+#### Scenario: The name the sender wrote carries a path
+
+- **WHEN** that name holds a path separator, or resolves to a directory or to nothing
+- **THEN** only its last element is taken as the file name, and a name left empty that way is refused with its reason
+
+#### Scenario: The name is already taken in the project
+
+- **WHEN** a file of that name already stands in the project directory
+- **THEN** nothing is overwritten, the reader is told the name is taken, and the journal names it
+
+#### Scenario: The landing control is pressed after its download failed
+
+- **WHEN** the bytes of that document were never downloaded
+- **THEN** the press is refused with the reason the download failed, and no partial file is written into the project
+
+### Requirement: An attachment the transport cannot carry names itself
+
+When an attachment of the reader's message cannot be downloaded, arrives with no path from the transport, or reaches the bridge's own read cap, the bridge SHALL name that attachment and its reason to the reader in the chat, SHALL record the reason in the journal, and SHALL NOT hand the agent a path to a file that is not there. The other attachments of that message SHALL still reach the agent.
+
+#### Scenario: Telegram refuses the download
+
+- **WHEN** a sent document is larger than the download budget the transport declares
+- **THEN** the reader is told which attachment was lost and its size, the journal names the reason, and no path is handed to the agent
+
+#### Scenario: One lost attachment does not hide the others
+
+- **WHEN** one attachment of a message fails while another of the same message downloads
+- **THEN** the one that downloaded reaches the agent, and only the failed one is named as lost
+
+#### Scenario: The transport hands back no path
+
+- **WHEN** the transport answers a download without a file path
+- **THEN** the bridge treats that attachment as lost and names it, instead of handing the agent a path to a file that does not exist
+
+#### Scenario: The bridge's own read cap cuts the body
+
+- **WHEN** the bytes read for an attachment reach the bridge's read cap
+- **THEN** the attachment is named as incomplete, is not offered to the agent as a whole file, and the journal records the cap
+
+### Requirement: A sent file stays inside the project directory the chat works in
+
+The bridge SHALL send only files standing inside the project directory the chat works in, resolving every step it follows, and SHALL refuse a control whose file resolves outside that directory - through a symbolic link or through a listing this bridge never issued.
+
+#### Scenario: A linked entry points outside the project
+
+- **WHEN** a directory holds an entry that resolves through a symbolic link to outside the project directory
+- **THEN** that entry is not offered as a sendable file, and the journal names it
+
+#### Scenario: A key issued for one chat is pressed in another
+
+- **WHEN** a file key issued while listing one chat's project directory is pressed in a chat working in another project
+- **THEN** the press is refused, and no file of either project is sent
+
+### Requirement: The project picker walks into a directory it lists
+
+The directory picker SHALL answer a press on a directory control by drawing the picker over that directory, so a reader reaches a directory at any depth by one press per level. Making a project of a directory is a separate act: the control that names the directory the picker stands in registers it, and no directory control registers anything.
+
+#### Scenario: A press on a directory control continues the walk
+
+- **WHEN** the reader presses a directory control of the picker
+- **THEN** he is shown the picker over that directory, with its subdirectories listed and its controls for making a project of it, and no session list is drawn
+
+#### Scenario: A deep directory is reached by walking
+
+- **WHEN** the reader walks down through nested directories of the picker and then makes a project of the directory he reached
+- **THEN** the directory registered is the one he walked to, and every step of that walk was a directory control the picker had offered him
+
+#### Scenario: A directory control never registers a project on the way
+
+- **WHEN** the reader presses directory controls without pressing the control that makes a project
+- **THEN** the project the chat works in is the one it worked in before the walk
+
+### Requirement: The way up is offered wherever a parent directory exists
+
+A directory screen SHALL carry the control that opens the directory one level above the one it lists whenever that directory has a parent, and SHALL NOT carry it where no parent exists.
+
+#### Scenario: The picker offers the way up at every level it walks
+
+- **WHEN** the reader is on the picker over any directory that has a parent
+- **THEN** the screen carries a control whose press draws the picker over that parent
+
+#### Scenario: The filesystem root offers no way up
+
+- **WHEN** the reader is on the picker over the root of the filesystem
+- **THEN** the screen carries no control that goes up, because the control would answer the directory he is already on
+
+### Requirement: A directory walk carries a longer column
+
+A screen that lists a directory tree SHALL paginate at the number of entries its own row budget leaves after its own controls, where that budget is longer than the one a menu carries, so a wide directory is walked in few pages rather than many.
+
+#### Scenario: A wide directory is walked in few pages
+
+- **WHEN** a directory holds more entries than one page of a directory screen carries
+- **THEN** the screen shows the number its own budget leaves after its own controls and continues with its paging controls, and no entry is dropped
+
+#### Scenario: A menu keeps the short column
+
+- **WHEN** a screen that is not a directory walk is drawn
+- **THEN** it keeps the row budget a menu carries today
+
+### Requirement: A refusal on the file path names the limit that bit
+
+The bridge SHALL answer every refusal a file meets on its way out of the chat - the row budget a listing clipped at,
+the containment rule it enforced, and the send budget the transport declares - by naming the limit that bit, the file it
+bit on, and what the reader can do from that answer.
+
+#### Scenario: A reader asks why a file did not come through
+
+- **WHEN** a file the reader pressed is refused by any limit on the path out of the chat
+- **THEN** the answer names the limit by what it is, names the file with its size, and states the alternative or the
+  absence of one
+
+#### Scenario: The refusal reaches the journal in the same words
+
+- **WHEN** a limit refuses a file
+- **THEN** the journal records that limit, the file and the size the answer quoted, so a later reading can tell which
+  limit a chat met
+
+### Requirement: A cut tool block shows the call from its arguments
+
+When the text of a tool action runs past what one block of this presentation carries, the part shown SHALL begin at
+the arguments the call carried, and the tool's name SHALL be carried once, in the block's summary line, and SHALL NOT
+head the shown text a second time. What the block leaves out stays stated by its cut note, with the measured size.
+
+#### Scenario: A long call's shown text starts at its arguments
+
+- **WHEN** a tool call whose text runs past the block budget is rendered at the full detail level
+- **THEN** the shown body begins with the arguments the call carried
+
+#### Scenario: The tool's name is carried once
+
+- **WHEN** a tool call block is rendered at the full detail level
+- **THEN** the block's summary line names the tool and the shown body does not name it again at its head
+
+### Requirement: A question card is measured against the message it is drawn on
+
+The interface SHALL measure the card it composes for one question - its heading, the question, and every
+numbered option line - against the message budget the transport declares, before anything is drawn. The
+budget is read from the one place the transport states it, and a card that would not fit one message is
+never sent half.
+
+#### Scenario: The card would not fit one message
+
+- **WHEN** a question with its heading and its numbered options composes to more text than one message
+  carries
+- **THEN** no message is sent and no controls are offered, and the reader is never shown half a question
+
+#### Scenario: A long question still fits
+
+- **WHEN** a question of several thousand characters composes with its numbered options to a card within that
+  budget
+- **THEN** the reader is asked it whole, on the same controls and the same numbered lines as any other
+  question
+
+### Requirement: A question the interface will not draw releases the asking side and is named in the daemon's own account
+
+When the composed question card would not fit one message, the interface SHALL leave the reader unasked, SHALL
+release the asking side from its wait instead of leaving it standing, and SHALL name the card length and the
+message budget it went over where the daemon keeps its own account. The frame the asking side reads carries a
+refusal and no reason, so those two numbers stay in the journal rather than in the answer.
+
+#### Scenario: The asking side is left waiting
+
+- **WHEN** the card is refused while a run stands on the question
+- **THEN** the run is released with a refusal, no dialog stays open in the centre, and no controls are left
+  standing in the chat
+
+#### Scenario: A refused card is read back later
+
+- **WHEN** a reader of the journal asks why a question never reached the chat
+- **THEN** the line the daemon wrote names the card length and the budget it went over
+
+### Requirement: The bridge words its own sentences in English
+
+The system SHALL word every sentence it composes for a chat - a system message, a menu control, a statusline phrase, a restart notice - in English, and SHALL compose those sentences where the interface adapter already composes them. A path of the bridge SHALL NOT carry its own copy of a sentence a reader reads. The words the reader himself wrote, and the words an agent wrote to him, keep the language they arrived in.
+
+#### Scenario: A reader reads the bridge's own sentence in English
+
+- **WHEN** the bridge tells the chat that a run was ended by a restart, that a file was too heavy to send, or that an answer reached a question
+- **THEN** the sentence is English, and nothing in the message carries a translation of it
+
+#### Scenario: A control's label is English
+
+- **WHEN** the bridge puts a keyboard in front of the reader
+- **THEN** every label on it is English, and a label the transport cannot fit is shortened by the interface adapter rather than left in another language
+
+#### Scenario: A sentence a reader reads is not written twice
+
+- **WHEN** a handler path of the bridge needs a sentence the wording table already holds
+- **THEN** the path asks the table for it, and no Cyrillic copy of that sentence is left standing in the path
+
+#### Scenario: The reader's own words are his
+
+- **WHEN** the reader writes in another language and the bridge answers about what he wrote
+- **THEN** his text is carried unchanged, and only the bridge's own sentence around it is English
+
+### Requirement: A system sentence reaches the chat once
+
+Where two doors of the bridge can carry the same sentence the reader reads, the system SHALL deliver it once per run, and the door left holding its copy SHALL deliver nothing for it.
+
+#### Scenario: Two doors hold one sentence
+
+- **WHEN** a run's live draft and its delivery window both hold the same system sentence, and both doors are reached
+- **THEN** the chat receives one message carrying that sentence
+
+#### Scenario: A door that is reached twice sends it once
+
+- **WHEN** the same delivery door is reached twice for one sentence within one run
+- **THEN** the second reaching sends no second copy, and the journal says which door sent the one that went out
+
+### Requirement: The rebuild writes the artifact the service starts from
+
+The self-restart that rebuilds SHALL name what it writes as an absolute filesystem path read from the running process it was asked of, and SHALL NOT hand the init system a shell spelling of it. A rebuild that cannot name what it writes SHALL be refused before any unit is started.
+
+#### Scenario: The target reaches the build whole
+
+- **WHEN** the reader asks for the restart that rebuilds, and the door starts the unit that runs it
+- **THEN** the argument the build step is given is an absolute path carrying no $-name - a transient unit is started with an argument vector, no shell stands between systemd and that vector, and a $-name in a unit's command line is expanded while the unit is created
+- **AND** the file it names is the file the service's ExecStart runs
+
+#### Scenario: A process that cannot name its own artifact refuses the act
+
+- **WHEN** the restart is asked and the running process cannot name the file it was execed from
+- **THEN** no unit is started, the refusal names the fact that could not be read, and the conversation is not promised a rebuilt binary
+
+### Requirement: Delete a project with its sessions
+
+When the user confirms the deletion of a project, the system SHALL remove every session record of that project, including the records a live conversation is on, SHALL end the running sessions of the chats working in it, and SHALL unbind those chats from the project while keeping their settings, so the project leaves the project browser. The system SHALL NOT delete the project's source directory on disk.
+
+#### Scenario: A confirmed deletion removes the project with all its sessions
+
+- **WHEN** the user confirms the deletion of a project
+- **THEN** every session record of that project is removed and the project no longer appears in the project browser
+
+#### Scenario: A live chat working in the deleted project is unbound
+
+- **WHEN** a chat's session is live in the project being deleted
+- **THEN** that session's process is ended and the chat is no longer bound to the project, while the chat's own settings are kept
+
+#### Scenario: The source directory of the project survives its deletion
+
+- **WHEN** a project is deleted through the interface
+- **THEN** the project's directory on disk is untouched
+
+#### Scenario: The deletion is confirmed before anything is removed
+
+- **WHEN** the user presses the control that starts the deletion of a project
+- **THEN** the system shows a confirmation dialog and removes nothing until the deletion is confirmed a second time
+
+#### Scenario: A confirmed deletion leaves the reader on the project browser
+
+- **WHEN** the user confirms the deletion of a project
+- **THEN** the message the deletion was confirmed on is redrawn as the project browser without the deleted project, and no intermediate word is left on it

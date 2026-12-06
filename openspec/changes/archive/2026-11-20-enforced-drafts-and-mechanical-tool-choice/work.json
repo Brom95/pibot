@@ -1,0 +1,184 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "All 11 rows are closed; nothing in the change is left to build. The last row's evidence quotes the installer check (0 differing, 0 missing of 5 declarations), the test counts (extension 348 of 348, measures 45 of 45) and the live journal line of row 3.1: ast_grep_outline and ast_grep_replace declared for a run, the set from 19 to 21, without a call by the model. The one reading still open is named in the note on row 5.1 - the first compaction executed by a process that carries the recall-pointer handler must appear as a custom entry compaction-recall-pointer; this session's four compactions all belong to processes that did not carry it, and the next compaction in this run is the reading. What waits on the reader: his test of the restarted bridge (service up since 23:29:23 on the artifact stamped 17:54, extension copy from 22:59) and his named word for the archive.",
+    "at": "2026-11-19",
+    "set_at": "2026-11-19T23:38:15Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785",
+    "history": [
+      {
+        "state": "active",
+        "reason": "The reader answered on 2026-11-19 about the prose half: drop the draft gate, record in the user-level AGENTS.md that he writes Russian and the answer is always English. Work now goes to taking the gate back out of the extension (code and tests), removing its requirement from this change's spec delta, and carrying on with tool choice (3.1, 3.2) and the compaction pointer (4.1). The reader's nod is still owed on one clause of the standing machine rules that says answers go in the reader's language.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T18:56:48Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "The prose half is closed out: the reader's nod came on 2026-11-19 (rows 5.3 and 5.4 took the answer-language clause and the draft workflow out of the standing rules; the one line in the user-level AGENTS.md is the whole rule), and the draft-gate requirement left the spec delta. What remains is the tool-choice half and the compaction pointer: row 3.1 declares the code-pattern tools at session start, 3.2 refuses shell searches aimed at source files, 4.1 appends the recall pointer after a compaction, 5.2 retargets the scanner's prose count at the language rule, 5.1 checks the change whole. The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:23:27Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Row 3.1 landed: the run start now declares the code-pattern tools the process reports, or says in the journal that the process reports none. What is left: 3.2 (a shell text search aimed at source files is refused, naming the code-pattern tool and the matched pattern, while logs, configuration and work records run unchanged), 4.1 (one pointer entry per compaction), 5.2 (retarget the scanner's prose count at the language rule), and 5.1 (whole-change check, which now also reads the journal line row 3.1 writes). The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:36:38Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Rows 3.1 and 3.2 of the tool-choice half are in: the code-pattern tools are declared at run start, and a shell text search aimed at a source file or glob is refused with the tool and the pattern named. What is left: 4.1 (one entry per compaction naming the recall door and the arguments that make it travel), 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written), and 5.1 (the whole-change check: the installed copy against the repository, the test counts, and the code-pattern-tools journal line of a fresh process). The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:44:11Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Row 4.1 is in: a compaction appends one entry naming the recall door, its seven argument shapes, the session, the work tree and the instruments of tools/agent-measure, and a second compaction appends its own. What is left: 5.2 (retarget the session scanner's prose count at the language rule now that no draft record is written) and 5.1 (whole-change check: installed copy against the repository, the test counts of every measure and extension directory, and the two live readings - the code-pattern-tools journal line of a fresh process, and a session record that carries a compaction of reason threshold or overflow). The archive waits on the reader's test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:50:40Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "Only the whole-change check is left (5.1). Its repository half can be measured now: the installer's extension check, and the pass counts of tools/agent-extensions and tools/agent-measure. Its live half waits on a new pi process: the code-pattern-tools journal line of a session started after the install, and a session record carrying a compaction of reason threshold or overflow to read the recall pointer against. The reader's restart is what starts that process, and the archive waits on his test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T19:58:07Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "paused",
+        "reason": "Only row 5.1 stays open, and the half of it that is left cannot be measured inside this process. Measured and noted: the installer's extension check answers 0 differing and 0 missing of 5 declarations after the install of 22:58, the extension tests answer 348 pass of 348, the measure instruments 45 of 45, and the Go tree is unchanged across the 16 commits since the binary the reader has not restarted yet was built (0 files under internal/). What waits on a pi process started after the install - that is, on the reader's restart - is the code-pattern-tools journal line of row 3.1 and one compaction record carrying the recall-pointer entry of row 4.1. Work resumes when the reader reports the restart, and the archive waits on his test of the new bridge and his named word.",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T20:00:13Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Only row 5.1 stays open, and the half of it that is left cannot be measured inside this process. Measured and noted: the installer's extension check answers 0 differing and 0 missing of 5 declarations after the install of 22:58, the extension tests answer 348 pass of 348, the measure instruments 45 of 45, and the Go tree is unchanged across the 16 commits since the binary the reader has not restarted yet was built (0 files under internal/). What waits on a pi process started after the install - that is, on the reader's restart - is the code-pattern-tools journal line of row 3.1 and one compaction record carrying the recall-pointer entry of row 4.1. Work resumes when the reader reports the restart, and the archive waits on his test of the new bridge and his named word.) set by agent",
+        "at": "2026-11-19",
+        "set_at": "2026-11-19T23:29:30Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1f3df-9e42-70ed-ade4-f326a3183785"
+      }
+    ]
+  },
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "a draft record is a call naming the needle (default prose-shape, the instrument this repository ships). It counts from the previously counted answer onwards: a draft written for one answer does not carry the next one, which is what keeps the count per answer rather than per session.",
+        "the language test is the share of letters written outside the Latin script, 0.5 by default, and the length test counts words. Both are named arguments; the report echoes the rule beside the numbers so a figure cannot be quoted wider than the pattern behind it.",
+        "the source-search count reads the search verb where a command segment begins and requires a name carrying one of the named suffixes. For a call into the script runner the string literals are read, not the script text: a mention inside prose is not a run. In this session that gives 125 runs under the default globs and 117 under *.go,*.ts - the difference of 8 is the runs aimed at .mjs/.js/.tsx/.py, so a source-search number quoted without its globs names nothing.",
+        "the measurement found a defect in the instrument itself: the report died when the rule came from the command line as argument words instead of as an object, because an array is also typeof object and reached the finished-rule branch with no source suffixes. The second new test pins that path now.",
+        "the older session of this project reads 26 long non-English answers with 5 lacking a draft record and 143 source searches, so the current numbers are not an artefact of one run.",
+        "read on 2026-11-19 after the gate was taken back out: the first count (long non-English answers, with the rule printed beside it) is what the language rule in row 2.2 can be checked against. The second half of that count pairs a run of the instrument with a marker no tool writes any more, so its number reads my own hand notes rather than any instrument's behaviour. Row 5.2 retargets it.",
+        "Row 5.2 changed the instrument this row built. The evidence above quotes «prose gate: 8 long non-English answers without a draft record, of 11» and «source-file text searches: 125»; both were true of the instrument as it stood on 2026-11-19, and the pairing half of the first no longer exists. The scanner now prints «prose language rule: 14 long answers not in English, of 19 long answers read in the session». The old line cannot be re-run with the current instrument; the numbers that can be re-run today are the language count and the source-search count, each with the rule printed beside it."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "tools/agent-measure/session-scan.mjs",
+        "tools/agent-measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "Row 2.1 built the gate at pi's turn boundary. That boundary can take the refused text out of the context the next turn reads, with pi's own context_edit, and it can ask for one further turn. Whether the reader already received that text is a bridge question: internal/agent/pi/stream.go answers the reader while the run speaks, and internal/agent/pi/sessions.go reads the session record afterwards, and neither path is known yet to honour a context_edit entry.",
+        "The choice is the reader's: hold the answer until the run settles (which costs the live typing he has today), or let the first text through and mark the redo as its replacement in the chat, or keep the gate as a context-only correction and drop the delivery clause from the requirement."
+      ]
+    },
+    "2.1": {
+      "files": [],
+      "notes": [
+        "built and measured at the boundary: an entry naming the missing draft (with the word count, min-words, non-latin-share and draft-needle in its text), one pi context_edit that takes the refused message out of the context the next turn reads, and continue: true. The draft watcher stands last in the extension's tool_call guard list - a call another guard blocked never ran, so it must not count as a draft record.",
+        "one ask per run, because pi warns that an unconditional continuation is re-evaluated after the next response and can loop; when the bound is spent the gate writes prose-gate-refused and lets the answer stand.",
+        "the clause «the answer is not delivered» is not met by this row alone: measured at the boundary, the refused text leaves the model's context, but the bridge reads the answer for the reader on a different path (stream.go while the run speaks, sessions.go when it reads the record), and neither path is known to honour a context_edit. That is row 2.3, opened with the two options written into it.",
+        "the repository's own live check on checklist rows also caught a writing error of mine: I had copied the label into the criterion text, so seven rows read «Verify: Verify:». The rows now carry the label once."
+      ]
+    },
+    "5.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/language-rule.test.mjs"
+      ],
+      "notes": [
+        "the reader's word of 2026-11-19, after row 2.2 landed: remove from the extension the rule that the answer goes in the reader's language. One line in the user-level context file is the whole statement of the rule; a second copy in the standing text costs characters on every request of every project and gives a second place to keep in step.",
+        "row 2.2 stays closed as written and measured today; this row reworks what it built, and the note there says so.",
+        "the standing text the extension composes measures 8564 characters after this row and the next one together, against the bound of 9000 and the floor of 4000, with rule heads 6/6; the red run read back «answer to the reader is written in English»."
+      ]
+    },
+    "5.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/language-rule.test.mjs",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "the reader's word of 2026-11-19: «then work with drafts is not needed either, remove that». The gate row 2.1 was already taken back out; what remains that spoke of drafts is this rule text. prose-shape.mjs stays in tools/agent-measure as an instrument anyone may run; what goes is the rule that says a run must pass its text through one.",
+        "the skill writing-for-the-reader still tells the run to draft in a scratch file and measure it; that text is not part of this row and waits on his word.",
+        "the count quoted in the closing evidence, measured by the suite print: 8995 characters before these two rows, 8721 after row 5.3, 8564 after row 5.4. The suite answered tests 341, pass 341, fail 0 with both rows in.",
+        "retargeted by row 5.5 the same day: the three assertions that held Spelling:, Register: and the shape of a question in the standing text were removed from tools/agent-extensions/language-rule.test.mjs, because row 5.5 removes that text on the reader's word. What row 5.4's test still holds is unchanged: no language rule for an answer, the artefact rule present, no draft wording, and no reply asked for in the reader's language anywhere in the extension."
+      ]
+    },
+    "5.5": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/standing-speech.test.mjs",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "the reader's word of 2026-11-19: «I think any mention in the extension of how to talk with the user can be removed». Rows 5.3 and 5.4 took out the language rule and the draft workflow; what is left of rule 2 is speech guidance, and it goes the same way.",
+        "what stays is about artefacts and work, not about speech: the English rule for documentation and code, the evidence a task row carries, and the notice the run writes before its host ends (that one says what has to be communicated, not how to phrase it) - listed in the reading this row asks for."
+      ]
+    },
+    "3.1": {
+      "files": [],
+      "notes": [
+        "what this row does not yet prove: that pi-lens lets another extension put its names in the declared set. The fixture proves the extension's reading and writing of the declared set; whether pi-lens keeps its own gate over the two names it hides behind pi_lens_activate_tools is read from the journal of the next pi process, where the line reads code-pattern-tools: declared <names> for this run ... or the absence line. Row 5.1 re-reads both the installed copy and that journal line.",
+        "the names the extension acts on stand in export const CODE_PATTERN_TOOLS in tools/agent-extensions/workbench.ts, and the work table that describes the same work for a reader repeats them; the wiring test ties the extension's list to the names the test expects, so a drift between the two fails the test."
+      ]
+    },
+    "3.2": {
+      "files": [],
+      "notes": [
+        "what the guard leaves alone, on purpose: a search over a bare tree (grep -rn x internal/ with no file or glob naming a source suffix). No path rule tells a source tree from a tree of records, and the requirement asks that readings of logs, configuration and work records keep running - so the rule is carried by the name of the file or glob, and a tree search is left to the pointer of row 3.1 and to the model.",
+        "SOURCE_SUFFIXES in tools/agent-extensions/workbench.ts repeats the scanner's --source-glob default of tools/agent-measure/session-scan.mjs (go, ts, tsx, mjs, js, py) because an installed extension carries no module from that directory. No test ties the two; a drift between them is read by comparing the two files."
+      ]
+    },
+    "4.1": {
+      "files": [],
+      "notes": [
+        "the seven argument shapes are copied from the recall door's own description as it reads today; the door belongs to another extension, and no test ties the two lists. If that door changes its arguments, the entry goes stale with nothing to say so.",
+        "what the fixture does not prove: that pi dispatches session_compact for a threshold or overflow compaction inside a bridge-owned process. The handler is proven; the dispatch of every reason is read from a session record that carries one, and that reading is part of row 5.1."
+      ]
+    },
+    "5.1": {
+      "files": [],
+      "notes": [
+        "measured now, the repository half: bash tools/agent-extensions/install.sh --check answers per file «same» for all five declarations and the summary «5 одинаковы, 0 отличаются, 0 отсутствуют - всего объявлений 5», so 0 differing and 0 missing after the install of 22:58; the extension tests answer 348 tests, 348 pass, 0 fail, and the measure instruments answer 45 tests, 45 pass, 0 fail.",
+        "the Go side needs no new build: git diff --name-only d767805..fed1aca names 0 files under internal/ across 16 commits, so the bridge binary built at 20:54 from d767805 carries the Go code this change ends on. What needs a new pi process is the extension half, which is what the next two readings wait on.",
+        "still unmeasured for this row, and it waits on a pi process started after the install: the journal line of row 3.1 (code-pattern-tools: declared ... or the line naming that the process reports none of the names), and one session record carrying a compaction of reason threshold or overflow to read the compaction-recall-pointer entry of row 4.1 against. 29 records on this machine carry a compaction entry today, so the material exists.",
+        "found while reading the installer's own output: tools/agent-extensions/install.sh carries Russian in its help text («Только сообщить состояние каждого объявления») and in its summary line, against the rule that code and documentation are written in English. The check still reads correctly per file (the per-file lines say same), but a mixed-language summary is the kind of thing that makes a counted number hard to grep. Not part of this change; named here so it is not lost.",
+        "one reading stays open past this row and is not a row of its own: the first compaction executed by a process carrying the handler of row 4.1 has to appear in a session record as an entry of type custom with customType compaction-recall-pointer. This session has already compacted four times, so the next compaction is the reading; it is written by the same run it names, and nothing else has to be installed for it."
+      ]
+    }
+  }
+}

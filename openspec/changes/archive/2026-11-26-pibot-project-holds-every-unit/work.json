@@ -1,0 +1,67 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-26",
+    "set_at": "2026-11-26T10:39:12Z",
+    "set_by": "agent",
+    "holder": "01a21725-3fbf-705a-9780-c9a57ddafa07",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "Nothing is merged and no repository is renamed: the reader's word of 2026-11-26 names one root, not one repository."
+      ]
+    },
+    "1.2": {
+      "files": [],
+      "notes": [
+        "pi-workbench stood at 351 pass, 1 skip, 0 fail across 26 files before the move (2026-11-26)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": []
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/install.sh"
+      ],
+      "notes": []
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/app/restart_emergency_test.go",
+        "internal/ui/telegram/testdata/live_pi_commands.json"
+      ],
+      "notes": []
+    },
+    "3.2": {
+      "files": [
+        "AGENTS.md"
+      ],
+      "notes": []
+    },
+    "2.3": {
+      "files": [],
+      "notes": [
+        "The registry holds absolute paths (openspec store register <path>), so the two registrations of 2026-11-26 point at the sibling layout until they are re-registered from the moved checkouts."
+      ]
+    },
+    "4.1": {
+      "files": [],
+      "notes": [
+        "The daemon keeps running the binary at /home/brom/.local/bin/pibot; only its recorded PIBOT_RESTART_PROJECT_DIR is stale until the unit is reloaded and the service restarted, which is the reader's own control (PIBOT_RESTART_CONTROL in the unit)."
+      ]
+    }
+  }
+}

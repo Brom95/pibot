@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
@@ -58,6 +59,41 @@ type SessionRecord struct {
 // state location is settled gets an empty answer, not an error.
 type SessionStore struct {
 	Dir string
+	// cache is the store's memory of what it has parsed, behind a pointer so the value copies the
+	// wiring makes (internal/app/app.go raises the store once and hands the value on) share the one
+	// cache (row 1.1 of a-press-stops-reading-the-whole-session-store). A store raised as a plain
+	// literal carries no cache and parses on every read, which is what it did before this change.
+	cache *recordCache
+}
+
+// recordCacheEntry is one parsed record beside the stat of the file it was parsed from: the file's own
+// modification time and size are what says whether the cached parse is the file as it stands.
+type recordCacheEntry struct {
+	mtime time.Time
+	size  int64
+	meta  sessionMeta
+}
+
+// recordCache is the store's own parse cache. A record file is appended to by the agent and never edited
+// in place, so a file whose mtime and size match the cached entry is the file that entry parsed; a
+// changed file is re-parsed and replaces its entry, and a removed file simply stops being listed.
+// The cache holds parsed metas - a handful of strings and timestamps - not file content.
+type recordCache struct {
+	mu      sync.Mutex
+	entries map[string]recordCacheEntry
+	parsed  int64
+}
+
+// parses reports how many files this store has actually parsed since it was raised.
+func (c *recordCache) parses() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.parsed
+}
+
+// NewSessionStore raises the store for dir with the parse cache every copy of it shares.
+func NewSessionStore(dir string) *SessionStore {
+	return &SessionStore{Dir: dir, cache: &recordCache{entries: map[string]recordCacheEntry{}}}
 }
 
 // sessionFile is one .jsonl session record, with its recorded working directory,
@@ -67,6 +103,36 @@ type sessionFile struct {
 	path  string
 	meta  sessionMeta
 	mtime time.Time
+}
+
+// readMeta answers the parsed meta of one record file: from the cache when the file's own stat says
+// the cached parse is the file as it stands, and by parsing the file when it is not (row 1.1 of
+// a-press-stops-reading-the-whole-session-store). A store raised as a plain literal carries no cache
+// and parses on every read, which is what it did before this change.
+func (s SessionStore) readMeta(path string) (sessionMeta, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return sessionMeta{}, err
+	}
+	if s.cache != nil {
+		s.cache.mu.Lock()
+		entry, ok := s.cache.entries[path]
+		s.cache.mu.Unlock()
+		if ok && entry.mtime.Equal(info.ModTime()) && entry.size == info.Size() {
+			return entry.meta, nil
+		}
+	}
+	meta, err := parseSessionMeta(path)
+	if err != nil {
+		return meta, err
+	}
+	if s.cache != nil {
+		s.cache.mu.Lock()
+		s.cache.entries[path] = recordCacheEntry{mtime: info.ModTime(), size: info.Size(), meta: meta}
+		s.cache.parsed++
+		s.cache.mu.Unlock()
+	}
+	return meta, nil
 }
 
 // readFiles walks the store and returns every session record it holds.
@@ -96,7 +162,7 @@ func (s SessionStore) readFiles() ([]sessionFile, error) {
 				continue
 			}
 			p := filepath.Join(group, f.Name())
-			meta, err := parseSessionMeta(p)
+			meta, err := s.readMeta(p)
 			if err != nil || meta.cwd == "" {
 				continue
 			}
@@ -376,29 +442,26 @@ func (s SessionStore) ClearUnheld(ctx context.Context, dir string, held []agent.
 // owing nothing, which is the direction that cannot ask an agent the same thing twice.
 const recordTailWindow = 4 << 20
 
-// TurnEnding reads what the final turn of one record reached, in the ending-kind names the contract owns.
-// It is the read design.md D9 points a bridge at instead of a second copy of the ending: what the agent's
-// own record says about how its last turn ended is already on disk, and it survives the process that wrote
-// it. The reference is the path this store gives a record, which is the identity the centre holds.
-func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (agent.TurnEnding, bool, error) {
-	path := strings.TrimSpace(string(ref))
+// recordTailLines reads the tail window of one record and answers its whole lines oldest first, with the
+// second answer saying whether the record is held at all. The partial line at the front of the window is
+// dropped for the reason every tail read drops it: it is wherever the byte window happened to land, and half
+// a JSONL line says nothing about anything.
+func recordTailLines(path string) ([]string, bool, error) {
+	path = strings.TrimSpace(path)
 	if path == "" {
-		return agent.TurnEnding{}, false, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return agent.TurnEnding{}, false, err
+		return nil, false, nil
 	}
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return agent.TurnEnding{}, false, nil
+			return nil, false, nil
 		}
-		return agent.TurnEnding{}, false, fmt.Errorf("open agent session record %s: %w", path, err)
+		return nil, false, fmt.Errorf("open agent session record %s: %w", path, err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return agent.TurnEnding{}, false, fmt.Errorf("stat agent session record %s: %w", path, err)
+		return nil, false, fmt.Errorf("stat agent session record %s: %w", path, err)
 	}
 	var start int64
 	if size := info.Size(); size > recordTailWindow {
@@ -406,15 +469,30 @@ func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (age
 	}
 	window := make([]byte, info.Size()-start)
 	if _, err := f.ReadAt(window, start); err != nil && !errors.Is(err, io.EOF) {
-		return agent.TurnEnding{}, false, fmt.Errorf("read the tail of agent session record %s: %w", path, err)
+		return nil, false, fmt.Errorf("read the tail of agent session record %s: %w", path, err)
 	}
-	// Walked backwards from the end, and the first line of the window dropped because it is wherever
-	// the cut landed. Walked backwards because the answer wanted is the last turn the record holds, and
-	// a record's later entries — a naming, a model change, a compaction — say nothing about how a turn
-	// ended.
 	lines := strings.Split(string(window), "\n")
 	if start > 0 && len(lines) > 0 {
 		lines = lines[1:]
+	}
+	return lines, true, nil
+}
+
+// EndingStatement reads what the agent side itself wrote about how one of its runs ended, out of the record
+// the agent keeps (row 2.2 of run-ending-policy-belongs-to-the-extension). It joins the same port as
+// TurnEnding because it asks the same kind of question: one a running process can no longer answer out of
+// its own memory once the process is gone, and which the agent's own record still holds.
+//
+// The walk starts at the end of the record for the reason TurnEnding's walk does: the entries a run leaves
+// behind it - a naming, a model change, the next run's own statement - say nothing about the ending being
+// asked for, and where two statements are held, the newer one is the answer.
+func (s SessionStore) EndingStatement(ctx context.Context, ref agent.SessionRef) (agent.RunEndingStatement, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return agent.RunEndingStatement{}, false, err
+	}
+	lines, held, err := recordTailLines(string(ref))
+	if err != nil || !held {
+		return agent.RunEndingStatement{}, held, err
 	}
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])
@@ -425,10 +503,72 @@ func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (age
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			continue
 		}
-		if entry["type"] != "message" {
+		statement, stated := recordStatement(entry)
+		if !stated {
 			continue
 		}
-		return turnEndingOf(entry), true, nil
+		return statement, true, nil
+	}
+	return agent.RunEndingStatement{}, true, nil
+}
+
+// recordStatement reads one line of the record the agent keeps as a statement about how a run ended. A
+// record line holds the entry itself, while the live pipe hands the same entry inside an entry_appended
+// event: wrapping it here is what lets one reading parse both shapes, instead of a second parser that
+// drifts from the first the moment either side changes a slot.
+func recordStatement(entry map[string]any) (agent.RunEndingStatement, bool) {
+	return RunEndingStatementOf(map[string]any{"type": "entry_appended", "entry": entry})
+}
+
+// TurnEnding reads what the final turn of one record reached, in the ending-kind names the contract owns.
+// It is the read design.md D9 points a bridge at instead of a second copy of the ending: what the agent's
+// own record says about how its last turn ended is already on disk, and it survives the process that wrote
+// it. The reference is the path this store gives a record, which is the identity the centre holds.
+//
+// One pass answers both halves of the question, because the second half is answered by position: where the
+// agent side wrote a statement after the last message entry of that turn, the answer carries the name that
+// statement states; where the record holds none, it carries the kind these words measure. The window is the
+// same bounded tail either way (decision 6 and decision 8 of run-ending-policy-belongs-to-the-extension).
+func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (agent.TurnEnding, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return agent.TurnEnding{}, false, err
+	}
+	lines, held, err := recordTailLines(string(ref))
+	if err != nil || !held {
+		return agent.TurnEnding{}, held, err
+	}
+	// Walked backwards from the end, with the partial line at the front of the window already dropped. One
+	// pass answers both questions this read asks, because the second one is answered by position: a statement
+	// covers the turn only when it sits after the last message entry, and a backward walk meets such a
+	// statement before it meets the message it follows. Anything further back belongs to an earlier turn.
+	var statement agent.RunEndingStatement
+	stated := false
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		switch entry["type"] {
+		case "custom":
+			if stated {
+				// An older statement cannot say more about this turn than the newer one already does - the rule
+				// row 2.2 holds for this same record.
+				continue
+			}
+			if st, ok := recordStatement(entry); ok {
+				statement, stated = st, true
+			}
+		case "message":
+			ending := turnEndingOf(entry)
+			if stated {
+				ending.Reached = statedEndingName(statement)
+			}
+			return ending, true, nil
+		}
 	}
 	return agent.TurnEnding{}, true, nil
 }

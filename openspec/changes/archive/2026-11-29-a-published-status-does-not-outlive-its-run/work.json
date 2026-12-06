@@ -1,0 +1,23 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the work is carried on: the closing of row 1.1",
+    "at": "2026-11-29",
+    "set_at": "2026-11-29T10:42:28Z",
+    "set_by": "agent",
+    "holder": "01a21de7-5eb9-72f1-b007-ba9d43130088",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/published_status.go",
+        "internal/manager/published_status_test.go"
+      ],
+      "notes": [
+        "ClearPublishedStatus stands in internal/manager/published_status.go with the comment \"A run start calls it (decision 4)\"; a grep over the repository answers 2 lines - the comment and the definition - so no caller exists. The choke point every run start goes through is Manager.EmitRunStart (internal/manager/manager.go:2812)."
+      ]
+    }
+  }
+}

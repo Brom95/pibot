@@ -1,0 +1,65 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader reported four faults in the directory picker on 2026-11-20 (no deep walk, small pages, missing way up, no current directory shown) and asked for them fixed.",
+    "at": "2026-11-20",
+    "set_at": "2026-11-20T19:47:27Z",
+    "set_by": "agent",
+    "holder": "01a1fa53-776f-76ff-8d8e-b9115f66c3a1",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/navigation.go"
+      ],
+      "notes": [
+        "HandleNavAction case \"dir\" (bot.go:2426-2436) is the press to change: it today calls sessions.SetRegistered and SendSessionList.",
+        "The choose control (ChooseDirActionCallback) already registers the directory the screen stands in; do not move it.",
+        "Tests belong in a new file internal/ui/telegram/directory_picker_walk_test.go; the helpers listingBot, pressListing, sentListingKeyboard, pressedListingKeyboard, pageControlData, buttonLabels and callbackKey already exist in the package's test files.",
+        "Existing tests that assert a directory press registers a project (search dir_keys_test.go and bridge_menu_test.go) move with this row rather than being deleted."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/ui/telegram/layout.go",
+        "internal/ui/telegram/pagination.go",
+        "internal/ui/telegram/wire.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing.go"
+      ],
+      "notes": [
+        "Decision 2 and 3 of design.md: DirectoryMaxRows = 30 beside MaxRows, Validate and Assemble gain a trailing variadic budget, and b.directoryKeyboard is the funnel the three directory screens use.",
+        "The keyboard_shape report must name the budget it measured against, or a legitimate 26-row picker fills the journal with reports (the reader reads that journal).",
+        "GeneralPagination's const perPage = 5 (pagination.go:31-40) is replaced by ProjectListPagination at DirectoryPageSizes(3); its test in pagination_test.go moves to the screen's numbers.",
+        "directory_screen_one_walk_test.go, file_listing_page_test.go and pagination_test.go quote row-budget numbers today and move with this row."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "Decision 5 of design.md: one wording code DirAt (Code \"directory-at\") whose text carries the path; the path itself is not translated.",
+        "The path can be long; the body of a menu message is a rich message under RichMessageMaxBytes — a directory path is a line, not a document, and the row keeps it on its own line above the page range."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "Decision 6 of design.md: offer the row when filepath.Dir(clean(dir)) != clean(dir); parentOfListing already states the same question for the file mode and stays as it is.",
+        "The new projects-screen row opens the picker (SendDirBrowser over parent(root)) — it is not a second way to register a project."
+      ]
+    }
+  }
+}
