@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
@@ -285,22 +284,16 @@ func piCommand(ctx context.Context, cliPath string, args []string, cwd string) (
 	}
 	cmd := exec.CommandContext(ctx, exe, argv...)
 	cmd.Dir = cwd
-	// The adapter owns the processes its child starts, not only the child itself. An agent that
-	// spawns a tool or a server of its own leaves those descendants in the child's process group, and a
-	// daemon that kills only the direct child hands them to the supervisor: measured live, a ripwire
-	// process outlived the session process that started it and was killed by systemd at the end of the
-	// stop job rather than by the process that created it.
-	//
-	// Setpgid makes the child the leader of a group that contains exactly the adapter's subtree, which
-	// is what makes a signal to the group safe - it cannot reach the daemon, because the daemon is not
-	// in it - and what makes Cancel reach everything the child started. Without Setpgid the child sits
-	// in the daemon's own group, and a group signal would be a self-kill.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// The adapter owns the processes its child starts, not only the child itself: the child leads a
+	// group that contains exactly its own subtree, which is what makes a cancel to the group safe and
+	// complete. How the group is made and how it is asked to end is the platform's answer
+	// (process_unix.go, process_windows.go).
+	setChildProcessGroup(cmd)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return os.ErrProcessDone
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		return cancelChild(cmd.Process.Pid)
 	}
 	// Bounded on purpose: a child that ignores the shutdown signal is terminated by os.Process.Kill
 	// after this delay rather than holding the process open (os/exec, Cmd.WaitDelay).
@@ -536,31 +529,6 @@ func (c *Client) releasePending(err error) {
 	c.mu.Unlock()
 	for _, ch := range waiters {
 		ch <- rpcReply{err: err}
-	}
-}
-
-// endChildGroup ends a started child and asks its group to end with it, giving the child the grace it
-// needs to close the processes it spawned. A child that ignores the ask gets the hard signal, and a
-// child with no group of its own gets the direct kill. The grace is a parameter rather than a constant
-// because the two callers mean different things by it: a retiring client gives the child its measured
-// window (retireChildGrace), while a cut that is out of options has only the room it took back from its
-// own ceiling (cutValveEscalation).
-func endChildGroup(pid int, grace time.Duration) {
-	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
-	}
-	const poll = 100 * time.Millisecond
-	for waited := time.Duration(0); waited < grace; waited += poll {
-		if syscall.Kill(pid, 0) != nil {
-			return
-		}
-		time.Sleep(poll)
-	}
-	if syscall.Kill(pid, 0) != nil {
-		return
-	}
-	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 }
 
