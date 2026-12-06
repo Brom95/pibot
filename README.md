@@ -31,7 +31,7 @@ section *Obtain your bot token*; in short:
 ## 2. Install
 
 ```sh
-git clone https://github.com/brom/pibot.git
+git clone git@github.com:Brom95/pibot.git
 cd pibot
 ./install.sh
 ```

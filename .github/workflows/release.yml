@@ -28,18 +28,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          targets="linux amd64 linux arm64 windows amd64 windows arm64"
-          for target in $targets; do
-            set -- $target
-            os="$1"
-            arch="$2"
-            name="pibot-$os-$arch"
-            if [ "$os" = "windows" ]; then
-              name="$name.exe"
-            fi
-            export GOOS="$os"
-            export GOARCH="$arch"
-            go build -trimpath -ldflags "-s -w" -o "dist/$name" .
+          for os in linux windows; do
+            for arch in amd64 arm64; do
+              name="pibot-$os-$arch"
+              if [ "$os" = "windows" ]; then
+                name="$name.exe"
+              fi
+              export GOOS="$os"
+              export GOARCH="$arch"
+              go build -trimpath -ldflags "-s -w" -o "dist/$name" .
+            done
           done
           cd dist
           for f in pibot-linux-*; do
