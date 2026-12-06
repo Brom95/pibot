@@ -2,9 +2,13 @@ name: release
 
 # A v-prefixed tag (v1.0.0, v1.2.3, ...) builds the bridge for the platforms
 # a pibot release ships - Linux and Windows, amd64 and arm64 - and attaches
-# the archives to a GitHub release. Versions follow semantic versioning:
-# MAJOR for a change that breaks the reader's machine or settings, MINOR for
-# a capability added without breaking one, PATCH for a fix.
+# the archives to a GitHub release. The release body is the tag's entry in
+# CHANGELOG.md - the section under "## [VERSION]" - so the release speaks the
+# changelog and not GitHub's generated notes; a tag whose version carries no
+# entry fails the release instead of publishing an empty body. Versions
+# follow semantic versioning: MAJOR for a change that breaks the reader's
+# machine or settings, MINOR for a capability added without breaking one,
+# PATCH for a fix.
 
 on:
   push:
@@ -50,10 +54,28 @@ jobs:
           done
           ls -la
 
+      - name: Take the changelog entry for this tag as the release body
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          awk -v ver="$version" '
+            index($0, "## [" ver "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found && /^\[.*\]:/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "CHANGELOG.md carries no entry for $version -" >&2
+            echo "add a '## [$version]' section to main, then re-tag" >&2
+            exit 1
+          fi
+          echo "release body for $version:"
+          cat release-notes.md
+
       - name: Attach the artifacts to the release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: release-notes.md
           files: |
             dist/*.tar.gz
             dist/*.zip
