@@ -3,7 +3,9 @@
 #
 # 1. Dynamically asks for the Telegram bot token (or keeps / updates the saved one).
 # 2. Installs / updates the pibot bot as a systemd user daemon.
-# 3. Installs the agent extensions this repository ships for pi processes (the workbench and the ask door).
+# 3. Installs the agent extension this repository ships for pi processes (the bridge integration:
+#    the reader-question door, the journal reader, the one host restart). The workbench is a separate
+#    project (pi-workbench) with its own installer.
 #    Activation needs a new pi process: a pi that is already running keeps the tools it started with,
 #    so the files land now and take effect when the next pi process begins - a new console pi, or this
 #    daemon after the restart below. --no-agent-extensions skips the step; --extension=NAME installs
@@ -26,10 +28,10 @@ Usage: install.sh [-n] [-h]
   -n, --non-interactive  Do not ask for the token interactively. The token is taken
                          from the TELEGRAM_BOT_TOKEN environment variable or from
                          the saved config; otherwise this is an error.
-      --no-agent-extensions  Do not install the agent extensions (workbench, reader questions),
+      --no-agent-extensions  Do not install the agent extension (the bridge integration),
                              its machine rules and its skills.
-      --extension=NAME       Install only the named extensions, comma-separated
-                             (known: workbench, user-ask).
+      --extension=NAME       Install only the named extension, comma-separated
+                             (known: pibot-integration).
       --allow-restart        Allow restarting the live bridge service. An installation started from
                              inside an agent session refuses by default: restarting the service would
                              stop the process that asked for this installation. A reader at a terminal
@@ -307,7 +309,7 @@ if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping agent extensions (--no-agent-extensions)"
   PIBOT_AGENT_EXTENSIONS=0 bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
 else
-  log "Installing agent extensions (the workbench, the ask door) for pi processes"
+  log "Installing the agent extension (the bridge integration) for pi processes"
   if [[ -n "${AGENT_EXTENSIONS_ONLY}" ]]; then
     bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --extension="${AGENT_EXTENSIONS_ONLY}"
   else

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # pibot agent extensions installer
 #
-# Installs the tools this repository ships for pi processes - the workbench and the bridge integration,
-# from tools/agent-extensions/ - as ONE pi package the machine can name with its own package commands, and
-# reports what it did.
+# Installs the tools this repository ships for pi processes - the bridge integration unit, from
+# tools/agent-extensions/ - as ONE pi package the machine can name with its own package commands, and
+# reports what it did. The workbench unit is not shipped from this checkout: it stands in its own
+# repository (pi-workbench) with its own installer.
 #
 # THE LAYOUT IS NOT COSMETICS. pi takes EVERY .ts and .js file sitting at the top of the directory it
 # discovers extensions in for an extension of its own (docs/extensions.md, "Extension Locations"), so a plain
@@ -58,8 +59,8 @@ Usage: tools/agent-extensions/install.sh [--dest DIR] [--extensions-dir DIR]
                     The directory pi discovers extensions by directory - where the layouts this installer used
                     to write still stand on a machine being upgraded, and where a second copy of a unit would
                     load twice (default: extensions two levels above --dest). No unit of this installer stands there.
-  --extension NAME  Install only the named extensions, comma-separated (known: workbench,
-                    pibot-integration).
+  --extension NAME  Install only the named extension, comma-separated
+                    (known: pibot-integration).
   --force           Replace the files in the destination even when they differ from the repository copies.
   --list            List the known extensions and exit.
   --check           Report the state of each declaration only: same, differs, missing. Writes nothing.
