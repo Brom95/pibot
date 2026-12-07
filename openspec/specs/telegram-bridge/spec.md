@@ -662,7 +662,7 @@ The system SHALL render the project selector with one project per row (a vertica
 - **THEN** each project occupies its own row in the inline keyboard
 
 ### Requirement: Navigate sessions within a project
-The system SHALL, after the user selects a project, show a paginated list of the project's sessions read from the pi session store, together with an option to start a new session, instead of immediately starting a session on selection.
+The system SHALL, after the user selects a project, show a paginated list of the project's sessions read from the pi session store, together with an option to start a new session, instead of immediately starting a session on selection. Opening a session makes its project the project the chat works in, so the file command and the status answer for the project the chat's agent works in and not for the one it left.
 
 #### Scenario: Selecting a project opens its session list
 - **WHEN** the user selects a project through the project selector
@@ -687,6 +687,10 @@ The system SHALL, after the user selects a project, show a paginated list of the
 #### Scenario: Paginate a long session list
 - **WHEN** a project has more sessions than fit on one screen
 - **THEN** the system shows a bounded number of sessions per page and lets the user move to the previous and next page
+
+#### Scenario: A session of another project takes the chat with it
+- **WHEN** the reader opens a session that belongs to a project the chat does not work in
+- **THEN** the chat's project directory becomes that session's project, and a file command pressed afterwards lists that directory
 
 ### Requirement: Navigate back to the previous submenu
 The system SHALL provide back navigation to the previous submenu: from the project list back to the Telegram start menu, and from the project's session list back to the project list.

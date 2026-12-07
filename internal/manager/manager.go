@@ -1233,10 +1233,17 @@ func exitPublishedEnding(st agent.RunEndingStatement) string {
 	}
 	return ""
 }
+// Reattach puts a conversation onto a session of the directory it names, which is what a restart, a new
+// project directory and the reader opening a session from a project's session list all ask for. The
+// directory the chat works in follows that session: every answer reading the chat's project - the file
+// listing, the status, the status line - reads this record, so a chat whose session was raised in another
+// project has to carry that project here as well. Measured 2026-12-07 in the daemon journal, when a session
+// of another project was opened and the file command went on listing the project the reader had left.
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()
 	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
 		if s.Dir == dir {
+			m.setDirOverlay(chatID, dir)
 			m.mu.Unlock()
 			return s, nil
 		}
@@ -1249,6 +1256,9 @@ func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Sess
 		return s, nil
 	}
 	s, err := m.startLocked(ctx, chatID, dir)
+	if err == nil {
+		m.setDirOverlay(chatID, dir)
+	}
 	m.mu.Unlock()
 	if err != nil {
 		return nil, err

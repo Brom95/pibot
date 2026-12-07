@@ -1,0 +1,56 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.4": {
+      "files": [
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "Manager.Reattach (internal/manager/manager.go:1236) raises a session in the directory it is handed and never writes it into the chat's record; the writes stand in Create (manager.go:904), takeDetachedLocked (manager.go:1000) and SetDir (manager.go:1387).",
+        "The test is written and run before the write exists; its failure is quoted in the row's evidence.",
+        "The two notes standing on this row about Manager.Reattach describe the fix the four rows measure; this row itself is the suite run.",
+        "Run from /media/brom/storage/Projects/personal/pibot_project/pibot."
+      ]
+    },
+    "1.1": {
+      "files": [],
+      "notes": [
+        "Manager.Reattach (internal/manager/manager.go:1236) is the door the bridge screen startSession (internal/ui/telegram/bot.go:3581) calls with the directory the session carries; it raises the session there and writes no directory into the chat's record.",
+        "The test is written and run before the write exists, and its failure is quoted in the row's evidence."
+      ]
+    },
+    "1.2": {
+      "files": [],
+      "notes": [
+        "The bridge reads the chat's project through CurrentProject (internal/ui/telegram/bot.go:3703) and answers /files with it; the test drives that command after a session of another project is opened.",
+        "file_listing_test.go already carries the helpers that send /files for a chat bound to a directory."
+      ]
+    },
+    "1.3": {
+      "files": [],
+      "notes": [
+        "setDirOverlay (internal/manager/manager.go:440) persists the binding into the state file the daemon reads back at startup; the test writes it, reads it into a second centre and answers the directory from there."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-07",
+      "set_at": "2026-12-07T06:45:41Z",
+      "set_by": "the reader",
+      "reason": "«Я продолжил сессию другого проекта, но files продолжал предлагать файлы старого»; на вопрос о починке он выбрал «Чинить: проект следует за сессией»."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Я продолжил сессию другого проекта, но files продолжал предлагать файлы старого»; на вопрос о починке он выбрал «Чинить: проект следует за сессией».",
+      "at": "2026-12-07",
+      "set_at": "2026-12-07T06:45:41Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}
