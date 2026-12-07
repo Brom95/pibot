@@ -658,7 +658,8 @@ function sendFileTool(deps: Deps, pi?: Pick<PiHost, "appendEntry">) {
 			" bridge carries it from there, so the call answers that the ask stands written and nothing about" +
 			" whether the file arrived - the outcome belongs to the chat and the bridge's journal, and a run" +
 			" that needs the reader's answer to it asks with ask_user_question. The call refuses before writing" +
-			" anything when the path names no file that stands. At the chat the guards the file listing already" +
+			" anything when the path names no file that stands, and every refusal arrives as a tool error, so" +
+			" the refused call reads as failed rather than completed. At the chat the guards the file listing already" +
 			" holds apply to this ask too: a file over the transport's send budget, a file outside the chat's" +
 			" project directory, or a caption over Telegram's 1024-character bound is refused there, by name," +
 			" in the journal. Only a session the bridge carries can be asked through: a terminal session of the" +
@@ -674,19 +675,19 @@ function sendFileTool(deps: Deps, pi?: Pick<PiHost, "appendEntry">) {
 		},
 		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
 			const pathProblem = sendFileCore.pathProblem(params || {}, (p: string) => statSync(p));
-			if (pathProblem !== "") return textResult("send_file refused: " + pathProblem, { ok: false, reason: "path" });
+			if (pathProblem !== "") return { ...textResult("send_file refused: " + pathProblem, { ok: false, reason: "path" }), isError: true };
 			const session = sendFileCore.sessionProblem(ctx && ctx.mode, pi);
 			if (session !== "") {
 				// The harness that offers no appendEntry is named in the journal too: the reader's next question
 				// about this ask is answered by exactly that line, as it is for the handoff order's refusal.
 				if (session.includes("appendEntry")) journalForSession(deps, ctx)("send-file: not written: " + session);
-				return textResult("send_file refused: " + session, { ok: false, reason: "session" });
+				return { ...textResult("send_file refused: " + session, { ok: false, reason: "session" }), isError: true };
 			}
 			const entry = sendFileCore.askEntry(params || {}, deps.now());
 			try {
 				(pi as Pick<PiHost, "appendEntry">).appendEntry?.(sendFileCore.SEND_FILE_ENTRY_TYPE, entry);
 			} catch (e: unknown) {
-				return textResult("send_file refused: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)), { ok: false, reason: "write" });
+				return { ...textResult("send_file refused: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)), { ok: false, reason: "write" }), isError: true };
 			}
 			journalForSession(deps, ctx)("send-file: written: one " + sendFileCore.SEND_FILE_ENTRY_TYPE + " entry carrying " + entry.path + " at " + new Date(entry.at).toISOString() + ", where the bridge reads it");
 			return textResult("The ask to deliver " + entry.path + " to the reader's chat stands written into the session's record; the bridge carries it from there. The outcome of the send is not visible from this session: it belongs to the chat and the bridge's journal.", { ok: true, reason: "written", path: entry.path });

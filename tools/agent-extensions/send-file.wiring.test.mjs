@@ -41,8 +41,26 @@ test("the ask stands written as one pibot:send-file entry, and the result names 
 	assert.equal(written[0][1].caption, "the report");
 	assert.equal(typeof written[0][1].at, "number", "the moment travels as a number");
 	const words = text(result);
+	assert.notEqual(result.isError, true, "the written ask answers no error mark");
 	assert.match(words, /stands written/, "the result says what the tool knows");
 	assert.doesNotMatch(words, /arrived|delivered to the reader/, "the result promises no outcome it cannot see");
+});
+
+test("every refusal of the call comes back marked as a tool error", async () => {
+const { file } = fixture();
+// The path refusal: a path that names nothing stands for the shape the reader asked for.
+const tool = sendFileTool("plain-tools", { appendEntry: () => undefined }, []);
+const gone = await tool.execute("id10", { path: join(tmpdir(), "no-such-send-file.txt") }, undefined, undefined, { mode: "rpc" });
+assert.equal(gone.isError, true, "a path that names nothing is refused as a tool error: " + JSON.stringify(gone));
+assert.match(text(gone), /send_file refused/);
+// The session refusal: a mode no bridge carries.
+const noChat = await tool.execute("id11", { path: file }, undefined, undefined, { mode: "tui" });
+assert.equal(noChat.isError, true, "a session no bridge carries is refused as a tool error: " + JSON.stringify(noChat));
+// The write refusal: a harness whose appendEntry throws.
+const broken = sendFileTool("plain-tools", { appendEntry: () => { throw new Error("record closed"); } }, []);
+const bad = await broken.execute("id12", { path: file }, undefined, undefined, { mode: "rpc" });
+assert.equal(bad.isError, true, "a refused write is answered as a tool error: " + JSON.stringify(bad));
+assert.match(text(bad), /record closed/);
 });
 
 test("a session no bridge carries is refused and nothing is written", async () => {

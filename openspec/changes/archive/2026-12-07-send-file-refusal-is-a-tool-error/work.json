@@ -1,0 +1,41 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "pibot/tools/agent-extensions/send-file.wiring.test.mjs"
+      ],
+      "notes": [
+        "Read the mark off the tool result the wiring test drives: today the three refusals return { content, details } with no isError, so assert.equal(result.isError, true) is the red. pi's shape is docs/extensions.md:147 - return the result with isError: true."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "pibot/tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "The three refusal returns sit at the sendFileTool execute: path refusal, session refusal, appendEntry throw. Mark each with isError: true; the success result and textResult in unit-support-core.js stay as they are - the mark goes on the three returns, not into the shared helper. The tool description says the call refuses before writing anything when the path names no file that stands; name there that the refusal arrives as a tool error. Gate: node --test tools/agent-extensions/ - tool-surface-budget.test.mjs counts standing text, so read its answer if it moves."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-07",
+      "set_at": "2026-12-07T13:44:35Z",
+      "set_by": "the reader",
+      "reason": "«send_file должен выдавать ошибку если файл не существует или он не может его найти»; на вопрос про isError он tapped «Да, отказ = ошибка» — отказ send_file должен приходить как настоящая ошибка инструмента, а не как обычный результат."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «send_file должен выдавать ошибку если файл не существует или он не может его найти»; на вопрос про isError он tapped «Да, отказ = ошибка» — отказ send_file должен приходить как настоящая ошибка инструмента, а не как обычный результат.",
+      "at": "2026-12-07",
+      "set_at": "2026-12-07T13:44:35Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# Tasks
+
+## 1. The refusal arrives as a tool error
+
+- [x] 1.1 A refused send_file call comes back marked as a tool error: each of the three refusals - a path that names no file, a session no bridge carries, a harness with no appendEntry - answers isError true with its refusal words, and the written ask answers no mark. Verify: send-file.wiring.test.mjs reads the mark back in each refusal case; it fails before the change because the refusals carry no mark today.
+  Measured 2026-12-07: Red first: the new case 'every refusal of the call comes back marked as a tool error' in node --test tools/agent-extensions/send-file.wiring.test.mjs failed on the un-marked tool - AssertionError 'a path that names nothing is refused as a tool error' with actual undefined, expected true - 1 fail of 5 tests, measured 2026-12-07. Green after the marking: the case prints PASS, 5 wiring tests, 5 pass, 0 fail; the success case now also asserts result.isError !== true.
+- [x] 1.2 The three refusal returns of the send_file tool carry isError: true, the tool description names that a refusal arrives as a tool error, and the whole extension suite passes. Verify: node --test tools/agent-extensions/ answers 0 fail, measured on the tree after the change.
+  Measured 2026-12-07: Green: the three refusal returns of sendFileTool execute in pibot-integration.ts carry isError: true (path, session, write) with their words and details unchanged, and the description names that every refusal arrives as a tool error. node --test tools/agent-extensions/ answers 140 tests, 140 pass, 0 fail (measured 2026-12-07); npx tsc --noEmit -p tsconfig.json prints nothing. The success result carries no mark - the wiring test asserts it.
