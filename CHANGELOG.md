@@ -5,6 +5,19 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.2.1] - 2026-12-07
+
+### Fixed
+
+- **The refusal of send_file comes back as a tool error.** A refused ask - a path that names no
+  file, a session no bridge carries, a harness with no appendEntry - was returned as an ordinary
+  tool result, so the refused call read as completed successfully in the transcript and in the
+  chat, and the agent got a success signal beside the refusal text. Every refusal now arrives
+  carrying the tool's error mark, with the same refusal words and the same facts beside them, and
+  the written ask answers without the mark.
+
+[1.2.1]: https://github.com/Brom95/pibot/releases/tag/v1.2.1
+
 ## [1.2.0] - 2026-12-07
 
 ### Added
