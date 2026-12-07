@@ -5,6 +5,39 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- **The agent sends a file to the reader's chat.** The bridge extension gains `send_file`: the agent
+  asks with a file's path and an optional caption, and the reader receives the file in his own chat.
+  The ask travels as the extension's own entry in the agent's session record, the way the run-ending
+  and the session handoff already travel, and the bridge reads it from the agent's event stream and
+  routes it to the chat that owns the session. The delivery goes through the document send the bridge
+  already owns, under the same guards a press on the /files listing carries: the transport's send
+  budget is checked before any upload, the caption is bounded by the 1024 characters Telegram imposes,
+  the file must stand inside the project directory the chat works in, and every send and every refusal
+  is journalled with the file's name and size. A file the guards refuse is named in the chat with the
+  fact that refused it - gone, no project, outside the project, over the budget, caption over the
+  ceiling. A session in a terminal mode is told no chat listens and nothing is written for it, and the
+  tool's result promises no delivery outcome: the ask being written is what it knows, and the outcome
+  belongs to the journal and the chat.
+
+### Fixed
+
+- **The project a chat works in follows the session it opens.** Reattaching raised a session in the
+  directory it was handed but wrote no directory into the chat's record, so a reader who opened a
+  session of another project through the bridge kept the project he had left in every answer that
+  reads it. Reattach now binds the directory the session stands in.
+- **The document upload posts the chat as a number and the multipart parts keep one CRLF between
+  them.** The multipart writer named a body field only through its string, float and map forms and not
+  the integer a chat id arrives as, so an upload from a path left the chat empty and Telegram answered
+  the send with chat not found - the reader's own report from pressing a file in /files. Every
+  non-final part also ended in a CRLF of its own, and the separator written before the next boundary
+  added another; the CRLF that separates parts is now written once, before the boundary.
+
+[1.2.0]: https://github.com/Brom95/pibot/releases/tag/v1.2.0
+
 ## [1.1.0] - 2026-12-06
 
 ### Added
