@@ -218,16 +218,19 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 					fdata = []byte(fmt.Sprintf("%v", f["data"]))
 				}
 				buf.Write(fdata)
-				buf.WriteString("\r\n")
 			} else {
 				if !first {
 					fmt.Fprint(&buf, "\r\n")
 				}
 				first = false
-				fmt.Fprintf(&buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", b.boundary, k, toStringMapValue(body, k))
+				// The part carries no CRLF of its own: the CRLF that separates it from the next boundary is
+				// written before that boundary. A part that ended in a CRLF of its own left one more CRLF in
+				// the next part's value - a chat_id read as an empty field or as digits with a tail - and left
+				// a stray CRLF at the end of every uploaded file body.
+				fmt.Fprintf(&buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s", b.boundary, k, toStringMapValue(body, k))
 			}
 		}
-		fmt.Fprintf(&buf, "--%s--\r\n", b.boundary)
+		fmt.Fprintf(&buf, "\r\n--%s--\r\n", b.boundary)
 		payload = &buf
 		posted = buf.Bytes()
 		contentType = "multipart/form-data; boundary=" + b.boundary
@@ -271,18 +274,37 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 	return parsed, nil
 }
 
+// toStringMapValue writes one body field as the text the multipart call posts it under. A field the writer
+// cannot name leaves the call without it, so every type the Bot API takes arrives here: the chat id is an
+// int64, and a chat id that leaves the field empty is a chat Telegram answers "chat not found" to. Numbers
+// are written as plain digits - %v over a large float64 would name it in scientific notation, which the API
+// does not read as an id - and any other value goes as its JSON, the shape the API parses structured
+// fields in.
 func toStringMapValue(body map[string]any, key string) string {
-	if v, ok := body[key]; ok {
-		switch t := v.(type) {
-		case string:
-			return t
-		case float64:
-			return fmt.Sprintf("%v", t)
-		case map[string]any:
-			if s, ok := t["file_id"].(string); ok {
-				return s
-			}
+	v, ok := body[key]
+	if !ok {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if m, ok := v.(map[string]any); ok {
+		if s, ok := m["file_id"].(string); ok {
+			return s
 		}
+	}
+	switch t := v.(type) {
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(t)
+	}
+	if data, err := json.Marshal(v); err == nil {
+		return string(data)
 	}
 	return ""
 }
@@ -583,36 +605,11 @@ func (c *Client) GetUpdates(ctx context.Context, offset int64, limit int, timeou
 	return updates, nil
 }
 
+// multipartWriter is the buffer callEnvelope writes a multipart body into. The writing itself stands in
+// callEnvelope, which owns the part layout; the helper methods that once stood beside this struct were
+// dead code no caller reached and are gone with it.
 type multipartWriter struct {
 	buf      *bytes.Buffer
 	boundary string
 	final    bool
 }
-
-func newMultipartWriter() *multipartWriter {
-	return &multipartWriter{buf: &bytes.Buffer{}, boundary: "pibotBoundary1234"}
-}
-
-func (m *multipartWriter) WriteField(key string, value string) {
-	fmt.Fprintf(m.buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", m.boundary, key, value)
-}
-
-func (m *multipartWriter) WriteFile(key string, filename string, contentType string, data []byte) {
-	fmt.Fprintf(m.buf, "--%s\r\nContent-Disposition: form-data; name=%q; filename=%q\r\nContent-Type: %s\r\n\r\n", m.boundary, key, filename, contentType)
-	m.buf.Write(data)
-	m.buf.WriteString("\r\n")
-}
-
-func (m *multipartWriter) WriteFieldBytes(key string, value string) {
-	fmt.Fprintf(m.buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", m.boundary, key, value)
-}
-
-func (m *multipartWriter) Write(p []byte) (int, error) { return m.buf.Write(p) }
-func (m *multipartWriter) Close() error {
-	if !m.final {
-		fmt.Fprintf(m.buf, "--%s--\r\n", m.boundary)
-	}
-	return nil
-}
-
-func (m *multipartWriter) Read(p []byte) (int, error) { return m.buf.Read(p) }
