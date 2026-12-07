@@ -74,7 +74,7 @@ test("the bridge extension registers the question tool, the two machine tools an
 		cwd: () => process.cwd(),
 	});
 	const names = registered.map((t) => String(t.name)).sort();
-	assert.deepEqual(names, ["ask_user_question", "journal", "next_session", "restart_host"], "registered: " + names.join(", "));
+	assert.deepEqual(names, ["ask_user_question", "journal", "next_session", "restart_host", "send_file"], "registered: " + names.join(", "));
 	// The reach each tool carries on this unit's first day of its own is pinned here, because row 2.1 is a move and
 	// not a change of reach: the question tool is declared today (user-ask.ts sets no exposure field on it), and the
 	// two machine tools follow the mode rule the workbench applied to them while they stood there.
@@ -88,7 +88,7 @@ test("a codemode-only session is handed this unit's machine tools deferred, and 
 	const declared = tools.filter((t) => String(t.exposure || "direct") !== "deferred").map((t) => String(t.name));
 	assert.deepStrictEqual(declared, [], declared.length + " tool(s) of this unit stand declared to a codemode-only session: " + declared.join(", "));
 	const names = tools.map((t) => String(t.name)).sort();
-	assert.deepEqual(names, ["journal", "next_session", "restart_host"], "the machine tools this unit registers: " + names.join(", "));
+	assert.deepEqual(names, ["journal", "next_session", "restart_host", "send_file"], "the machine tools this unit registers: " + names.join(", "));
 	const other = buildTools(makeDeps({}), makeHostRestartState(), "plain-tools");
 	const deferred = other.filter((t) => t.exposure === "deferred").map((t) => String(t.name));
 	assert.deepStrictEqual(deferred, [], "in another mode no machine tool of this unit is deferred: " + deferred.join(", "));

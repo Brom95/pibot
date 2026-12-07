@@ -164,6 +164,12 @@ const (
 	// none was ever stated - is the centre's, and row 3.1 of run-ending-policy-belongs-to-the-extension
 	// moves that decision.
 	NoticeEndingStated NoticeKind = "ending_stated"
+
+	// NoticeFileSend says the agent side asked, in its own session record, for one file to be delivered
+	// to the reader's chat. The ask carries the file's path and the caption it named, and nothing else:
+	// whether the file stands, whether it fits the transport and whether it may leave the chat's project
+	// are measured at the delivery, where those facts live (spec: agent-file-delivery).
+	NoticeFileSend NoticeKind = "file_send"
 )
 
 // Notice is one thing a live agent said about its work, translated out of the agent's own event shapes.
@@ -186,6 +192,10 @@ type Notice struct {
 	// and no sentence, the way a report notice does: an interface that had to read prose out of it would be
 	// inheriting the agent side's wording, which the port exists to keep out.
 	Statement *RunEndingStatement
+	// FileAsk is the ask the agent side wrote for NoticeFileSend: which file, under which caption. The
+	// concept is declared once, in the shared vocabulary (contract.FileSendAsk): it is carried as values
+	// the delivery re-checks, never as a claim that the file arrived.
+	FileAsk *contract.FileSendAsk
 }
 
 // RunEndingStatement is the agent side's own record of how one of its runs ended, carried across the port

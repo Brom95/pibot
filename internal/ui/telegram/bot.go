@@ -858,6 +858,13 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		// arrives on its own, this interface decides that its reader is told about it, and
 		// the words come from this package's own table.
 		b.renderAgentReport(ctx, chatID, ev.Block)
+	case contract.FileSend:
+		// The file the agent's session asked for is delivered here, under this bridge's own guards -
+		// the ask says which file, the delivery says whether it may leave (row 3.2 of
+		// agent-sends-a-file-to-the-chat).
+		if ev.File != nil {
+			b.deliverAgentFile(ctx, chatID, ev.File.Path, ev.File.Caption)
+		}
 	}
 }
 

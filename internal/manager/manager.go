@@ -1233,6 +1233,7 @@ func exitPublishedEnding(st agent.RunEndingStatement) string {
 	}
 	return ""
 }
+
 // Reattach puts a conversation onto a session of the directory it names, which is what a restart, a new
 // project directory and the reader opening a session from a project's session list all ask for. The
 // directory the chat works in follows that session: every answer reading the chat's project - the file
@@ -2141,6 +2142,15 @@ func (s *Session) handleNotice(n agent.Notice) {
 		s.noteChromeRefusal(n.AskedFor)
 	case agent.NoticeReport:
 		s.applyReport(n.Block)
+	case agent.NoticeFileSend:
+		// The ask the agent's session wrote for one file to be delivered travels to the chat that raised
+		// that session and to no other (row 3.1 of agent-sends-a-file-to-the-chat): the centre reports it
+		// on the output bus, and the interface delivers the file under the guards it holds for its own
+		// sends. The centre carries the ask and claims nothing about the file - whether it stands, fits
+		// the transport and may leave the project is measured at the delivery.
+		if s.Manager != nil && n.FileAsk != nil {
+			s.Manager.EmitFileSend(s.ConvID, *n.FileAsk)
+		}
 	case agent.NoticeExited:
 		// A process that stopped reaches this centre through the harness's own exit callback today, and row
 		// 16.2 of layered-module-architecture moves that door to this one — which is why the fact is written
@@ -2908,6 +2918,16 @@ func journalOfToolCall(block *contract.Block) string {
 // EmitAgentReport publishes a one-way word the agent side said about what it did, on its
 // own rather than inside a run's draft: no run is claimed, no draft is opened, and no answer
 // is invented for a chat that never asked for one.
+// EmitFileSend reports the ask the agent side wrote for one file to be delivered to this chat's reader
+// (row 3.1 of agent-sends-a-file-to-the-chat): no run is claimed, no draft is opened, and no answer is
+// invented - the interface delivers the file, or states at the chat why it did not.
+func (m *Manager) EmitFileSend(conv contract.ConversationID, ask contract.FileSendAsk) {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.FileSend, File: &contract.FileSendAsk{Path: ask.Path, Caption: ask.Caption}}); err != nil {
+		log.Printf("pibot: file_send report refused: %v", err)
+	}
+	log.Printf("pibot: emit file_send chat=%s path=%q caption=%q", conv, ask.Path, ask.Caption)
+}
+
 func (m *Manager) EmitAgentReport(conv contract.ConversationID, block *contract.Block, traceID contract.TraceID) {
 	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.AgentReport, Block: block, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: agent_report report refused: %v", err)

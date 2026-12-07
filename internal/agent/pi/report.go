@@ -123,14 +123,18 @@ func (r *runReader) read(ev map[string]any) []agent.Notice {
 		return []agent.Notice{{Kind: agent.NoticeSettled}}
 	case t == "entry_appended":
 		// Row 2.1 of run-ending-policy-belongs-to-the-extension: an entry the agent side appended into the
-		// record it keeps. pi writes this event for any such entry, and this extension appends three kinds,
-		// so the reading in RunEndingStatementOf is what decides - an entry that is not the ending statement
-		// answers no notice here, and the question and its offer keep the doors they already have.
+		// record it keeps. pi writes this event for any such entry, and this extension appends several kinds,
+		// so the readings are what decide - the ending statement keeps its door (row 2.1 of that change), and
+		// the file send ask of agent-sends-a-file-to-the-chat reads its own entry here; an entry that is
+		// neither answers no notice, and the question and its offer keep the doors they already have.
 		statement, stated := RunEndingStatementOf(ev)
-		if !stated {
-			return nil
+		if stated {
+			return []agent.Notice{{Kind: agent.NoticeEndingStated, Statement: &statement}}
 		}
-		return []agent.Notice{{Kind: agent.NoticeEndingStated, Statement: &statement}}
+		if ask, ok := FileSendAskOf(ev); ok {
+			return []agent.Notice{{Kind: agent.NoticeFileSend, FileAsk: &ask}}
+		}
+		return nil
 	case reportEventTypes[t]:
 		block := ReportBlock(ev)
 		if block == nil {

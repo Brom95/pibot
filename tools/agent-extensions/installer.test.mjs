@@ -28,7 +28,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["pibot-integration.ts", "unit-support-core.js", "journal-core.js", "user-ask-core.js"];
+const SOURCES = ["pibot-integration.ts", "unit-support-core.js", "journal-core.js", "user-ask-core.js", "send-file-core.js"];
 // The sources of the units the installer currently declares: the flat-layout sweep below can only answer for
 // those, because a leftover of a retired unit is a file this run declares nothing about (row 1.2 is its row).
 // Row 2.1 of bridge-tools-and-session-handoff moved the tools whose act is the bridge's into the bridge unit, so
@@ -40,7 +40,7 @@ const SOURCES = ["pibot-integration.ts", "unit-support-core.js", "journal-core.j
 // directory that carries the package marker and no loadable entry point makes pi name no extension at all
 // (the reader's word of 2026-11-26, and the state row 2.1 of extensions-arrive-as-declared-pi-packages ends).
 const LAYOUT = ["package.json", "units/pibot-integration/index.ts", "units/pibot-integration/user-ask-core.js",
-	"units/pibot-integration/journal-core.js", "units/pibot-integration/unit-support-core.js",
+	"units/pibot-integration/journal-core.js", "units/pibot-integration/send-file-core.js", "units/pibot-integration/unit-support-core.js",
 	// Row 2.3 of each-extension-stands-in-its-own-repository: the bridge's question skill travels inside the package,
 	// in the directory the generated manifest declares under pi.skills, instead of being copied loose into the
 	// machine's skills directory by an installer of its own.
@@ -499,7 +499,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// Row 2.1 of bridge-tools-and-session-handoff: the bridge unit holds the tools whose act is the bridge's - the
 		// reader's question tool, the one host restart a run may reach, the journal reader. One claimant each, which is
 		// what the retired `user-ask` unit is held against (row 1.2's guarantee, read here as well as in bash).
-		"pibot-integration": ["ask_user_question", "restart_host", "journal", "next_session"],
+		"pibot-integration": ["ask_user_question", "restart_host", "journal", "next_session", "send_file"],
 		// The two lists are held against each other below: one tool name claimed by both units is the state this
 		// split exists to end.
 	};

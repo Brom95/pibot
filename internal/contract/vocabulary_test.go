@@ -417,6 +417,13 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// is written here so the next reader does not have to rediscover it (openspec change
 		// a-call-another-tool-makes-sits-inside-that-call, decision 1 of design.md).
 		"Block.ParentCallRef": true,
+		// The file an agent asked to have delivered joins the shared vocabulary with agent-sends-a-file-to-the-chat
+		// (row 3.1): the ask travels from the agent's session record to the interface on the output bus, and
+		// the interface re-checks the file at delivery. FileSendAsk carries the path as the asking side wrote
+		// it and the caption it named - values, never a claim that a file exists or arrived, and the reason
+		// they are shared is written here so the next reader does not have to rediscover it.
+		"FileSend": true, "Event.File": true,
+		"FileSendAsk": true, "FileSendAsk.Path": true, "FileSendAsk.Caption": true,
 	}
 	for _, d := range collectDeclaredNames(t) {
 		if !want[d.name] {

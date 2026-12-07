@@ -30,7 +30,7 @@
 
 import test from "node:test";
 import assert from "node:assert";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -44,10 +44,17 @@ if (!existsSync(WORKBENCH_ENTRY)) {
 	console.log("the workbench unit is not reachable at " + WORKBENCH_ENTRY + "; run: pi install <the pi-workbench checkout>");
 }
 const workbenchUnit = await import(WORKBENCH_ENTRY);
+// The two promises the standing text owes a run - the way to a tool the session was not shown, and that asking it
+// comes before the shell - moved out of the rules text into the call-shape part the standing prompt composes for a
+// script-call session (the-standing-prompt-carries-the-call-shape-when-codemode-stands). That part stands in
+// standing-prompt.js, the unit's own module, and this reads it through the same door the unit's tests use.
+const { standingCallShapeTextOf } = await import(join(dirname(WORKBENCH_ENTRY), "standing-prompt.js"));
 const makeDeps = workbenchUnit.makeDeps;
 const makeWorkState = workbenchUnit.makeWorkState;
 const buildTools = workbenchUnit.buildTools;
 const standingMachineRules = workbenchUnit.standingMachineRules;
+const liveRulesPathOf = workbenchUnit.liveRulesPathOf;
+const defaultRulesSource = workbenchUnit.defaultRulesSource;
 const machineRulesSection = workbenchUnit.machineRulesSection;
 const MACHINE_RULES_SECTION = workbenchUnit.MACHINE_RULES_SECTION;
 // Row 2.1 of bridge-tools-and-session-handoff: what one session pays is built by two units now - the workbench and
@@ -218,26 +225,39 @@ test("the tools this machine never calls are registered undeclared, under one cl
 		// not shown - and the recording tools the machine rules text tells a run to call are the extension's own
 		// surface, not one repository's tool list leaking in. What the guard watches is the rest.
 		const OWNED = ["find_tool", "searchTools", "describeTool", "ALL_TOOLS", "openspec_read", "openspec_write", "openspec_close", "openspec_validate", "openspec_work"];
-		const named = hidden.filter((name) => rules.includes(name) && !OWNED.includes(name));
+		// The 2026-12-07 measurement is why this reads spans, not the bare word: the machine rules carry the
+		// English word "journal" bare - "notices about a run, journal lines a reader reads" - and a bare substring
+		// check read that prose as a hidden tool name standing in the text. The form the 2026-11-18 incident wrote
+		// its eleven names in (the rules source at cef136df^ carries `openspec_query`, `service_journal`, ... in
+		// backticks) and the form the kernel's own readings take (standingCallSpansOf) are backtick spans, so a
+		// name counts as standing in the text only inside one. A bare word that collides with a tool name is
+		// prose, not a name - and the list this guard exists to keep out went out in that form, not in prose.
+		const spans = rules.match(/`[^`\n]+`/g) || [];
+		const spanText = spans.join(" ");
+		const named = hidden.filter((name) => spanText.includes(name) && !OWNED.includes(name));
 		assert(
 			!named.length,
 			`${named.length} of ${hidden.length} hidden tool names still stand in the text the extension composes: ${named.join(", ")}. Those names belong to one repository and travel into every project this extension is loaded in, where they go stale the day a tool is added or dropped; the standing text is to name the call that finds a hidden tool instead, and the names belong in the code that registers them.`,
 		);
-		const sentences = rules.split(/(?<=[.!?])\s+/);
 		// Row 3.3: the way named in the standing text is the one that answers from inside the script. A codemode-only
 		// session is not declared the model-side finding call at all - the run-start guard withdraws it - so naming that
 		// call in the rules would send a session looking for a tool it is no longer shown. The script-side readings answer
 		// with no declaration: measured 2026-11-18, searchTools answered a hidden tool of this extension with its full
 		// description, and ALL_TOOLS listed 27 script-callable tools in the same script.
-		// Row 8.1 of the-machine-stops-measuring-its-runs: the two promises are read as the standing text now
-		// words them - one sentence names the script-side finding calls, another says a question a workbench tool
-		// answers goes through that tool rather than through the shell. Requiring both inside one sentence was a shape
-		// the text never had to keep.
-		const namesTheWay = sentences.some((s) => /searchTools|describeTool|ALL_TOOLS/.test(s));
-		const namesTheOrder = sentences.some((s) => /rather than through the shell/i.test(s));
+		// The 2026-12-07 measurement is why this reads the call-shape part and not the rules composition: the two
+		// promises moved out of the rules text into the part the standing prompt composes for a script-call session
+		// (the-standing-prompt-carries-the-call-shape-when-codemode-stands, the reader's word of 2026-12-02), worded in
+		// the calls this machine reports today - the finding answer is `await tools.find_tool({ query })`, and the order
+		// is "ask it before the work is written another way ... only after it says no tool fits does the run take the
+		// shell". The names this check used to look for (searchTools, describeTool, ALL_TOOLS) are retired from the
+		// standing text, and the rules composition a session is greeted with carries the rules; the way is named beside
+		// them, in the part the import above reads through the unit's own door.
+		const callShape = standingCallShapeTextOf({ sessionMode: () => "only" });
+		const namesTheWay = /await tools\.find_tool\(/.test(callShape);
+		const namesTheOrder = /only after it says no tool fits does the run take the shell/.test(callShape);
 		assert(
 			namesTheWay && namesTheOrder,
-			`the standing text the extension composes names neither the call inside a script that finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) nor that a question a workbench tool answers is asked through that tool rather than through the shell: ${rules.slice(0, 240)}`,
+			`the call-shape part of the standing text names neither the call inside a script that finds a tool the session was not shown (await tools.find_tool) nor that a question a workbench tool answers is asked through that tool rather than through the shell: ${callShape.slice(0, 240)}`,
 		);
 
 		// Row 1.2: the mode, the tool names and the counts of this process are what the run-start notice reports,
@@ -272,7 +292,15 @@ test("the extension composes the standing machine rules, hands them to the run a
 	// is read as rule lines - the installer's text carries ten, and a run must be sent the whole of it.
 	const ruleLines = standing.split(String.fromCharCode(10)).filter((line) => line.startsWith("- ")).length;
 	console.log(`STANDING MACHINE RULES as the extension composes them: ${ruleLines} rule lines over ${standing.length} characters (the installed file this replaces carries 13742).`);
-	assert(ruleLines >= 10, `the standing text the extension composes carries ${ruleLines} rule lines; the rules the extension installs number ten, so what a run is sent is not the whole of it.`);
+	// The floor is read from the rules file the composition reads, not frozen in this test: the count of rule
+	// lines is the file's own, and a number written here goes stale the day the reader edits his rules -
+	// measured 2026-12-07: the live rules file carried seven rule lines where this test's floor said ten, and
+	// the composition was failing on the frozen figure while carrying the whole of the file. What the guard owes
+	// is that what a run is sent is the whole of the rules, however many they number: the composed text must
+	// carry every rule line the file holds, so a composition that drops one fails on the two numbers named.
+	const fileRuleLines = readFileSync(liveRulesPathOf(defaultRulesSource()), "utf8")
+		.split(String.fromCharCode(10)).filter((line) => line.startsWith("- ")).length;
+	assert(ruleLines >= fileRuleLines, `the standing text the extension composes carries ${ruleLines} rule lines; the rules file it reads carries ${fileRuleLines}, so what a run is sent is not the whole of it.`);
 
 	// The same measurement, now handed to a run: pi renders a custom section as a tag-wrapped part of the prompt and
 	// patches only the part that changed, so the text is only paid for once it stands in the sections of the run.

@@ -32,6 +32,10 @@ const (
 	// for and no run's draft carries it: whoever said it waits for nothing, and an interface
 	// decides whether its reader is shown it and words it from its own table.
 	AgentReport EventKind = "agent_report"
+	// FileSend says the agent side asked, in its own session record, for one file to be delivered
+	// to this conversation's reader. No answer is waited for and no draft carries it: the interface
+	// delivers the file under the guards it holds for its own sends (spec: agent-file-delivery).
+	FileSend EventKind = "file_send"
 )
 
 // Event is one report about one run, carried from the centre to an interface.
@@ -71,4 +75,19 @@ type Event struct {
 	// AnswerToken is the handle an answer to a QuestionAsked comes back on. The centre issues it, and
 	// only an answer carried on it resolves the question it was issued for.
 	AnswerToken string
+	// File is the file the agent side asked to have delivered, for FileSend. It carries the path as
+	// the asking side wrote it and the caption the ask named; whether the file still stands, fits the
+	// transport and may leave the conversation's project are measured at the delivery, where those
+	// facts live.
+	File *FileSendAsk
+}
+
+// FileSendAsk is the file an agent asked to have delivered to a reader's chat, carried as values the
+// interface re-checks at delivery. It is not a claim that a file exists or arrived: the path is what
+// the asking side named, and the delivery stats it before anything is uploaded.
+type FileSendAsk struct {
+	// Path is the file the ask named, exactly as the asking side wrote it.
+	Path string
+	// Caption is the text the ask carries under the document, empty when it named none.
+	Caption string
 }

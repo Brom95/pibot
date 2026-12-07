@@ -96,6 +96,7 @@ files_for() {
       printf "pibot-integration.ts=units/pibot-integration/index.ts\n"
       printf "user-ask-core.js=units/pibot-integration/user-ask-core.js\n"
       printf "journal-core.js=units/pibot-integration/journal-core.js\n"
+      printf "send-file-core.js=units/pibot-integration/send-file-core.js\n"
       printf "unit-support-core.js=units/pibot-integration/unit-support-core.js\n"
       ;;
     *) return 1 ;;

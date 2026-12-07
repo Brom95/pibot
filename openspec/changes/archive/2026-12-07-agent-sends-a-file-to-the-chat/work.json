@@ -1,0 +1,131 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "Pure half travels beside the tool as plain JS under node --test, the way user-ask-core.js does for the ask tool.",
+        "The refusal names the path and what it is (missing, directory) - design decision 3."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "Terminal modes are READER_TERMINAL_MODES in pibot-integration.ts; a mode outside them is where no bridge reads the stream.",
+        "The missing-appendEntry journal follows stateSessionHandoff's own refusal line."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts"
+      ],
+      "notes": [
+        "Entry shape {path, caption, at} - design decision 1. Fire-and-forget wording - decision 2 and the spec's last requirement.",
+        "The tool is registered beside the other bridge tools in activate(); deferred exposure follows the unit's reach rule."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/agent/pi/send_file_entry.go",
+        "internal/agent/live.go"
+      ],
+      "notes": [
+        "Beside run_ending_statement.go and session_handoff.go: same entry_appended reading shape.",
+        "The notice kind joins the NoticeKind vocabulary in internal/agent/live.go."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/pibot-integration.ts",
+        "internal/agent/pi/send_file_entry.go"
+      ],
+      "notes": [
+        "Precedent: RUN_ENDING_ENTRY_TYPE's row 2.1 of run-ending-policy-belongs-to-the-extension names both files for the same reason."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "The type switch at manager.go:2083 is the door every notice already travels.",
+        "Which chat owns a session is the mapping the dialog flow already uses."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/ui/telegram"
+      ],
+      "notes": [
+        "SendDocumentFromPath is the existing door (internal/telegram/client.go); always-document - design decision 5.",
+        "An image fixture (.png) proves the no-photo rule of the spec."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/telegram/limits.go",
+        "internal/telegram/limits_test.go"
+      ],
+      "notes": [
+        "The bound is 1024 characters after entities parsing, read from the Bot API text of sendDocument on 2026-12-07 (web_search; the repo's reference copy carries no sendDocument page).",
+        "The no-copy guard of limits_test.go must accept the new constant only in limits.go."
+      ]
+    },
+    "3.4": {
+      "files": [
+        "internal/ui/telegram"
+      ],
+      "notes": [
+        "Same rule as row 3.2 of files-travel-between-the-chat-and-the-project - reuse the guard, do not copy it.",
+        "The budget constant already stands in internal/telegram/limits.go."
+      ]
+    },
+    "3.5": {
+      "files": [
+        "internal/ui/telegram"
+      ],
+      "notes": [
+        "Containment rule and the gone-file sentence follow file_send.go: resolve links, require inside the root, name the fact.",
+        "Root is the chat's project directory at delivery time - design decision 4."
+      ]
+    },
+    "3.6": {
+      "files": [
+        "internal/ui/telegram"
+      ],
+      "notes": [
+        "Same journal shape the press flow writes (file_send.go and its row 3.1 evidence)."
+      ]
+    },
+    "4.1": {
+      "files": [],
+      "notes": [
+        "The integration gate; earlier groups owe their own tests and this row reads the count, not new behaviour."
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-07",
+      "set_at": "2026-12-07T09:10:08Z",
+      "set_by": "the reader",
+      "reason": "Добавить в расширение pibot возможность отправить файл в ui пользователя: агент под мостом просит отправить файл, читатель получает его в своём чате. Решения читатель подтвердил: удержание внутри каталога проекта, картинка - тоже документом, отправка огненно-забывчивая (fire-and-forget)."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Добавить в расширение pibot возможность отправить файл в ui пользователя: агент под мостом просит отправить файл, читатель получает его в своём чате. Решения читатель подтвердил: удержание внутри каталога проекта, картинка - тоже документом, отправка огненно-забывчивая (fire-and-forget).",
+      "at": "2026-12-07",
+      "set_at": "2026-12-07T09:10:08Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

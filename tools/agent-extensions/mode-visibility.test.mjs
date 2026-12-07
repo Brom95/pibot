@@ -55,7 +55,7 @@ test("a session in another mode keeps the exposure the tools carry today, unit b
 	const bridgeDeferred = tools.bridge.filter((t) => t.exposure === "deferred").map((t) => String(t.name));
 	assert.deepStrictEqual(bridgeDeferred, [], "the bridge unit defers nothing of its own in another mode: " + bridgeDeferred.join(", "));
 	const bridgeDeclared = tools.bridge.map((t) => String(t.name)).sort();
-	assert.deepStrictEqual(bridgeDeclared, ["journal", "next_session", "restart_host"], "the bridge unit declares in another mode: " + bridgeDeclared.join(", "));
+	assert.deepStrictEqual(bridgeDeclared, ["journal", "next_session", "restart_host", "send_file"], "the bridge unit declares in another mode: " + bridgeDeclared.join(", "));
 });
 
 // Row 3.2 of the-rules-name-the-way-to-a-tool-not-the-tools: the mode these tools follow is the harness's own, read at
@@ -87,11 +87,11 @@ test("the mode the exposure rule follows is read from the harness, not defaulted
 	// In that mode every machine tool this unit registers stands deferred, and only the question tool keeps its own
 	// direct reach. The workbench unit's half of the same rule is held by its own suite in its own repository
 	// (pi-workbench, units/workbench/mode-visibility.test.mjs) - measured 2026-11-26 against this unit alone.
-	const machineDeferred = ["journal", "next_session", "restart_host"];
-	assert.strictEqual(surfaces.only.deferred.length, 3, "a host reporting codemode.mode only got " + surfaces.only.deferred.length + " deferred tools of the bridge unit's 3 machine tools; declared: " + surfaces.only.declared.join(", "));
+	const machineDeferred = ["journal", "next_session", "restart_host", "send_file"];
+	assert.strictEqual(surfaces.only.deferred.length, 4, "a host reporting codemode.mode only got " + surfaces.only.deferred.length + " deferred tools of the bridge unit's 4 machine tools; declared: " + surfaces.only.declared.join(", "));
 	assert.deepStrictEqual(surfaces.only.deferred, machineDeferred, "the machine tools a codemode-only session is not shown: " + surfaces.only.deferred.join(", "));
 	assert.deepStrictEqual(surfaces.only.declared, ["ask_user_question"], "the one name declared to a codemode-only session: " + surfaces.only.declared.join(", "));
 	assert.deepStrictEqual(surfaces.on.deferred, [], "the bridge unit defers nothing of its own outside that mode: " + surfaces.on.deferred.join(", "));
-	assert.deepStrictEqual(surfaces.on.declared, ["ask_user_question", "journal", "next_session", "restart_host"], "a host reporting codemode.mode on declared: " + surfaces.on.declared.join(", "));
-	assert.strictEqual(surfaces.unknown.deferred.length, 3, "a host naming no mode got " + surfaces.unknown.deferred.length + " deferred tools; the surface this repository registers today is the fallback: " + surfaces.unknown.declared.join(", "));
+	assert.deepStrictEqual(surfaces.on.declared, ["ask_user_question", "journal", "next_session", "restart_host", "send_file"], "a host reporting codemode.mode on declared: " + surfaces.on.declared.join(", "));
+	assert.strictEqual(surfaces.unknown.deferred.length, 4, "a host naming no mode got " + surfaces.unknown.deferred.length + " deferred tools; the surface this repository registers today is the fallback: " + surfaces.unknown.declared.join(", "));
 });

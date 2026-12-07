@@ -19,6 +19,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import core from "./user-ask-core.js";
+import sendFileCore from "./send-file-core.js";
 import { journalAnswer, JOURNAL_ACTIONS } from "./journal-core.js";
 // One source, installed as a byte-identical copy into each extension unit (decision 2 of
 // bridge-tools-and-session-handoff).
@@ -635,7 +636,65 @@ export function hostSettledGuard(deps: Deps, host: HostRestartState) {
 	};
 }
 
-export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), mode: string = SCRIPT_ONLY_MODE, handoff: HandoffState = makeHandoffState()) {
+/**
+ * send_file: ask the bridge to deliver one file to the reader's chat (change agent-sends-a-file-to-the-chat).
+ *
+ * The ask travels as this extension's own entry, the way pibot:run-ending and the session handoff order travel:
+ * pi.appendEntry persists it AND emits entry_appended on the stream the bridge reads, so one write is durable and
+ * in reach of the living bridge at the same time. The tool answers what it knows - the ask stands written - and
+ * no delivery outcome: appendEntry has no answer path, and the outcome of the send belongs to the chat and the
+ * bridge's journal. The guards an ask travels through under stand in send-file-core.js; the chat re-checks the
+ * file against its own project and the transport's budgets at delivery time, where those facts live.
+ */
+function sendFileTool(deps: Deps, pi?: Pick<PiHost, "appendEntry">) {
+	return {
+		name: "send_file",
+		label: "Send a file to the reader",
+		description:
+			"Ask the bridge to deliver one file to the reader's chat as a document carrying the file's own" +
+			" name on disk, with an optional caption shown under it. Use it to hand the reader a finished" +
+			" artifact - a report, an image, a generated file - and never for text the reader can read in the" +
+			" answer itself. The ask is fire-and-forget: the tool writes it into the session's record and the" +
+			" bridge carries it from there, so the call answers that the ask stands written and nothing about" +
+			" whether the file arrived - the outcome belongs to the chat and the bridge's journal, and a run" +
+			" that needs the reader's answer to it asks with ask_user_question. The call refuses before writing" +
+			" anything when the path names no file that stands. At the chat the guards the file listing already" +
+			" holds apply to this ask too: a file over the transport's send budget, a file outside the chat's" +
+			" project directory, or a caption over Telegram's 1024-character bound is refused there, by name," +
+			" in the journal. Only a session the bridge carries can be asked through: a terminal session of the" +
+			" agent program is refused, naming that no chat listens.",
+		promptSnippet: "Deliver one file to the reader's chat as a document under its own name.",
+		parameters: {
+			type: "object",
+			properties: {
+				path: { type: "string", description: "The file to deliver, as it stands on disk: a path the machine can stat. A missing path or a directory is refused by name, and nothing is written." },
+				caption: { type: "string", description: "Short text shown under the document, at most 1024 characters - Telegram's own bound for one document caption; one over it is refused at the chat, by name, not cut." },
+			},
+			required: ["path"],
+		},
+		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
+			const pathProblem = sendFileCore.pathProblem(params || {}, (p: string) => statSync(p));
+			if (pathProblem !== "") return textResult("send_file refused: " + pathProblem, { ok: false, reason: "path" });
+			const session = sendFileCore.sessionProblem(ctx && ctx.mode, pi);
+			if (session !== "") {
+				// The harness that offers no appendEntry is named in the journal too: the reader's next question
+				// about this ask is answered by exactly that line, as it is for the handoff order's refusal.
+				if (session.includes("appendEntry")) journalForSession(deps, ctx)("send-file: not written: " + session);
+				return textResult("send_file refused: " + session, { ok: false, reason: "session" });
+			}
+			const entry = sendFileCore.askEntry(params || {}, deps.now());
+			try {
+				(pi as Pick<PiHost, "appendEntry">).appendEntry?.(sendFileCore.SEND_FILE_ENTRY_TYPE, entry);
+			} catch (e: unknown) {
+				return textResult("send_file refused: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)), { ok: false, reason: "write" });
+			}
+			journalForSession(deps, ctx)("send-file: written: one " + sendFileCore.SEND_FILE_ENTRY_TYPE + " entry carrying " + entry.path + " at " + new Date(entry.at).toISOString() + ", where the bridge reads it");
+			return textResult("The ask to deliver " + entry.path + " to the reader's chat stands written into the session's record; the bridge carries it from there. The outcome of the send is not visible from this session: it belongs to the chat and the bridge's journal.", { ok: true, reason: "written", path: entry.path });
+		},
+	};
+}
+
+export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), mode: string = SCRIPT_ONLY_MODE, handoff: HandoffState = makeHandoffState(), pi?: Pick<PiHost, "appendEntry">) {
 	// The journal reader. Everything in it is a question asked of the machine's own journal and unit files: it
 	// starts nothing, stops nothing, restarts nothing - the reading of a control is the operator's or the
 	// reader's named word, and this tool holds no such word. Its reason for existing is measured: 23 hand-built
@@ -719,7 +778,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	// the harness, not from a name this repository keeps to itself. The question tool keeps the reach its own
 	// definition gives it, which is what it had while it stood beside the workbench's tools.
 	const handOffTool = startNextSessionTool(deps, handoff);
-	const tools = [restartOwnHost, serviceJournalTool, handOffTool];
+	const sendFile = sendFileTool(deps, pi);
+	const tools = [restartOwnHost, serviceJournalTool, handOffTool, sendFile];
 	if (mode !== SCRIPT_ONLY_MODE) return tools;
 	return tools.map((tool: Record<string, unknown>) => ({ ...tool, exposure: "deferred" }));
 }
@@ -751,7 +811,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	// session that has not started yet.
 	const mode = modeFromHarness(deps.sessionMode() !== "" ? deps.sessionMode() : rawHarnessMode(pi));
 	pi.registerTool(askDoorTool(deps));
-	for (const tool of buildTools(deps, host, mode, handoff)) pi.registerTool(tool);
+	for (const tool of buildTools(deps, host, mode, handoff, pi)) pi.registerTool(tool);
 	if (typeof pi.on === "function") {
 		// The other half of restart_host (D3): the ask arms in the tool, the request is made here, once, at
 		// pi's final boundary - after the answer this run wrote has been delivered. Row 2.1 of

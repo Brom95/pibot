@@ -95,6 +95,12 @@ const (
 	// Sending files section states "5 MB max size for photos and 20 MB max for other types of content". The
 	// bridge sends no file by URL today; the number is declared so a change that starts to has one place to read.
 	SendViaURLMaxBytes = 20 * 1024 * 1024
+
+	// DocumentCaptionMaxLen is the longest caption Telegram carries on one document. The API states "Caption
+	// of the file for bots, 0-1024 characters after entities parsing" at #senddocument. The count is of
+	// characters, the unit Characters counts (row 3.3 of agent-sends-a-file-to-the-chat: a caption over it is
+	// refused before any byte is uploaded, with both numbers in front of the reader).
+	DocumentCaptionMaxLen = 1024
 )
 
 // Characters counts a string the way the Bot API counts its lengths: Unicode code
