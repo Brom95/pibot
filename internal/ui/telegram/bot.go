@@ -114,6 +114,9 @@ type Bot struct {
 	// bridge is also handed.
 	statusline statusDoor
 	verbosity  detailDoor
+	// thinking is the reasoning-level half of the same seam: the levels the conversation's model accepts,
+	// the level it is on, and the set carried to the agent in its own words.
+	thinking thinkingDoor
 	// cadence is how this chat wants its run delivered: every block as a message of its own, or the
 	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
 	// so the reader's tap takes effect with the next block and never queues behind the run's end.
@@ -267,7 +270,7 @@ type Bot struct {
 }
 
 const (
-	startMenuText     = "# Help\n\n## Commands\n\n**/start** - start menu\n**/new** - new session\n**/stop** - stop\n**/status** - status\n**/compact** - compaction\n**/dir** \u003cpath\u003e - working directory\n**/info** - working dir and binary version\n**/logs** - logs tail"
+	startMenuText     = "# Help\n\n## Commands\n\n**/start** - start menu\n**/new** - new session\n**/stop** - stop\n**/status** - status\n**/compact** - compaction\n**/thinking** - reasoning level\n**/dir** \u003cpath\u003e - working directory\n**/info** - working dir and binary version\n**/logs** - logs tail"
 	selectProjectText = "Select project:"
 	selectDirText     = "Select or create project directory:"
 )
@@ -710,7 +713,7 @@ func New(cfg *Settings, tg telegram.Transport, store SettingsStore, runs *manage
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, statusline: host, work: host, commands: host, published: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: host, resumer: host, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, sessions: host, catalog: host, catalogRead: host, naming: host, verbosity: host, thinking: host, statusline: host, work: host, commands: host, published: host, prompts: host, cadence: host, usage: host, projects: host, notices: host, dialogs: host, resumer: host, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}, readerMessages: map[int64]int64{}}
 	b.runs = runs
 	b.host = host
 
@@ -1914,6 +1917,7 @@ var bridgeCommands = map[string]bool{
 	"stop":             true,
 	"status":           true,
 	"compact":          true,
+	"thinking":         true,
 	"name":             true,
 	"dir":              true,
 	"project":          true,
@@ -2580,6 +2584,8 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		return b.HandleNewFolderCallback(ctx, cb, arg)
 	case "detail":
 		return b.handleDetailCallback(ctx, cb, arg)
+	case "thinking":
+		return b.handleThinkingCallback(ctx, cb, arg)
 	case "stop":
 		return b.stopRun(ctx, cb.Message.Chat.ID)
 	case "agentcmd":
@@ -3306,6 +3312,83 @@ func (b *Bot) harnessInstalled(harness string) bool {
 		}
 	}
 	return false
+}
+
+// handleThinkingCommand answers /thinking: with no argument it draws the reasoning-level screen of the
+// conversation's live agent, and with a named level it puts the conversation on that level and confirms
+// in words. The refusal of either ask names what stands in the way.
+func (b *Bot) handleThinkingCommand(ctx context.Context, chatID int64, args []string) error {
+	if len(args) > 0 {
+		return b.setThinkingLevelByName(ctx, chatID, args[0])
+	}
+	return b.SendThinkingMenu(ctx, chatID, nil)
+}
+
+// setThinkingLevelByName puts the conversation on the named level. A level the model does not accept
+// is refused with the accepted levels named, because the refusal arrives in the centre's or the agent's
+// own words and the reader can pick from them.
+func (b *Bot) setThinkingLevelByName(ctx context.Context, chatID int64, level string) error {
+	if b.thinking == nil {
+		return b.Send(ctx, chatID, Failure(FailedSetThinkingLevel, "no centre was handed to this bridge, so no reasoning level can be set"))
+	}
+	if err := b.thinking.SetThinkingLevel(ctx, chatRef(chatID), level); err != nil {
+		return b.Send(ctx, chatID, Failure(FailedSetThinkingLevel, err.Error()))
+	}
+	return b.Send(ctx, chatID, "Reasoning level set to "+level+".")
+}
+
+// SendThinkingMenu draws the reasoning-level screen: one control per level the conversation's model
+// accepts, the held one marked, and the way back to the start menu. A press redraws the message the
+// control was pressed on with the mark moved.
+func (b *Bot) SendThinkingMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
+	if b.thinking == nil {
+		return b.refuseThinkingAsk(ctx, chatID, cb, "no centre was handed to this bridge, so the reasoning levels cannot be read")
+	}
+	choice, err := b.thinking.ThinkingChoice(ctx, chatRef(chatID))
+	if err != nil {
+		return b.refuseThinkingAsk(ctx, chatID, cb, err.Error())
+	}
+	levels := make([]string, 0, len(choice.Levels))
+	for _, l := range choice.Levels {
+		levels = append(levels, string(l))
+	}
+	return b.drawMenuScreen(ctx, cb, chatID, ThinkingMenu(levels, string(choice.Held)), b.thinkingMenuRows(levels, string(choice.Held)))
+}
+
+// refuseThinkingAsk answers a reader who asked for the reasoning levels and got a refusal: the reason
+// arrives in one message, in the shape the ask was made - a redraw of the pressed message, or a message
+// of its own for a typed command.
+func (b *Bot) refuseThinkingAsk(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery, reason string) error {
+	failure := Failure(FailedSetThinkingLevel, reason)
+	if cb == nil || cb.Message == nil {
+		return b.Send(ctx, chatID, failure)
+	}
+	return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, failure, "", nil)
+}
+
+// thinkingMenuRows builds the reasoning-level screen: one row per level the model accepts, each carrying
+// the level's own name the tap puts on the conversation, the held one marked, plus the way back.
+func (b *Bot) thinkingMenuRows(levels []string, held string) []Row {
+	rows := make([]Row, 0, len(levels)+1)
+	for _, l := range levels {
+		rows = append(rows, Row{Button{Text: MarkedControl(l, l == held), CallbackData: ThinkingSetActionCallback(l), StylePrimary: true}})
+	}
+	rows = append(rows, Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenStart), StylePrimary: true}})
+	return rows
+}
+
+// handleThinkingCallback puts the conversation on the tapped level and redraws the screen the control
+// was drawn on, so the mark moves to the level now held. A refusal redraws the pressed message with the
+// reason named, and the level stays where it was.
+func (b *Bot) handleThinkingCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery, level string) error {
+	chatID := cb.Message.Chat.ID
+	if b.thinking == nil {
+		return b.refuseThinkingAsk(ctx, chatID, cb, "no centre was handed to this bridge, so no reasoning level can be set")
+	}
+	if err := b.thinking.SetThinkingLevel(ctx, chatRef(chatID), level); err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, Failure(FailedSetThinkingLevel, err.Error()), "", nil)
+	}
+	return b.SendThinkingMenu(ctx, chatID, cb)
 }
 
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
@@ -4242,6 +4325,8 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Compaction started.")
+	case "thinking":
+		return b.handleThinkingCommand(ctx, msg.Chat.ID, args)
 	case "name":
 		// Row 13.4, the reader door of the naming rule the Master picked («Дать имена сессиям, которые назовёт
 		// агент»). A session button is built by sessionLabel as a time plus the first message of that session cut

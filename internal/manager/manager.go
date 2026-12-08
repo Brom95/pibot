@@ -104,6 +104,10 @@ type Manager struct {
 	commander    agent.CommandSource
 	parked       agent.ParkedQuestions
 	answering    agent.AnsweringModel
+	// levels is the reasoning-level capability, bound from the live-agent bundle only when the value
+	// behind it carries the capability: a harness that holds none leaves this unbound, and the asks
+	// refuse with the missing capability named rather than with a method nobody implemented.
+	levels agent.ThinkingLevels
 	// switchSession fakes the pi session switch RPC for tests; nil means the
 	// real client-backed switch runs.
 	switchSession func(ctx context.Context, chatID int64, sessionPath string) error
@@ -1594,6 +1598,12 @@ func (m *Manager) SetLiveAgent(live agent.LiveAgentPorts) {
 	m.commander = live
 	m.parked = live
 	m.answering = live
+	// The reasoning-level choice is a capability a harness may not hold, so it is bound by assertion
+	// and left unbound when the value behind the bundle does not carry it.
+	m.levels = nil
+	if l, ok := live.(agent.ThinkingLevels); ok {
+		m.levels = l
+	}
 }
 
 // LastDir returns the project directory currently bound to a chat from the

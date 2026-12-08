@@ -406,14 +406,13 @@ menu the user sees is the one the bot chose.
 The system SHALL present two command sets and choose between them based on the
 user's session state:
 
-- **Home set** (the user has no bound session): `/start`, `/help`, `/new`,
-  `/project`, `/info`, `/logs`.
-- **Session set** (the user has a bound session): `/new`, `/status`, `/compact`,
-  `/stop`, `/detach`, `/logs` — i.e. the `/`-prefixed commands the session
-  supports, minus `/dir`.
+- **Home set** (no bound session): `/start`, `/help`, `/new`, `/project`,
+  `/info`, `/logs`.
+- **Session set** (bound session): `/new`, `/status`, `/compact`, `/stop`,
+  `/detach`, `/logs`, `/thinking`.
 
-The two sets are intentionally different: the home set focuses on navigation and
-starting work; the session set focuses on controlling the running session.
+The home set carries navigation and starting work; the session set carries
+controlling the running session.
 
 #### Scenario: Home commands appear with no session
 - **WHEN** the user has no bound session
@@ -421,7 +420,9 @@ starting work; the session set focuses on controlling the running session.
 
 #### Scenario: Session commands appear in a session
 - **WHEN** the user has a bound session
-- **THEN** the system registers the session command set.
+- **THEN** the system registers the session command set, and `/thinking` is among
+  them - the reader's door to the reasoning level of the conversation's model
+  (thinking-level-selection).
 
 ### Requirement: Refresh the command set on session state changes
 

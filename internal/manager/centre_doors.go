@@ -81,6 +81,12 @@ type Doors struct {
 	// values (published_status.go) because the record that publishes them arrives through the session that raised
 	// the agent, and the seam asks them while a message is composed - one holding place, two moments.
 	Published publishedAnswer
+
+	// Thinking is the door onto the reasoning-level choice of a conversation's live agent: the levels its
+	// model accepts, the level the conversation is on, and the set carried to the agent in its own words.
+	// The orchestration answers it (thinking.go states the shape at compile time), so the centre's reasoning
+	// level asks read the same capability the live agent holds rather than a second copy of the choice.
+	Thinking thinkingDoor
 }
 
 // publishedAnswer is the shape of that door: the published parts of one chat, in the order their keys sort.
@@ -98,6 +104,14 @@ func (c *Centre) PublishedStatus(ctx context.Context, conv contract.Conversation
 		return nil, nil
 	}
 	return door.PublishedStatus(ctx, conv)
+}
+
+// thinkingDoor is the door's shape: the reasoning-level answer of one conversation's live agent. Manager
+// satisfies it (thinking.go), which is what keeps the answer single-source: the centre adds only the
+// refusal of a missing door and the check that a named level is among the ones the model accepts.
+type thinkingDoor interface {
+	ThinkingLevels(ctx context.Context, chatID int64) (ThinkingChoice, error)
+	SetThinkingLevel(ctx context.Context, chatID int64, level agent.ThinkingLevel) error
 }
 
 // commandAnswer is the door's shape. Manager satisfies it, which is what keeps the answer single-source:
@@ -129,6 +143,7 @@ var (
 	_ publishedAnswer      = (*Manager)(nil)
 	_ agent.SessionCatalog = (*Manager)(nil)
 	_ promptPath           = (*Manager)(nil)
+	_ thinkingDoor         = (*Manager)(nil)
 )
 
 // NewCentreFor raises the centre's side of the seam over the orchestration that is already running, so
@@ -143,6 +158,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m, Dialogs: m, Resumer: m, Published: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m, Cadence: m, Usage: m, Notices: m, ProjectSource: m, Bindings: m, SessionStore: m, Namer: m, Dialogs: m, Resumer: m, Published: m, Thinking: m}
 	return c
 }

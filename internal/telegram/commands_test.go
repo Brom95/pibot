@@ -49,6 +49,10 @@ func TestDeclaredCommandSetsAreThingsTheInterfaceOwns(t *testing.T) {
 		// (Bot::HandleUpdate case "files"), and the spec chat-file-transfer requires the bridge to own a command that
 		// lists the files of the project the chat works in (files-travel-between-the-chat-and-the-project row 2.1).
 		"files": 0,
+		// /thinking joins the guard the way /files was: it is in the set because this daemon answers it
+		// (Bot::HandleUpdate case "thinking"), and the spec thinking-level-selection requires the bridge to own
+		// a command that offers the reasoning levels the current model accepts.
+		"thinking": 0,
 	}
 	offered := map[string]bool{}
 	for _, set := range [][]Command{home, session} {

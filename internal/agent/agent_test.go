@@ -392,6 +392,7 @@ var portShape = map[string][]string{
 	"RuntimeFacts":   {"Status"},
 	"LiveFigures":    {"Stats"},
 	"AnsweringModel": {"AnsweringModel"},
+	"ThinkingLevels": {"AvailableLevels", "CurrentThinkingLevel", "SetThinkingLevel"},
 	"ModelCatalog":   {"AvailableLevels", "AvailableModels", "CurrentModel", "SetLevel", "SetModel"},
 	"Resumer":        {"ResumeRun"},
 	"RestartDoor":    {"RequestRestart"},
@@ -636,6 +637,12 @@ func (fakeAdapter) SetModel(ctx context.Context, conv contract.ConversationID, m
 func (fakeAdapter) SetLevel(ctx context.Context, conv contract.ConversationID, level ThinkingLevel) error {
 	return nil
 }
+func (fakeAdapter) CurrentThinkingLevel(ctx context.Context, conv contract.ConversationID) (ThinkingLevel, error) {
+	return ThinkingLevel("off"), nil
+}
+func (fakeAdapter) SetThinkingLevel(ctx context.Context, conv contract.ConversationID, level ThinkingLevel) error {
+	return nil
+}
 func (fakeAdapter) ResumeRun(ctx context.Context, req ResumeRequest) error             { return nil }
 func (fakeAdapter) RequestRestart(ctx context.Context, cause contract.StopCause) error { return nil }
 func (fakeAdapter) Report(ctx context.Context, conv contract.ConversationID, ev contract.Event) error {
@@ -668,6 +675,7 @@ var (
 	_ CommandSource   = fakeAdapter{}
 	_ RuntimeFacts    = fakeAdapter{}
 	_ ModelCatalog    = fakeAdapter{}
+	_ ThinkingLevels  = fakeAdapter{}
 	_ Resumer         = fakeAdapter{}
 	_ RestartDoor     = fakeAdapter{}
 	_ Reporter        = fakeAdapter{}
@@ -687,6 +695,7 @@ func TestOneImplementationSatisfiesEveryPort(t *testing.T) {
 		CommandSource
 		RuntimeFacts
 		ModelCatalog
+		ThinkingLevels
 		Resumer
 		RestartDoor
 		Reporter

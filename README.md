@@ -122,6 +122,7 @@ Things worth knowing about the settings:
 - `/stop` - stop the running generation
 - `/status` - service status
 - `/compact` - compact the session context
+- `/thinking` - the reasoning level of the conversation's model, chosen among the levels the model accepts
 - `/dir <path>` - set the working directory
 - `/info` - working directory and binary version
 - `/logs` - tail of the bot's log

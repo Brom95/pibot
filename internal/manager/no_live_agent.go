@@ -91,3 +91,17 @@ func (centreHoldsNoAgent) ParkedQuestions(_ context.Context, _ contract.Conversa
 func (centreHoldsNoAgent) AnsweringModel(_ context.Context, _ contract.ConversationID) (agent.ModelRef, error) {
 	return agent.ModelRef{}, agent.ErrHarnessGone
 }
+
+// The reasoning-level capability a centre holds nothing behind it answers with the same fact every
+// other live-agent ask gives: no live agent stands behind this conversation.
+func (centreHoldsNoAgent) AvailableLevels(_ context.Context, _ contract.ConversationID) ([]agent.ThinkingLevel, error) {
+	return nil, agent.ErrHarnessGone
+}
+func (centreHoldsNoAgent) CurrentThinkingLevel(_ context.Context, _ contract.ConversationID) (agent.ThinkingLevel, error) {
+	return "", agent.ErrHarnessGone
+}
+func (centreHoldsNoAgent) SetThinkingLevel(_ context.Context, _ contract.ConversationID, _ agent.ThinkingLevel) error {
+	return agent.ErrHarnessGone
+}
+
+var _ agent.ThinkingLevels = centreHoldsNoAgent{}

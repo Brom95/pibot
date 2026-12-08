@@ -110,6 +110,48 @@ func tokenStatsFromResponse(resp *RpcResponse) (agent.TokenStats, error) {
 	return stats, nil
 }
 
+// ThinkingState asks this agent which thinking level this conversation is on and answers in the
+// agent's own word. A state that names no level is a state, not a failure: the level is reported as
+// the empty word rather than as one this adapter happens to prefer.
+func (c *Client) ThinkingState(ctx context.Context) (agent.ThinkingLevel, error) {
+	resp, err := c.GetState(ctx)
+	if err != nil {
+		return "", err
+	}
+	if resp == nil {
+		return "", fmt.Errorf("pi get_state: no response")
+	}
+	if !resp.Success {
+		return "", fmt.Errorf("pi get_state failed: %s", resp.Error)
+	}
+	level, _ := resp.Data["thinkingLevel"].(string)
+	return agent.ThinkingLevel(level), nil
+}
+
+// AvailableThinkingLevels asks this agent which thinking levels its model accepts and answers the list
+// the agent reported, in its own words. A model without reasoning support answers the single level
+// "off" (pi's documented answer), and this side composes nothing onto the list.
+func (c *Client) AvailableThinkingLevels(ctx context.Context) ([]agent.ThinkingLevel, error) {
+	resp, err := c.GetAvailableThinkingLevels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil {
+		return nil, fmt.Errorf("pi get_available_thinking_levels: no response")
+	}
+	if !resp.Success {
+		return nil, fmt.Errorf("pi get_available_thinking_levels failed: %s", resp.Error)
+	}
+	raw, _ := resp.Data["levels"].([]any)
+	levels := make([]agent.ThinkingLevel, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			levels = append(levels, agent.ThinkingLevel(s))
+		}
+	}
+	return levels, nil
+}
+
 // modelRefFromResponse reads pi's get_state model object, which pi documents as omitted when
 // no model is selected. Costs are not read because agent.ModelRef names no field for them.
 func modelRefFromResponse(resp *RpcResponse) (agent.ModelRef, error) {

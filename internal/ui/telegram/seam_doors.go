@@ -28,6 +28,15 @@ type detailDoor interface {
 	SetDetail(ctx context.Context, c contract.ConversationID, stream string, level string) error
 }
 
+// thinkingDoor is the reasoning-level half of the same seam: the levels the conversation's model accepts,
+// the level the conversation is on, and the set carried to the agent in its own words. The centre answers
+// both asks (manager.Centre.ThinkingChoice, SetThinkingLevel), so the screen reads the choice the live
+// agent itself carries rather than a copy of it.
+type thinkingDoor interface {
+	ThinkingChoice(ctx context.Context, c contract.ConversationID) (manager.ThinkingChoice, error)
+	SetThinkingLevel(ctx context.Context, c contract.ConversationID, level string) error
+}
+
 // commandDoor and workDoor are the next halves of the same seam (row 1.3 of
 // the-bridge-asks-the-centre-where-it-asks-the-orchestration): what the agent said it can do in the project this
 // conversation works in, whether that answer is held at all and how it is warmed or dropped, and which change the
@@ -172,6 +181,7 @@ type centreSide interface {
 	ui.Host
 	statusDoor
 	detailDoor
+	thinkingDoor
 	commandDoor
 	workDoor
 	publishedDoor

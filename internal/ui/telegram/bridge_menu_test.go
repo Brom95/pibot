@@ -384,11 +384,12 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 	if !strings.Contains(recorded, "menu registered") {
 		t.Fatalf("expected one menu registration record, got %q", recorded)
 	}
-	// 14 contextual commands plus the agent's one command. The contextual set grew with the restart command,
+	// 15 contextual commands plus the agent's one command. The contextual set grew with the restart command,
 	// again with /name (row 13.4, the session naming door), again with /reboot (emergency-stop-for-runs row 8,
-	// the emergency door), and again with /files (files-travel-between-the-chat-and-the-project row 2.1, the
-	// reader's door onto his own project's files), and the record has to name what it offers.
-	if !strings.Contains(recorded, "total=15") || !strings.Contains(recorded, "agent=1") {
+	// the emergency door), again with /files (files-travel-between-the-chat-and-the-project row 2.1, the
+	// reader's door onto his own project's files), and again with /thinking (pibot-selects-its-reasoning-level
+	// row 4.1, the reasoning-level door), and the record has to name what it offers.
+	if !strings.Contains(recorded, "total=16") || !strings.Contains(recorded, "agent=1") {
 		t.Fatalf("expected the record to name the composition (total and agent counts), got %q", recorded)
 	}
 }

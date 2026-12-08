@@ -143,6 +143,7 @@ func ScreenIDs() []string {
 		"file-listing",
 		"detail", "detail-stream",
 		"statusline", "statusline-element", "cadence", "harness",
+		"thinking",
 	}
 }
 

@@ -107,6 +107,7 @@ var (
 	_ agent.CommandSource   = (*Launcher)(nil)
 	_ agent.ParkedQuestions = (*Launcher)(nil)
 	_ agent.AnsweringModel  = (*Launcher)(nil)
+	_ agent.ThinkingLevels  = (*Launcher)(nil)
 )
 
 // SetSpawn replaces the spawn. It exists for the tests that measure a raise, a probe or a replacement,
@@ -856,6 +857,47 @@ func (l *Launcher) AnsweringModel(ctx context.Context, conv contract.Conversatio
 		return agent.ModelRef{}, err
 	}
 	return cli.ModelState(ctx)
+}
+
+// AvailableLevels reports the reasoning levels this conversation's live pi accepts for its model, in the
+// agent's own words. A model without reasoning support answers the single level "off", and this side
+// composes nothing onto the list.
+func (l *Launcher) AvailableLevels(ctx context.Context, conv contract.ConversationID) ([]agent.ThinkingLevel, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return nil, err
+	}
+	return cli.AvailableThinkingLevels(ctx)
+}
+
+// CurrentThinkingLevel reports the level this conversation's live pi is on, read from the same state the
+// AnsweringModel answer reads. A state that names no level reports the empty word, not a preferred one.
+func (l *Launcher) CurrentThinkingLevel(ctx context.Context, conv contract.ConversationID) (agent.ThinkingLevel, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return "", err
+	}
+	return cli.ThinkingState(ctx)
+}
+
+// SetThinkingLevel puts this conversation on the named level, carried to the agent in its own words. A
+// refusal is the agent's answer and reaches the caller as the agent gave it.
+func (l *Launcher) SetThinkingLevel(ctx context.Context, conv contract.ConversationID, level agent.ThinkingLevel) error {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return err
+	}
+	resp, err := cli.SetThinkingLevel(ctx, string(level))
+	if err != nil {
+		return err
+	}
+	if resp == nil {
+		return fmt.Errorf("pi set_thinking_level: no response")
+	}
+	if !resp.Success {
+		return fmt.Errorf("pi set_thinking_level failed: %s", resp.Error)
+	}
+	return nil
 }
 
 // The compile-time half. The launcher answers the asks a centre holds a live agent for; it is

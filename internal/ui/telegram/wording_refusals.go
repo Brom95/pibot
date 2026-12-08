@@ -37,6 +37,9 @@ const (
 	// is the centre's, and a menu of defaults a reader cannot change is worse than being told so.
 	FailedReadDetailLevels Code = "failed-to-read-what-this-chat-can-show"
 	FailedSetDetailLevel   Code = "failed-to-change-what-this-chat-shows"
+	// FailedSetThinkingLevel is the refusal of the reasoning-level asks: the centre or the agent said the
+	// level cannot be read or put on, and the reason arrives in the centre's or the agent's own words.
+	FailedSetThinkingLevel Code = "failed-to-change-the-reasoning-level"
 	// FailedLandingDownload and FailedWriteIntoProject are the two ways the control under a document can come
 	// back empty-handed (row 4.2 of files-travel-between-the-chat-and-the-project): the transport gives no bytes
 	// to write from, or the project refuses the new file. Both name a reason through Failure, because a reader
@@ -72,6 +75,7 @@ var refusalSentences = map[Code]string{
 	FailedSessionCapabilityAbsent: "Sessions are not available here: ",
 	FailedReadDetailLevels:        "Could not read what this chat shows: ",
 	FailedSetDetailLevel:          "Could not change what this chat shows: ",
+	FailedSetThinkingLevel:        "Could not change the reasoning level: ",
 }
 
 func init() {

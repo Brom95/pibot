@@ -252,6 +252,25 @@ type AnsweringModel interface {
 	AnsweringModel(ctx context.Context, conv contract.ConversationID) (ModelRef, error)
 }
 
+// ThinkingLevels is the ability to report and change how much the agent reasons before answering.
+//
+// It is a narrow capability beside AnsweringModel for the same reason, and it is not a use of
+// ModelCatalog: the catalogue bundles the model question too, and the reader scoped the reasoning-level
+// choice to the level alone (change pibot-selects-its-reasoning-level, 2026-12-08). An adapter
+// implementing methods nobody asks is the dead-code shape row 5.5 refused; a launcher holding both
+// ports satisfies both.
+type ThinkingLevels interface {
+	// AvailableLevels reports the reasoning levels the conversation's model accepts. A model that
+	// cannot reason reports exactly one level.
+	AvailableLevels(ctx context.Context, conv contract.ConversationID) ([]ThinkingLevel, error)
+
+	// CurrentThinkingLevel reports the level this conversation's model is on, in the agent's own words.
+	CurrentThinkingLevel(ctx context.Context, conv contract.ConversationID) (ThinkingLevel, error)
+
+	// SetThinkingLevel puts this conversation on the named level.
+	SetThinkingLevel(ctx context.Context, conv contract.ConversationID, level ThinkingLevel) error
+}
+
 // ModelCatalog is the ability to report and change which model an agent runs and how
 // much it may reason. It is declared before the model feature exists so the feature
 // lands on an abstraction instead of becoming the reason one never appears.

@@ -202,8 +202,10 @@ const (
 	// the fact the tap alone cannot: the daemon starts its CLI at launch, so a new harness applies on the
 	// next start. The options are the harness names a machine carries (pi, omp), so they are not table
 	// sentences the way the cadence windows are.
-	HarnessSubmenu     Code = "harness-submenu"
-	HarnessLabel       Code = "harness-label"
+	HarnessSubmenu Code = "harness-submenu"
+	HarnessLabel   Code = "harness-label"
+	// ThinkingMenuHeader opens the reasoning-level screen the /thinking command draws.
+	ThinkingMenuHeader Code = "thinking-header"
 	HarnessMenuHeader  Code = "harness-header"
 	HarnessRestartNote Code = "harness-restart-note"
 	// BackToMenu returns to the menu a reader came from; BackShort returns one screen back. They are
@@ -475,6 +477,7 @@ var sentences = map[Code]string{
 	HarnessLabel:               "Agent harness",
 	HarnessMenuHeader:          "Agent harness the daemon starts:",
 	HarnessRestartNote:         "Applies after the daemon restarts",
+	ThinkingMenuHeader:         "Reasoning level of the current model:",
 	BackToMenu:                 "◀ Back",
 	BackShort:                  "◀ Back",
 	StatusLineMenuHeader:       "Status line:",
@@ -1069,6 +1072,21 @@ func HarnessMenu(current string, harnesses []string) string {
 		lines = append(lines, h)
 	}
 	lines = append(lines, Sentence(HarnessRestartNote))
+	return strings.Join(lines, "\n")
+}
+
+// ThinkingMenu is the body of the reasoning-level screen: the header, then the levels the conversation's
+// model accepts with the held one marked - the marks are the ones the controls carry, so the words and
+// the keyboard say one thing.
+func ThinkingMenu(levels []string, held string) string {
+	lines := []string{Sentence(ThinkingMenuHeader)}
+	for _, l := range levels {
+		if l == held {
+			lines = append(lines, ControlMark(true)+" "+l)
+			continue
+		}
+		lines = append(lines, l)
+	}
 	return strings.Join(lines, "\n")
 }
 

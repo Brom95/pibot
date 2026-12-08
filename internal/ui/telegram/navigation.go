@@ -242,6 +242,13 @@ func HarnessSetActionCallback(harness string) string {
 	return "nav:action:harness-set:" + harness
 }
 
+// ThinkingSetActionCallback builds the callback that states the reasoning level the reader tapped. The
+// value it carries is the level's own name in the agent's words, because the tap asks the centre to put
+// the conversation on that level and the centre answers with the agent's own answer.
+func ThinkingSetActionCallback(level string) string {
+	return "thinking:" + level
+}
+
 // StatuslineOptionActionCallback builds a statusline option toggle callback.
 func StatuslineOptionActionCallback(option string) string {
 	return "nav:action:statusline-option:" + option
