@@ -5,6 +5,33 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.3.0] - 2026-12-08
+
+### Added
+
+- **The reader picks the reasoning level of the conversation's model.** The chat gains `/thinking`:
+  typed alone it draws the reasoning levels the current model accepts as buttons, the level the
+  conversation is on marked, and a tap puts the conversation on the tapped level, redrawing the
+  pressed message with the mark moved; `/thinking <level>` sets a named level directly and confirms
+  in words. A level the model does not take is refused with the accepted levels named, and a
+  conversation with no live agent, or a harness that holds no reasoning-level capability, is refused
+  with its reason named - the same refusal shape the centre already gives its other asks. The choice
+  travels to the agent through a new narrow capability (list the levels the conversation's model
+  accepts, report the level it is on, set it), answered by the pi adapter over the RPC commands it
+  already sends. The command joins the session command set and the bridge command list, the help
+  text and the start menu name it, and the README carries the door.
+- **The growing thought reaches the draft before it finishes.** A long thinking block no longer
+  leaves the chat silent until its end: the agent reports the growth of an open thought, and the
+  bridge shows it in the live draft as a raw tail - fast, raw, undecorated - while the decorated
+  copy travels in the blocks that go into history. The growth is not a delivery of the block it
+  grows into: it never enters the window buffer or the delivery batch, never spawns an ordinal in
+  the delivery account, and is replaced by the decorated block when the block arrives. The thought
+  detail level decides whether the growth is shown at all - off sends none - and two crossings of
+  one thought's growth are put at no less than a second apart. The scope is thoughts only: an answer
+  block's growth keeps its held-answer behaviour.
+
+[1.3.0]: https://github.com/Brom95/pibot/releases/tag/v1.3.0
+
 ## [1.2.1] - 2026-12-07
 
 ### Fixed
