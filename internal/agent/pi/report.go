@@ -76,8 +76,9 @@ func NewRunReaderWithStatusDoor(publisher agent.StatusPublisher) *RunReader {
 }
 
 // Read turns one of this agent's events into the notices it says, in the order it says them. Events this
-// reading says nothing about - a delta inside an unfinished block, an event this agent has no notice for -
-// answer no notices at all, and the caller is asked to decide nothing about them.
+// reading says nothing about - an event this agent has no notice for - answer no notices at all, and the
+// caller is asked to decide nothing about them. A delta inside an unfinished thought is no longer silent:
+// it reports the growth of the open block (NoticeThoughtGrows), and the finished block still reports once.
 func (r *RunReader) Read(ev map[string]any) []agent.Notice {
 	return r.inner.read(ev)
 }
@@ -106,11 +107,19 @@ func (r *runReader) read(ev map[string]any) []agent.Notice {
 			return nil
 		}
 		block, ok := r.stream.MessageUpdate(ev)
-		if !ok {
-			return nil
+		if ok {
+			copied := block
+			return []agent.Notice{{Kind: agent.NoticeWords, Block: &copied}}
 		}
-		copied := block
-		return []agent.Notice{{Kind: agent.NoticeWords, Block: &copied}}
+		// A delta inside an unfinished thought used to answer nothing at all, and a thought that
+		// outlasted the chat's delivery window was invisible for the whole of it (the reader's request
+		// of 2026-12-08). The growth of the open block now travels as it arrives: raw text, while the
+		// finished block still closes once, at its end marker.
+		if growth, growing := r.stream.ThoughtGrowth(ev); growing {
+			growing := contract.Block{Kind: contract.BlockThinking, Text: growth}
+			return []agent.Notice{{Kind: agent.NoticeThoughtGrows, Block: &growing}}
+		}
+		return nil
 	case t == "tool_execution_start":
 		return r.toolBegins(ev)
 	case t == "tool_execution_end":

@@ -2002,6 +2002,15 @@ type Session struct {
 	runLiveAnswer  string
 	runToolCount   int
 
+	// growthAt is the moment the last growth of an open thought crossed to the output bus, and
+	// growthText the text that crossed with it. Together they are the pace the centre keeps on the
+	// growth: a crossing faster than the transport's pace, or one whose text did not change, is held
+	// rather than fed to the hub per delta (the reader's request of 2026-12-08 asked for the growth to
+	// arrive fast, not for every fragment of it to become a draft edit). Guarded by mu, and cleared
+	// with the run in flight by startStream.
+	growthAt   time.Time
+	growthText string
+
 	// heldEnd is the ending of a run that left the reader no answer text, held open while the agent is
 	// asked for the answer it did not write (row 12.6). pi own reference says a run's follow-up work can
 	// still follow agent_end, so the ending is not final until the continuation had an ending of its own
@@ -2103,6 +2112,8 @@ func (s *Session) handleNotice(n agent.Notice) {
 		s.onToolBegins(n.Block)
 	case agent.NoticeToolEnds:
 		s.onToolEnds(n.Block)
+	case agent.NoticeThoughtGrows:
+		s.applyThoughtGrowth(n.Block)
 	case agent.NoticeWords:
 		s.applyWords(n.Block)
 	case agent.NoticeEnds:
@@ -2403,6 +2414,9 @@ func (s *Session) startStream() {
 	// this run's; an answer counted here is the answer this run finalises with; the actions counted here are
 	// the actions this run's reader may be shown the count of.
 	s.runThoughtLive, s.runAnswerLive, s.runLiveAnswer, s.runToolCount = false, false, "", 0
+	// The growth pace belongs to the run in flight: a growth of the run before it must not hold the first
+	// growth of this one behind a pace this run never paid.
+	s.growthAt, s.growthText = time.Time{}, ""
 	// A status an extension published belongs to that same account: a published text carried from a finished
 	// run would claim work this run is not doing, so the published parts go with the rest of the account
 	// (decision 4 of the-status-an-extension-publishes-reaches-the-one-live-line, carried here by
@@ -2886,6 +2900,16 @@ func (m *Manager) EmitRunStart(conv contract.ConversationID, draftID string, fir
 	log.Printf("pibot: emit run_start chat=%s draft=%q text=%q trace=%q", conv, draftID, firstText, traceID)
 }
 
+// EmitRunBlockGrowth reports the accumulated raw text of a thinking block that is still being
+// written, carrying the draft the growth belongs to. It writes no journal record: the growth crosses at
+// the transport's pace precisely so the journal keeps its rule that streamed pieces are not signals,
+// and one line per delta would undo the quieting of 2026-11-06.
+func (m *Manager) EmitRunBlockGrowth(conv contract.ConversationID, draftID string, text string, traceID contract.TraceID) {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunBlockGrowth, Run: contract.RunRef(draftID), Block: &contract.Block{Kind: contract.BlockThinking, Text: text}, Trace: contract.TraceID(traceID)}); err != nil {
+		log.Printf("pibot: run_block_growth report refused: %v", err)
+	}
+}
+
 // EmitRunBlock reports one interim universal block of a run to the centre,
 // carrying the draft the streamed message belongs to.
 func (m *Manager) EmitRunBlock(conv contract.ConversationID, draftID string, block *contract.Block, traceID contract.TraceID) {
@@ -3031,6 +3055,41 @@ func (s *Session) carryAsItsOwnReport(block *contract.Block) {
 		return
 	}
 	s.Manager.EmitAgentReport(s.ConvID, block, contract.TraceIDFrom(s.ctx))
+}
+
+// growthCrossingPace is the shortest distance two crossings of one thought's growth may be put at: the
+// transport's own pace, which internal/ui/telegram states as BoundaryFloor for the same reason - a draft
+// edit made faster than the transport survives is answered with a refusal that delays everything the chat
+// is owed. The figure is stated here because the centre, not the interface, keeps the pace (decision 2 of
+// the-growing-thought-reaches-the-draft-before-it-finishes).
+const growthCrossingPace = time.Second
+
+// applyThoughtGrowth carries the growth of an open thought to the reader at the transport's pace. The
+// detail level decides whether the growth is shown at all, and a growth whose text did not change, or
+// that would cross within the pace of the last one, is held: the hub would otherwise be fed a draft edit
+// per delta, which is the noise the journal already paid for once (18 614 deltas in one hour, measured
+// 2026-11-06). The growth crosses as its own event and never as a block: it is the working text on its
+// way to becoming one, and the finished block still travels the block's own door once.
+func (s *Session) applyThoughtGrowth(block *contract.Block) {
+	if block == nil || block.Kind != contract.BlockThinking || block.Text == "" {
+		return
+	}
+	if s.detailLevel(StreamThinking) == DetailOff {
+		return
+	}
+	now := time.Now()
+	s.mu.Lock()
+	if s.growthText == block.Text || now.Sub(s.growthAt) < growthCrossingPace {
+		s.mu.Unlock()
+		return
+	}
+	s.growthAt, s.growthText = now, block.Text
+	draftID := s.draftID
+	s.mu.Unlock()
+	if draftID == "" || s.Manager == nil {
+		return
+	}
+	s.Manager.EmitRunBlockGrowth(s.ConvID, draftID, block.Text, contract.TraceIDFrom(s.ctx))
 }
 
 // applyWords carries one closed piece of the agent's working text or answer to the reader, and keeps the

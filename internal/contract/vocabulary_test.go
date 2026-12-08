@@ -314,6 +314,10 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"BlockThinking": true, "BlockToolCall": true, "BlockAnswer": true,
 		"BlockHeading": true, "BlockReport": true,
 		"RunStart": true, "RunBlock": true, "RunEnd": true, "RunError": true,
+		// RunBlockGrowth arrives with the-growing-thought-reaches-the-draft-before-it-finishes: the growth
+		// of an open thought is its own report, not a RunBlock, so the buffer, the batch and the delivery
+		// account never read it as the finished unit of output.
+		"RunBlockGrowth": true,
 		// QuestionAsked and the two fields it carries arrive with change telegram-dialog-bridge, rows 2.1
 		// and 2.2: a question the agent asked its reader is a report about a run like any other, and the
 		// handle an answer comes back on is issued by the centre, not guessed by an interface.

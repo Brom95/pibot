@@ -106,6 +106,12 @@ type Draft struct {
 	// held text is the run's final answer, delivered as the run's one notifying
 	// final message instead of as a silent mid-run message.
 	HeldAnswer string
+	// Growth holds the rendered growth of the thought this chat's run is still writing: the live view
+	// of an open block while it accumulates, minted at the thinking tag's own point so the thought
+	// reads under its marker and open. It is deliberately not one of the draft's Blocks: the tail
+	// mints no delivery ordinal, enters no accumulator, and the finished block replaces it in the
+	// draft's place when it arrives (the-growing-thought-reaches-the-draft-before-it-finishes).
+	Growth map[string]any
 	// LastDraftHash tracks the last-sent draft content hash to avoid sending
 	// identical draft content twice.
 	LastDraftHash string

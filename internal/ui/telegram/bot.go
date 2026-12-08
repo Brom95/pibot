@@ -790,6 +790,14 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.reaskOpenQuestion(ctx, chatID)
 	case contract.RunBlock:
 		b.StreamUpdateHandler(ctx, chatID, ev.Block)
+	case contract.RunBlockGrowth:
+		// The growth of an open thought shows in the live draft while the block is still being written
+		// (the reader's request of 2026-12-08): raw text at the centre's pace, owing the history
+		// nothing. The finished block still travels the RunBlock door when it closes, and replaces the
+		// tail in the draft's place.
+		if ev.Block != nil {
+			b.StreamGrowthHandler(ctx, chatID, ev.Block.Text)
+		}
 	case contract.RunEnd:
 		// A run that ends with a question it asked still open leaves controls that nothing can answer: they
 		// come off the message now, with the reason written under the words of the question.
@@ -4653,6 +4661,46 @@ func (b *Bot) reopenLiveView(ctx context.Context, chatID int64, what string) boo
 	return open
 }
 
+// StreamGrowthHandler shows the growth of an open thought in the chat's live draft: the raw text the
+// centre carried rides the draft as the thinking block's own rendering while the block is still being
+// written. The growth mints nothing the history owes - no buffer block, no batch block, no delivery
+// ordinal - and the finished block replaces the tail when it arrives. The centre has already asked the
+// detail level whether this chat is shown reasoning at all: a growth that crosses here is a growth the
+// reader is owed.
+func (b *Bot) StreamGrowthHandler(ctx context.Context, chatID int64, text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	b.draftMu.Lock()
+	ds := b.drafts[chatID]
+	b.draftMu.Unlock()
+	if ds == nil {
+		if !b.reopenLiveView(ctx, chatID, "the growth of a thought") {
+			return
+		}
+		b.draftMu.Lock()
+		ds = b.drafts[chatID]
+		b.draftMu.Unlock()
+		if ds == nil {
+			return
+		}
+	}
+	rendered, ok := StreamBlock("thinking", text, richTextLimit)
+	if !ok {
+		return
+	}
+	b.draftMu.Lock()
+	if nd := b.drafts[chatID]; nd != nil {
+		nd.Growth = rendered
+		nd.LastUpdated = time.Now()
+		ds = nd
+	}
+	b.draftMu.Unlock()
+	if err := b.saveDraft(ctx, chatID, ds, true); err != nil {
+		log.Printf("bot: saveDraft growth chat %d: %v", chatID, err)
+	}
+}
+
 func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *contract.Block) {
 	if block == nil {
 		return
@@ -4807,6 +4855,15 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// Where this call block went decides whether it is a block of the message: a call that fills its
 	// own line or sits inside the call that made it is not one, and neither the draft count nor the
 	// buffer copy treats it as one.
+	// The finished thinking block takes the growth tail's place: the draft shows the thought once,
+	// not the raw growth and the decorated block side by side, and the tail owed the history
+	// nothing - its accumulator was never touched (decision 4 of
+	// the-growing-thought-reaches-the-draft-before-it-finishes). Every door that closes a draft
+	// replaces or removes the draft object the tail lives in, so the tail travels no further than
+	// the draft that carried it.
+	if block.Kind == contract.BlockThinking {
+		ds.Growth = nil
+	}
 	place := ds.PlaceCall(block, stream)
 	if place == callOpensBlock {
 		ds.Blocks = append(ds.Blocks, stream)
@@ -5352,7 +5409,15 @@ func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string)
 // is identical to the previous one is skipped, so the draft is not resent for
 // nothing.
 func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *Draft, canStop bool) error {
-	h := DraftBlocksContent(ds.Blocks)
+	blocks := ds.Blocks
+	if ds.Growth != nil {
+		// The growth of an open thought rides the draft below its content and above the footer the
+		// statusline laid: the tail is working text on its way to becoming a block, and the draft keeps
+		// one footer at the end. The tail is not one of the draft's Blocks, so the strip-and-recompose
+		// reads the content as it stands and the tail joins it in the push only.
+		blocks = statusLineFor(ctx, b, chatID).Refresh(append(StripStatusLine(ds.Blocks), ds.Growth))
+	}
+	h := DraftBlocksContent(blocks)
 	if h == ds.LastDraftHash {
 		// Identical content since last send; skip to avoid duplicate draft delivery.
 		return nil
@@ -5362,7 +5427,7 @@ func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *Draft, canStop bo
 	if err != nil {
 		return err
 	}
-	_, err = b.tg.SendRichMessageDraft(ctx, chatID, DraftID, RichMessage(ds.Blocks), canStop)
+	_, err = b.tg.SendRichMessageDraft(ctx, chatID, DraftID, RichMessage(blocks), canStop)
 	return err
 }
 

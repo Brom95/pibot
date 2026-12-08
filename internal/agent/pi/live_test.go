@@ -74,7 +74,7 @@ func (h *harness) answerFor(id, command string, auto func(string, string) string
 		if failed {
 			return `{"type":"response","id":"` + id + `","command":"get_state","success":false,"error":"the agent declined"}`
 		}
-		return `{"type":"response","id":"` + id + `","command":"get_state","success":true,"data":{"sessionId":"sess-1","sessionFile":"` + h.session + `","model":{"provider":"anthropic","id":"claude-sonnet-4-5","name":"Sonnet 4.5","reasoning":false,"contextWindow":200000}}}`
+		return `{"type":"response","id":"` + id + `","command":"get_state","success":true,"data":{"sessionId":"sess-1","sessionFile":"` + h.session + `","thinkingLevel":"medium","model":{"provider":"anthropic","id":"claude-sonnet-4-5","name":"Sonnet 4.5","reasoning":false,"contextWindow":200000}}}`
 	}
 	if command == "get_session_stats" {
 		return `{"type":"response","id":"` + id + `","command":"get_session_stats","success":true,"data":{"contextUsage":{"tokens":1234,"contextWindow":200000,"percent":0.6},"tokens":{"input":10,"output":4}}}`
@@ -324,11 +324,12 @@ func TestOneHarnessSaysWhatItsRunDidInTheOrderItSaidIt(t *testing.T) {
 	pipe.DeliverLine(`{"type":"compaction_start","reason":"manual"}`)
 	pipe.DeliverLine(`{"type":"agent_settled"}`)
 
-	arrived := door.waitFor(t, 9)
+	arrived := door.waitFor(t, 10)
 	kinds := kindsOf(arrived)
 	want := []agent.NoticeKind{
 		agent.NoticeBegins,
-		agent.NoticeWords, // the reasoning, closed by its end marker
+		agent.NoticeThoughtGrows, // the thought's growth, while the block is still open
+		agent.NoticeWords,        // the reasoning, closed by its end marker
 		agent.NoticeToolBegins,
 		agent.NoticeToolEnds,
 		agent.NoticeWords, // the answer, closed by its end marker
@@ -350,18 +351,21 @@ func TestOneHarnessSaysWhatItsRunDidInTheOrderItSaidIt(t *testing.T) {
 	// wrote, the finished tool call carries both halves of it, and the refusal names the thing that was
 	// asked for instead of pretending the request was nothing.
 	if b := arrived[1].notice.Block; b == nil || b.Kind != contract.BlockThinking || b.Text != "counting to three" {
+		t.Fatalf("the growth arrived as %+v: the open thought's raw text travels while the block is open", b)
+	}
+	if b := arrived[2].notice.Block; b == nil || b.Kind != contract.BlockThinking || b.Text != "counting to three" {
 		t.Fatalf("the reasoning arrived as %+v", b)
 	}
-	if b := arrived[3].notice.Block; b == nil || !b.ResultKnown || b.CallRef != "call-1" || !strings.Contains(b.ResultText, "file one") {
+	if b := arrived[4].notice.Block; b == nil || !b.ResultKnown || b.CallRef != "call-1" || !strings.Contains(b.ResultText, "file one") {
 		t.Fatalf("the finished tool call arrived as %+v: a result has to be paired onto the call it belongs to", b)
 	}
-	if b := arrived[4].notice.Block; b == nil || b.Kind != contract.BlockAnswer || b.Text != "done" {
+	if b := arrived[5].notice.Block; b == nil || b.Kind != contract.BlockAnswer || b.Text != "done" {
 		t.Fatalf("the answer arrived as %+v", b)
 	}
-	if got := arrived[6].notice.AskedFor; got != "setWidget" {
+	if got := arrived[7].notice.AskedFor; got != "setWidget" {
 		t.Fatalf("the uncarryable request named %q, want the method the agent actually asked with", got)
 	}
-	if b := arrived[7].notice.Block; b == nil || b.Report.Kind != contract.ReportContextCompacting {
+	if b := arrived[8].notice.Block; b == nil || b.Report.Kind != contract.ReportContextCompacting {
 		t.Fatalf("the compaction arrived as %+v", b)
 	}
 }
@@ -387,12 +391,12 @@ func TestTwoConversationsOfOneLauncherNeverShareARun(t *testing.T) {
 	(*got)[0].cli.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"thinking_end","contentIndex":0}}`)
 	(*got)[1].cli.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"thinking_end","contentIndex":0}}`)
 
-	first := one.waitFor(t, 2)
-	second := two.waitFor(t, 2)
-	if b := first[1].notice.Block; b == nil || !strings.Contains(b.Text, "left") {
+	first := one.waitFor(t, 3)
+	second := two.waitFor(t, 3)
+	if b := first[2].notice.Block; b == nil || !strings.Contains(b.Text, "left") {
 		t.Fatalf("the left conversation was told %+v", b)
 	}
-	if b := second[1].notice.Block; b == nil || !strings.Contains(b.Text, "right") {
+	if b := second[2].notice.Block; b == nil || !strings.Contains(b.Text, "right") {
 		t.Fatalf("the right conversation was told %+v", b)
 	}
 }

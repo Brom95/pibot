@@ -134,6 +134,30 @@ func (rs *RunStream) flush(idx int, kind string) (contract.Block, bool) {
 	}
 }
 
+// ThoughtGrowth reports the accumulated raw text of the thinking block the event's delta just
+// fed, while that block is still open. It answers for a thinking delta only: an end marker closes the
+// block and is the finished block's news to carry, a text delta is the answer's growth and stays out of
+// this report (the reader scoped the change to thoughts on 2026-12-08), and a delta that left no open
+// thinking block holding text answers nothing. The text is raw by the reader's word: the decoration of
+// the block is the history's business, and the growth is what a waiting reader is owed meanwhile.
+func (rs *RunStream) ThoughtGrowth(ev map[string]any) (string, bool) {
+	ame, _ := ev["assistantMessageEvent"].(map[string]any)
+	if ame == nil || !typeIs(ame["type"], "thinking_delta") {
+		return "", false
+	}
+	idx := contentIndex(ame["contentIndex"])
+	if idx < 0 {
+		return "", false
+	}
+	rs.mu.Lock()
+	blob, open := rs.blobs[idx]
+	rs.mu.Unlock()
+	if !open || blob.kind != streamThinkingKind || strings.TrimSpace(blob.text) == "" {
+		return "", false
+	}
+	return blob.text, true
+}
+
 // ToolStarted records one tool action the run performed, in arrival order, so the
 // run's tool ledger is the run's own record rather than a counter the centre keeps
 // beside it.

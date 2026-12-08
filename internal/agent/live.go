@@ -121,6 +121,14 @@ const (
 	// sentence would be showing the agent's drafts as its answers.
 	NoticeWords NoticeKind = "words"
 
+	// NoticeThoughtGrows carries the accumulated raw text of a thinking block that is still being written.
+	// The growth is a fact this side can see and nowhere else: the block itself closes once, at its end
+	// marker, and NoticeWords carries only what has closed. A centre that waited for the close would show a
+	// reader nothing for the whole of a long thought (the reader's request of 2026-12-08), so the growth
+	// travels as it arrives - raw, because the pace and the showing are the centre's and the interface's
+	// decisions, not this side's.
+	NoticeThoughtGrows NoticeKind = "thought_grows"
+
 	// NoticeToolBegins carries one tool call the agent started.
 	NoticeToolBegins NoticeKind = "tool_begins"
 

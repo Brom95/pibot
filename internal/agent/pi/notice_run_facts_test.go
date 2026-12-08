@@ -228,9 +228,12 @@ func TestANewTurnStartsANewReconstructionOfWhatTheAgentWrote(t *testing.T) {
 	pipe.DeliverLine(`{"type":"agent_start"}`)
 	pipe.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"the first turn"}}`)
 	pipe.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"thinking_end","contentIndex":0}}`)
-	first := door.waitFor(t, 2)
-	if first[1].notice.Kind != agent.NoticeWords || first[1].notice.Block.Text != "the first turn" {
-		t.Fatalf("the first turn produced %+v", first[1].notice)
+	first := door.waitFor(t, 3)
+	if first[1].notice.Kind != agent.NoticeThoughtGrows || first[1].notice.Block.Text != "the first turn" {
+		t.Fatalf("the first turn's growth arrived as %+v: the open thought travels while it is being written", first[1].notice)
+	}
+	if first[2].notice.Kind != agent.NoticeWords || first[2].notice.Block.Text != "the first turn" {
+		t.Fatalf("the first turn produced %+v", first[2].notice)
 	}
 
 	// The second turn opens, and a stray end marker for a block this turn never wrote arrives. It completes
@@ -238,16 +241,16 @@ func TestANewTurnStartsANewReconstructionOfWhatTheAgentWrote(t *testing.T) {
 	// wrote during this run.
 	pipe.DeliverLine(`{"type":"agent_start"}`)
 	pipe.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"thinking_end","contentIndex":0}}`)
-	second := door.waitFor(t, 3)
-	if got := kindsOf(second[2:]); len(got) != 1 || got[0] != agent.NoticeBegins {
+	second := door.waitFor(t, 4)
+	if got := kindsOf(second[3:]); len(got) != 1 || got[0] != agent.NoticeBegins {
 		t.Fatalf("after the second turn began the notices were %v: a marker for a block this turn never opened completes nothing", got)
 	}
 
 	// And the answer the second turn writes is its own, with nothing of the first run in it.
 	pipe.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":"the second turn"}}`)
 	pipe.DeliverLine(`{"type":"message_update","assistantMessageEvent":{"type":"text_end","contentIndex":1}}`)
-	words := door.waitFor(t, 4)
-	last := words[3].notice
+	words := door.waitFor(t, 5)
+	last := words[4].notice
 	if last.Kind != agent.NoticeWords || last.Block.Kind != contract.BlockAnswer || last.Block.Text != "the second turn" {
 		t.Fatalf("the second turn's answer arrived as %+v", last)
 	}

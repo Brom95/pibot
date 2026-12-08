@@ -646,6 +646,21 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 		},
 	})
 
+	// The thought's growth crossed to the bus while its block was still open, ahead of the
+	// finished block (the-growing-thought-reaches-the-draft-before-it-finishes).
+	var growthEv contract.Event
+	select {
+	case growthEv = <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for the thought's growth event")
+	}
+	if growthEv.Kind != contract.RunBlockGrowth {
+		t.Fatalf("expected run_block_growth, got %v", growthEv.Kind)
+	}
+	if growthEv.Block == nil || growthEv.Block.Text != "Let me think this through." {
+		t.Fatalf("the growth carried %+v, want the open thought's raw text", growthEv.Block)
+	}
+
 	// The live stream delivered thinking, tool, and answer blocks in arrival
 	// order; collect them before the final answer heading arrives.
 	for i := 0; i < 3; i++ {

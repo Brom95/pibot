@@ -15,6 +15,12 @@ const (
 	RunStart EventKind = "run_start"
 	// RunBlock carries one interim unit of the run's output.
 	RunBlock EventKind = "run_block"
+	// RunBlockGrowth carries the accumulated raw text of a thinking block that is still being written.
+	// It is not a RunBlock: the growth is the working text on its way to becoming a block, and an
+	// interface shows it in the live draft without ever counting it as a delivery of the block it grows
+	// into (the reader's request of 2026-12-08: the growth arrives fast, raw, while the decoration travels
+	// in the blocks that go into history).
+	RunBlockGrowth EventKind = "run_block_growth"
 	// RunEnd reports that the run finished and what it produced.
 	RunEnd EventKind = "run_end"
 	// RunError reports that the run failed. It is a first-class kind, not a RunEnd with
