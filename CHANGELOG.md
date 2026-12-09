@@ -5,6 +5,26 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.5.0] - 2026-12-09
+
+### Added
+
+- **A link is navigable wherever it leads.** A link is classified by where it resolves: a link to a
+  directory is a directory control and its press walks into it, on both the file screen and the
+  project-choice screen. Navigation works through links leading outside the project as well, the way
+  the picker has always walked anywhere. The ban on sending files outside the project stays: a file a
+  link leads outside the project carries no sendable control, the listing and the send keep one rule,
+  and a press naming a directory above the project stays refused.
+
+### Changed
+
+- **The directory screens sort their entries in one alphabetical order.** The file listing and the
+  project-choice screen answer the entries of a directory in one alphabetical order by name,
+  directories and files together, without case counting - the order a reader reads names in - before
+  any page is cut. The project-choice screen answers the same directories in the same order.
+
+[1.5.0]: https://github.com/Brom95/pibot/releases/tag/v1.5.0
+
 ## [1.4.0] - 2026-12-09
 
 ### Added
