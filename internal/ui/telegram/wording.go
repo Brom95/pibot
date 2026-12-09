@@ -313,9 +313,9 @@ const (
 	PositionButtonFooter Code = "position-button-footer"
 	// The navigation labels of the start, project and session menus. Each is a button a reader
 	// presses, so each is a sentence this table owns even though the action behind it is the centre's.
-	MenuNewSession  Code = "menu-new-session"
-	MenuProjects    Code = "menu-projects"
-	MenuSettings    Code = "menu-settings"
+	MenuNewSession Code = "menu-new-session"
+	MenuProjects   Code = "menu-projects"
+	MenuSettings   Code = "menu-settings"
 	// MenuManagement is the control the start screen carries in place of the Last working session
 	// button and the two emergency controls (the-start-menu-points-at-the-project-and-hides-management,
 	// the reader's word of 2026-12-09): it opens the management submenu, which carries the two doors.
@@ -327,11 +327,20 @@ const (
 	// the one that gets pressed in time.
 	MenuStopRun   Code = "menu-stop-run"
 	MenuRebootNow Code = "menu-reboot-now"
-	ProjectAdd    Code = "project-add"
-	DirChoose     Code = "dir-choose"
-	DirCreate     Code = "dir-create"
-	DirUp         Code = "dir-up"
-	FileListing   Code = "file-listing"
+	// MenuUpdate is the management submenu's control for checking GitHub for the latest release and
+	// installing it when fresher (the-update-button-installs-the-latest-release-from-github).
+	MenuUpdate Code = "menu-update"
+	// The update button's answers, added by the-update-button-installs-the-latest-release-from-github.
+	UpdateAlreadyLatest   Code = "update-already-latest"
+	UpdateInstalled       Code = "update-installed"
+	UpdateInstalledNoDoor Code = "update-installed-no-door"
+	UpdateCheckFailed     Code = "update-check-failed"
+	UpdateInstallFailed   Code = "update-install-failed"
+	ProjectAdd            Code = "project-add"
+	DirChoose             Code = "dir-choose"
+	DirCreate             Code = "dir-create"
+	DirUp                 Code = "dir-up"
+	FileListing           Code = "file-listing"
 	// FileNoProject is the answer to the file command from a chat that works in no project (row 2.3 of
 	// files-travel-between-the-chat-and-the-project). It is a sentence about the chat's own state, not a
 	// complaint about a directory: the bridge never had a directory to read.
@@ -544,6 +553,12 @@ var sentences = map[Code]string{
 	MenuManagement:               "🛠 Management",
 	MenuStopRun:                  "🛑 Stop",
 	MenuRebootNow:                "♻️ Reboot now",
+	MenuUpdate:                   "⬆️ Update",
+	UpdateAlreadyLatest:          "The latest release is %s; this service is already on it or newer.",
+	UpdateInstalled:              "Installed the latest release %s; the service is coming back up on it.",
+	UpdateInstalledNoDoor:        "The latest release %s is in place; this bridge holds no door a restart can be issued through, so the service runs the fresh release only after a restart.",
+	UpdateCheckFailed:            "Could not check GitHub for the latest release: ",
+	UpdateInstallFailed:          "Could not install the fresh release: ",
 	ProjectAdd:                   "🆕 Add project",
 	DirChoose:                    "Choose current directory",
 	DirCreate:                    "🆕 Create new dir",

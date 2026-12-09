@@ -187,9 +187,10 @@ A menu control that changes state SHALL carry that state in its label as a mark:
 
 ### Requirement: The start screen hides the emergency controls in a management submenu
 
-The start screen SHALL carry one Management control in place of the Stop and Reboot controls, and
-the submenu that control opens SHALL carry Stop, Reboot now and Back - one control per row, the
-column the reader chose. The emergency controls leave the start screen; their handlers are unchanged.
+The start screen SHALL carry one Management control in place of the Stop and Reboot controls, and the
+submenu that control opens SHALL carry the Update control, Stop, Reboot now and Back - one control per
+row, the column the reader chose. The emergency controls leave the start screen; their handlers are
+unchanged.
 
 #### Scenario: The start screen carries the Management control
 
@@ -201,6 +202,12 @@ column the reader chose. The emergency controls leave the start screen; their ha
 - **WHEN** a press opens the management submenu
 - **THEN** the submenu carries Stop, Reboot now and Back, each on its own row
 - **AND** a press on Stop or Reboot now takes the reader where the control has always taken him
+
+#### Scenario: The management submenu carries the update control
+
+- **WHEN** a press opens the management submenu
+- **THEN** the submenu carries the Update control on its own row
+- **AND** a press on it checks GitHub for the latest release and installs it when fresher
 
 #### Scenario: The way back
 

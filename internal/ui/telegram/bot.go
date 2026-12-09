@@ -246,6 +246,13 @@ type Bot struct {
 	// it: a bridge that held the spawner would be a bridge able to escape its own service unit. The
 	// centre's held request is issued through this door and no other.
 	restartDoor agent.RestartDoor
+	// updates is the seam the update button asks: GitHub answers it in the running program, and a
+	// test answers it itself. Nil selects GitHub.
+	updates updateSource
+	// replacer is the door the composition root hands the bridge to put a fresh release in place of
+	// the artifact the service runs from. The bridge prepares the fresh binary but never renames its
+	// own artifact - that move is the door's, the way the restart is. Nil until the root hands it.
+	replacer ArtifactReplacer
 	// drainTimeout bounds how long a drain waits for a run in flight. Zero selects
 	// defaultDrainTimeout.
 	drainTimeout time.Duration
@@ -2822,6 +2829,8 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.stopRun(ctx, cb.Message.Chat.ID)
 	case "reboot":
 		return b.handleRebootCommand(ctx, cb.Message.Chat.ID)
+	case "update":
+		return b.handleUpdatePress(ctx, cb.Message.Chat.ID)
 	}
 	return nil
 }
@@ -3733,6 +3742,7 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 // and-hides-management, the reader's word of 2026-12-09).
 func (b *Bot) managementMenuRows() []Row {
 	return []Row{
+		Row{Button{Text: Sentence(MenuUpdate), CallbackData: UpdateActionCallback(), StylePrimary: false}},
 		Row{Button{Text: Sentence(MenuStopRun), CallbackData: StopActionCallback(), StylePrimary: false}},
 		Row{Button{Text: Sentence(MenuRebootNow), CallbackData: RebootActionCallback(), StylePrimary: false}},
 		Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenManagement), StylePrimary: true}},

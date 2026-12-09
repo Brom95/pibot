@@ -114,6 +114,11 @@ func (b *Bot) SetDrainWindow(window manager.DrainWindow) {
 // when a restart is asked for.
 func (b *Bot) SetRestartDoor(door agent.RestartDoor) { b.restartDoor = door }
 
+// SetArtifactReplacer hands this bridge the door that puts a fresh release in place of the artifact
+// the service runs from. The composition root wires it; a bridge nobody wired stays able to check for
+// an update, and says so when an install is asked for, because the replace is the door's step.
+func (b *Bot) SetArtifactReplacer(replacer ArtifactReplacer) { b.replacer = replacer }
+
 // BeginDrain requests a graceful restart: the poll loop stops fetching, and the centre spends the
 // window on whatever is still in flight. It is idempotent, so a repeated signal cannot start a second
 // drain.

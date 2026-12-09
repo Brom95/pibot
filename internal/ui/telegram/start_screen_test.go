@@ -60,12 +60,12 @@ func TestTheStartScreenHidesTheEmergencyControlsAndTheLastSessionButton(t *testi
 		t.Fatalf("the start screen carries %d management controls, want exactly one", management)
 	}
 
-	// The submenu carries the two doors and the way back, one control per row.
+	// The submenu carries the update control, the two doors and the way back, one control per row.
 	sub := b.managementMenuRows()
 	if len(sub) > MaxRows {
 		t.Fatalf("the management submenu grew past the row ceiling: %d rows, ceiling %d", len(sub), MaxRows)
 	}
-	want := []string{StopActionCallback(), RebootActionCallback(), BackCallback(ScreenManagement)}
+	want := []string{UpdateActionCallback(), StopActionCallback(), RebootActionCallback(), BackCallback(ScreenManagement)}
 	for i, row := range sub {
 		if len(row) != 1 {
 			t.Fatalf("management submenu row %d carries %d controls; a menu row carries one", i, len(row))

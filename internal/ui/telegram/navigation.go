@@ -14,7 +14,7 @@ const (
 	// the way back (the-start-menu-points-at-the-project-and-hides-management, the reader's word of
 	// 2026-12-09).
 	ScreenManagement = ScreenKind("management")
-	ScreenDetail   = ScreenKind("detail")
+	ScreenDetail     = ScreenKind("detail")
 	// ScreenFileListing is the file listing of files-travel-between-the-chat-and-the-project. The identity is
 	// the one the centre names in ScreenIDs, and the paging controls of the listing carry it: the screen the
 	// reader is on is what his page control has to name.
@@ -122,6 +122,12 @@ func FilePutActionCallback(key string) string {
 // LastActionCallback builds the last working session callback.
 func LastActionCallback() string {
 	return "nav:action:last"
+}
+
+// UpdateActionCallback builds the update control's callback: a nav:action press like every control
+// this interface owns (the-update-button-installs-the-latest-release-from-github).
+func UpdateActionCallback() string {
+	return "nav:action:update"
 }
 
 // StopActionCallback builds the reader's control that ends the run in flight, and RebootActionCallback

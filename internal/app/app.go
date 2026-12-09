@@ -396,6 +396,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	window := drainWindowFromEnvironment(os.Getenv)
 	log.Printf("pibot: %s", fact)
 	bridge.SetRestartDoor(restartDoorFor(fact))
+	bridge.SetArtifactReplacer(osArtifactReplacer{})
 	bridge.SetDrainWindow(window)
 
 	d := &Daemon{bridge: bridge, runner: bridge, window: window, fact: fact}
