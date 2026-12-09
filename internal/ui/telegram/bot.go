@@ -271,7 +271,6 @@ type Bot struct {
 }
 
 const (
-	startMenuText     = "# Help\n\n## Commands\n\n**/start** - start menu\n**/new** - new session\n**/stop** - stop\n**/status** - status\n**/compact** - compaction\n**/thinking** - reasoning level\n**/dir** \u003cpath\u003e - working directory\n**/info** - working dir and binary version\n**/logs** - logs tail"
 	selectProjectText = "Select project:"
 	selectDirText     = "Select or create project directory:"
 )
@@ -2214,6 +2213,18 @@ func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMa
 	return nil
 }
 
+// startMenuText is the pure half of the start screen's text: the project the chat is bound to,
+// named by its short name beside the full path, or the fact that the chat is bound to no project.
+// The command help list that stood here until 2026-12-09 left the screen at the reader's word
+// (the-start-menu-points-at-the-project-and-hides-management): the commands stand in Telegram's own
+// command menu, which the bridge sets with their descriptions.
+func startMenuText(project string) string {
+	if project == "" {
+		return "Project: none"
+	}
+	return "Project: " + ProjectName(project) + " (" + project + ")"
+}
+
 // StartScreenRows returns the rows for the Telegram start screen menu.
 func (b *Bot) StartScreenRows(chatID int64) []Row {
 	dir := b.CurrentProject(chatID)
@@ -2223,16 +2234,12 @@ func (b *Bot) StartScreenRows(chatID int64) []Row {
 	rows := []Row{
 		Row{Button{Text: Sentence(MenuNewSession), CallbackData: NewActionCallback(b.dirKeys().KeyFor(dir)), StylePrimary: true}},
 		Row{Button{Text: Sentence(MenuProjects), CallbackData: ProjectsListCallback(), StylePrimary: true}},
-		Row{Button{Text: Sentence(MenuLastSession), CallbackData: LastActionCallback(), StylePrimary: true}},
 		Row{Button{Text: Sentence(MenuSettings), CallbackData: ForwardCallback(ScreenDetail, ""), StylePrimary: true}},
-		// The two emergency controls, each on its own row, at the end of the column. They were packed side by
-		// side until 2026-11-14, on the argument that the difference between stopping a run and restarting the
-		// daemon then reads with one glance. The Master chose the column over that (change
-		// every-menu-redrawn-in-its-message, decision 4: «packing two or three narrow controls per row to keep
-		// the count» is what he said no to), and these two sit last in the column for the same reason they sat
-		// last in the row: nothing on this screen that sets something up comes after them.
-		Row{Button{Text: Sentence(MenuStopRun), CallbackData: StopActionCallback(), StylePrimary: false}},
-		Row{Button{Text: Sentence(MenuRebootNow), CallbackData: RebootActionCallback(), StylePrimary: false}},
+		// The management control stands where the Last working session button and the two emergency
+		// controls stood until 2026-12-09: the reader hid the emergency controls in a management
+		// submenu and took the last-session button off the screen (the-start-menu-points-at-the-
+		// project-and-hides-management). One control per row, the column the reader chose.
+		Row{Button{Text: Sentence(MenuManagement), CallbackData: ForwardCallback(ScreenManagement, ""), StylePrimary: true}},
 	}
 	return rows
 }
@@ -2623,6 +2630,8 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 			return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1, cb)
 		case ScreenManage:
 			return b.SendManageMenu(ctx, cb.Message.Chat.ID, n.ID, cb)
+		case ScreenManagement:
+			return b.SendManagementMenu(ctx, cb.Message.Chat.ID, cb)
 		case ScreenDetail:
 			return b.SendDetailMenu(ctx, cb.Message.Chat.ID, cb)
 		}
@@ -2955,7 +2964,7 @@ func (b *Bot) editToDetailMenu(ctx context.Context, cb *telegram.TelegramCallbac
 }
 
 func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
-	return b.drawMenuScreen(ctx, cb, cb.Message.Chat.ID, startMenuText, b.StartScreenRows(cb.Message.Chat.ID))
+	return b.drawMenuScreen(ctx, cb, cb.Message.Chat.ID, startMenuText(b.CurrentProject(cb.Message.Chat.ID)), b.StartScreenRows(cb.Message.Chat.ID))
 }
 
 // handleDetailCallback routes the start-screen settings menu. "menu" reopens the
@@ -3718,6 +3727,23 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Session opened.", "", nil)
 }
 
+// managementMenuRows builds the management submenu of the start screen: the two emergency
+// controls and the way back, one control per row. The callbacks are the ones their handlers have
+// always taken - only the screen that offers them changed (the-start-menu-points-at-the-project-
+// and-hides-management, the reader's word of 2026-12-09).
+func (b *Bot) managementMenuRows() []Row {
+	return []Row{
+		Row{Button{Text: Sentence(MenuStopRun), CallbackData: StopActionCallback(), StylePrimary: false}},
+		Row{Button{Text: Sentence(MenuRebootNow), CallbackData: RebootActionCallback(), StylePrimary: false}},
+		Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenManagement), StylePrimary: true}},
+	}
+}
+
+// SendManagementMenu draws the management submenu of the start screen.
+func (b *Bot) SendManagementMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
+	return b.drawMenuScreen(ctx, cb, chatID, "Management:", b.managementMenuRows())
+}
+
 // manageMenuKeyboard builds the project management menu keyboard.
 func (b *Bot) manageMenuRows(index int) []Row {
 	rows := []Row{
@@ -4300,10 +4326,11 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		// that difference is the whole reason it is a separate command rather than a flag on one.
 		return b.handleRebootCommand(ctx, msg.Chat.ID)
 	case "start", "help":
-		err := b.SendRichMenu(ctx, msg.Chat.ID, startMenuText, b.StartScreenRows(msg.Chat.ID))
+		text := startMenuText(b.CurrentProject(msg.Chat.ID))
+		err := b.SendRichMenu(ctx, msg.Chat.ID, text, b.StartScreenRows(msg.Chat.ID))
 		if err != nil {
 			log.Printf("pibot: /start SendRichMenu ERROR: %v", err)
-			return b.Send(ctx, msg.Chat.ID, startMenuText+"\n[ERROR: "+err.Error()+"]")
+			return b.Send(ctx, msg.Chat.ID, text+"\n[ERROR: "+err.Error()+"]")
 		}
 		return nil
 	case "new":

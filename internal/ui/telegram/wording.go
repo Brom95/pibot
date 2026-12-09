@@ -315,8 +315,11 @@ const (
 	// presses, so each is a sentence this table owns even though the action behind it is the centre's.
 	MenuNewSession  Code = "menu-new-session"
 	MenuProjects    Code = "menu-projects"
-	MenuLastSession Code = "menu-last-session"
 	MenuSettings    Code = "menu-settings"
+	// MenuManagement is the control the start screen carries in place of the Last working session
+	// button and the two emergency controls (the-start-menu-points-at-the-project-and-hides-management,
+	// the reader's word of 2026-12-09): it opens the management submenu, which carries the two doors.
+	MenuManagement Code = "menu-management"
 	// The two emergency controls of the start screen, added by emergency-stop-for-runs row 8. They are
 	// words for the same two requests the reader can type as /stop and /reboot, and they are kept as
 	// codes of their own because the button has less room than a sentence does: "Stop the run" on a
@@ -537,8 +540,8 @@ var sentences = map[Code]string{
 	PositionButtonHeader:  "Header", PositionButtonFooter: "Footer",
 	MenuNewSession:               "🚀 New session",
 	MenuProjects:                 "🗂 Projects",
-	MenuLastSession:              "🕐 Last working session",
 	MenuSettings:                 "⚙️ Settings",
+	MenuManagement:               "🛠 Management",
 	MenuStopRun:                  "🛑 Stop",
 	MenuRebootNow:                "♻️ Reboot now",
 	ProjectAdd:                   "🆕 Add project",

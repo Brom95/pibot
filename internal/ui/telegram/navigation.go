@@ -10,6 +10,10 @@ const (
 	ScreenProjects = ScreenKind("projects")
 	ScreenSessions = ScreenKind("sessions")
 	ScreenManage   = ScreenKind("manage")
+	// ScreenManagement is the management submenu of the start screen: the two emergency controls and
+	// the way back (the-start-menu-points-at-the-project-and-hides-management, the reader's word of
+	// 2026-12-09).
+	ScreenManagement = ScreenKind("management")
 	ScreenDetail   = ScreenKind("detail")
 	// ScreenFileListing is the file listing of files-travel-between-the-chat-and-the-project. The identity is
 	// the one the centre names in ScreenIDs, and the paging controls of the listing carry it: the screen the

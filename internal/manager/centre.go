@@ -140,6 +140,7 @@ func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Men
 func ScreenIDs() []string {
 	return []string{
 		"start", "projects", "manage-project", "dir-browser", "sessions",
+		"management",
 		"file-listing",
 		"detail", "detail-stream",
 		"statusline", "statusline-element", "cadence", "harness",
@@ -207,11 +208,13 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 			// search path the interface reads for itself - and writes the tap back through the settings
 			// store, so nothing this centre holds excludes the view.
 
-		case "start", "dir-browser":
+		case "start", "dir-browser", "management":
 			// Nothing this centre holds excludes these. Browsing a directory is a walk of the
 			// filesystem the deployment allows, and the start view is where a reader who has bound
 			// nothing at all still lands; a centre that claimed either closed would be naming a
-			// condition it does not own.
+			// condition it does not own. The management view is the submenu the start screen's
+			// management control opens (the-start-menu-points-at-the-project-and-hides-management): it
+			// carries the emergency controls and the way back, and nothing here gates them.
 		case "file-listing":
 			// The file listing of files-travel-between-the-chat-and-the-project is drawn from the directory the
 			// conversation works in, which is state this centre holds (row 2.3 of that change): a conversation

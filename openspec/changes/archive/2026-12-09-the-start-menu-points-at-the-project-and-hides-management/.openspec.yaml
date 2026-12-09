@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-09
+goal: "From the /start menu: hide the stop and reboot items in a management
+  submenu; replace the start menu hint text with information about the current
+  project; remove the Last working session button. - reader, 2026-12-09"

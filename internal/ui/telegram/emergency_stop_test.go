@@ -272,14 +272,31 @@ func TestAStopNoticeCountsTheQuestionsTheStopClosed(t *testing.T) {
 // reader is looking at when the run is not answering, because that is the only moment he looks for them.
 // They sit side by side in one row: two doors, one row, and the screen's own row ceiling is what holds it.
 func TestTheStartScreenCarriesBothEmergencyControls(t *testing.T) {
+	// Updated by the reader's word of 2026-12-09 (the-start-menu-points-at-the-project-and-hides-
+	// management): the doors hide in the management submenu. The start screen carries neither control,
+	// and the submenu carries both with the way back - one control per row, the column the reader chose.
 	b := &Bot{cfg: &Settings{WorkingDir: "/tmp/some-project"}, tg: &fakeTransport{}}
-	keyboard := b.StartScreenKeyboard(42)
+	startKeyboard := b.StartScreenKeyboard(42)
+	startRows, ok := startKeyboard["inline_keyboard"].([][]map[string]any)
+	if !ok {
+		t.Fatalf("the start screen produced no keyboard: %v", startKeyboard["inline_keyboard"])
+	}
+	for _, row := range startRows {
+		for _, btn := range row {
+			text, _ := btn["text"].(string)
+			if text == Sentence(MenuStopRun) || text == Sentence(MenuRebootNow) {
+				t.Fatalf("the start screen still carries an emergency control: %q", text)
+			}
+		}
+	}
+
+	keyboard := b.keyboard(b.managementMenuRows())
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {
-		t.Fatalf("the start screen produced no keyboard: %v", keyboard["inline_keyboard"])
+		t.Fatalf("the management submenu produced no keyboard: %v", keyboard["inline_keyboard"])
 	}
 	if len(rows) > MaxRows {
-		t.Fatalf("the start screen grew past the row ceiling: %d rows, ceiling %d", len(rows), MaxRows)
+		t.Fatalf("the management submenu grew past the row ceiling: %d rows, ceiling %d", len(rows), MaxRows)
 	}
 
 	want := map[string]string{
@@ -288,41 +305,30 @@ func TestTheStartScreenCarriesBothEmergencyControls(t *testing.T) {
 	}
 	found := map[string]string{}
 	for _, row := range rows {
-		for _, btn := range row {
-			text, _ := btn["text"].(string)
-			cb, _ := btn["callback_data"].(string)
-			if _, ok := want[text]; ok {
-				found[text] = cb
-			}
+		if len(row) != 1 {
+			t.Fatalf("a management submenu row carries more than one control; a menu row carries one")
+		}
+		text, _ := row[0]["text"].(string)
+		cb, _ := row[0]["callback_data"].(string)
+		if _, ok := want[text]; ok {
+			found[text] = cb
 		}
 	}
 	for text, wantCB := range want {
 		got, ok := found[text]
 		if !ok {
-			t.Fatalf("the start screen carries no %q control", text)
+			t.Fatalf("the management submenu carries no %q control", text)
 		}
 		if got != wantCB {
 			t.Fatalf("%q answers with %q, want %q", text, got, wantCB)
 		}
 	}
 
-	// Each control on its own row, and the two sit last in the column. They were one row of two controls until
-	// 2026-11-14, on the argument that a reader in front of a run that will not end should find both doors where
-	// he is already looking. The Master chose the column over that packing (change every-menu-redrawn-in-its-
-	// message, decision 4), and the doors are still the last thing on the screen: what a reader reaches for in a
-	// hurry is now two rows down instead of one row wide.
-	last := -1
-	for i, row := range rows {
-		if len(row) != 1 {
-			t.Fatalf("row %d of the start screen carries %d controls; a menu row carries one", i, len(row))
-		}
-		text, _ := row[0]["text"].(string)
-		if text == Sentence(MenuStopRun) || text == Sentence(MenuRebootNow) {
-			last = i
-		}
-	}
-	if last != len(rows)-1 {
-		t.Fatalf("the emergency controls are not the end of the column: %v", keyboard["inline_keyboard"])
+	// The way back sits last, as every submenu's does.
+	lastRow := rows[len(rows)-1]
+	lastText, _ := lastRow[0]["text"].(string)
+	if lastText != Sentence(BackShort) {
+		t.Fatalf("the management submenu's last row is %q, want the way back", lastText)
 	}
 }
 

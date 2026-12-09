@@ -17,6 +17,7 @@ import (
 // what the layer-boundaries spec allows, and why Screens answers ui.View rather than ui.Screen.
 var screenEntryPoints = map[string]string{
 	"editToStartMenu":           "start",
+	"SendManagementMenu":        "management",
 	"SendProjectList":           "projects",
 	"editToProjectList":         "projects",
 	"SendManageMenu":            "manage-project",

@@ -61,12 +61,12 @@ func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
 	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 6 {
-		// Six rows, one control each: New session, Projects, Last working session, Settings, and the two
-		// emergency controls at the end of the column. The last two shared a row until the reader chose the
-		// column on 2026-11-14 (change every-menu-redrawn-in-its-message, decision 4), which is also why the
-		// budget this screen is checked against is ten rows and not five.
-		t.Fatalf("expected 6 keyboard rows, got %v", keyboard["inline_keyboard"])
+	if !ok || len(rows) != 4 {
+		// Four rows, one control each: New session, Projects, Settings, and the management control - the
+		// reader hid the emergency controls in the management submenu and took the Last working session
+		// button off the screen on 2026-12-09 (the-start-menu-points-at-the-project-and-hides-management).
+		// The budget this screen is checked against is ten rows.
+		t.Fatalf("expected 4 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
 	row := rows[0]
 	if len(row) != 1 {
@@ -173,7 +173,7 @@ func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
 	}
 }
 
-func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
+func TestHandleUpdateStartSendsStartScreen(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &Settings{}, tg: ft}
 
@@ -190,13 +190,13 @@ func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 		t.Fatalf("HandleUpdate: %v", err)
 	}
 	if len(ft.finalizes) != 1 {
-		t.Fatalf("expected the help screen to be delivered as one rich menu, got %d rich sends and %d plain sends", len(ft.finalizes), len(ft.sentTexts))
+		t.Fatalf("expected the start screen to be delivered as one rich menu, got %d rich sends and %d plain sends", len(ft.finalizes), len(ft.sentTexts))
 	}
-	if got := richFlatten(ft.finalizes[0].rm); !strings.Contains(got, "/start") {
-		t.Fatalf("expected the help reply to mention /start, got %q", got)
+	if got := richFlatten(ft.finalizes[0].rm); !strings.Contains(got, "Project") {
+		t.Fatalf("expected the start reply to name the project state, got %q", got)
 	}
 	if len(ft.plainSends) != 0 {
-		t.Fatalf("the help screen must not also go out as a plain message, got %v", ft.plainSends)
+		t.Fatalf("the start screen must not also go out as a plain message, got %v", ft.plainSends)
 	}
 }
 
@@ -738,7 +738,7 @@ func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
 	if len(ft.editedRich) != 1 {
 		t.Fatalf("expected one rich edit of the pressed message, got %d rich and %d plain edits", len(ft.editedRich), len(ft.editedTexts))
 	}
-	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "/start") {
+	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "Project") {
 		t.Fatalf("the back press must re-render the start menu, got %q", got)
 	}
 	if len(ft.editedRichMarkup[0]) == 0 {
@@ -795,13 +795,14 @@ func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 	if len(blocks) == 0 {
 		t.Fatalf("the start menu reached the pressed message with no blocks: %v", ft.editedRich[0])
 	}
-	// The funnel parses the menu's own markdown, so the heading the reader reads is a heading and the
-	// command names are bold; none of it reaches Telegram as raw MarkdownV2 to be escaped.
-	if blocks[0]["type"] != "heading" {
+	// The start screen's text names the current project as plain text (the reader took the command
+	// help list off the screen on 2026-12-09); it reaches Telegram as a paragraph, not as raw
+	// MarkdownV2 to be escaped.
+	if blocks[0]["type"] != "paragraph" {
 		t.Fatalf("expected the start menu to arrive as parsed blocks, got %v", blocks)
 	}
-	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "/start") {
-		t.Fatalf("the redrawd start menu lost its commands: %q", got)
+	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "Project") {
+		t.Fatalf("the redrawn start menu lost the project line: %q", got)
 	}
 	if len(ft.editedRichMarkup) != 1 || ft.editedRichMarkup[0]["inline_keyboard"] == nil {
 		t.Fatalf("expected the rich edit to carry the start menu keyboard, got %v", ft.editedRichMarkup)
@@ -1203,15 +1204,15 @@ func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 6 {
-		// Six, and that is inside this project's own row budget (MaxRows, ten rows of one control each).
-		// The two rows the last two are: the emergency row emergency-stop-for-runs added was one row of two
-		// controls while the budget was five, and it is two rows of one control each now.
-		t.Fatalf("expected 6 keyboard rows, got %v", keyboard["inline_keyboard"])
+	if !ok || len(rows) != 4 {
+		// Four, and that is inside this project's own row budget (MaxRows, ten rows of one control each):
+		// New session, Projects, Settings, the management control (the reader hid the emergency controls
+		// in the management submenu on 2026-12-09).
+		t.Fatalf("expected 4 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
-	settings := rows[3]
+	settings := rows[2]
 	if len(settings) != 1 {
-		t.Fatalf("expected settings row with 1 button, got %v", rows[3])
+		t.Fatalf("expected settings row with 1 button, got %v", rows[2])
 	}
 	btn := settings[0]
 	if cd, ok := btn["callback_data"].(string); !ok || !strings.HasPrefix(cd, "nav:forward:detail:") {
