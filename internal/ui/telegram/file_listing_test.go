@@ -70,7 +70,10 @@ func TestFileListingNamesEveryEntryAndCarriesItsSize(t *testing.T) {
 
 	rows, _ := filesListing(t, dir)
 	labels := buttonLabels(rows)
-	wanted := []string{Folder("sub"), "alpha.txt 3 B", "zero.bin 0 B"}
+	// One alphabetical list, directories and files together (row 1.1 of
+	// the-directory-screens-sort-alphabetically-and-follow-symlinks): alpha.txt, sub, zero.bin - the subdirectory
+	// stands where its name falls, not before the files.
+	wanted := []string{"alpha.txt 3 B", Folder("sub"), "zero.bin 0 B"}
 	if len(labels) < len(wanted) {
 		t.Fatalf("the listing carried %d control(s) %v, want at least the three entries %v", len(labels), labels, wanted)
 	}

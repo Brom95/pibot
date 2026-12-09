@@ -1,0 +1,62 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/directory_screen_one_walk_test.go"
+      ],
+      "notes": []
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": []
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/file_listing_back_test.go"
+      ],
+      "notes": []
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/file_send_containment_test.go"
+      ],
+      "notes": []
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/file_listing.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": []
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T08:16:15Z",
+      "set_by": "the reader",
+      "reason": "«В списке выбора файла/директории они должны быть отсортированы по алфавиту и позволять переходы по символическим ссылкам» — and on the scope question he tapped «По любым ссылкам»: переходы появятся и по ссылкам, ведущим за пределы проекта; запрет отправки файлов вне проекта остаётся на месте."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «В списке выбора файла/директории они должны быть отсортированы по алфавиту и позволять переходы по символическим ссылкам» — and on the scope question he tapped «По любым ссылкам»: переходы появятся и по ссылкам, ведущим за пределы проекта; запрет отправки файлов вне проекта остаётся на месте.",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T08:16:15Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

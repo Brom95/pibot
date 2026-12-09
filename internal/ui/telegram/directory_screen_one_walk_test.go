@@ -16,7 +16,8 @@ import (
 )
 
 // directoryFixtureWith makes a directory holding dirs subdirectories named d01... and files named f01..., and answers
-// the names in the order the bridge's own sortDirs puts them.
+// the names in alphabetical order - the one order both directory screens now answer in (row 1.1 of
+// the-directory-screens-sort-alphabetically-and-follow-symlinks).
 func directoryFixtureWith(t *testing.T, dirs, files int) (string, []string, []string) {
 	t.Helper()
 	root := t.TempDir()
@@ -287,5 +288,41 @@ func TestFileScreenBelowItsProjectRootPaysForItsOwnRow(t *testing.T) {
 		len(secondRows), DirectoryMaxRows, len(listedEntries(t, secondRows, b)))
 	if len(secondRows) > DirectoryMaxRows {
 		t.Fatalf("the second page of a file listing below its project root puts %d rows on a keyboard that carries %d: the row for the parent was counted only after the page was cut", len(secondRows), DirectoryMaxRows)
+	}
+}
+
+// TestDirectoryScreensAnswerOneAlphabeticalList is the order the reader asked for on 2026-12-09: «В списке выбора файла/директории они должны
+// быть отсортированы по алфавиту». The entries of one directory come in one alphabetical list, directories and files together, and the order
+// reads names the way a reader reads them - without case counting, because byte order puts every uppercase name before every lowercase one.
+// The project-choice screen answers the same directories in the same order.
+func TestDirectoryScreensAnswerOneAlphabeticalList(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"Beta-dir", "gamma-dir"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatalf("cannot make the fixture directory %q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"alpha.txt", "zeta.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("x"), 0o644); err != nil {
+			t.Fatalf("cannot write the fixture file %q: %v", name, err)
+		}
+	}
+	b, ft := listingBot(t, root)
+
+	if err := b.SendFileListing(context.Background(), 42, root, nil); err != nil {
+		t.Fatalf("the file listing failed: %v", err)
+	}
+	got := strings.Join(listedEntries(t, sentListingKeyboard(t, ft), b), ",")
+	want := "alpha.txt,Beta-dir,gamma-dir,zeta.txt"
+	if got != want {
+		t.Fatalf("the file screen does not answer the fixture in one alphabetical order: wanted %q, got %q", want, got)
+	}
+
+	if err := b.SendDirBrowser(context.Background(), 42, root, nil); err != nil {
+		t.Fatalf("the project browser failed: %v", err)
+	}
+	dirs := strings.Join(directoryOrder(t, sentListingKeyboard(t, ft), b, "dir"), ",")
+	if dirs != "Beta-dir,gamma-dir" {
+		t.Fatalf("the project browser does not answer the fixture's directories in the same order: wanted %q, got %q", "Beta-dir,gamma-dir", dirs)
 	}
 }

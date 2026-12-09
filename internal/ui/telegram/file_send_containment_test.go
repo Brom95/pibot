@@ -45,10 +45,12 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// TestALinkOutOfTheProjectIsNotOfferedAsSendable: the two links are named in the journal and carry no control,
-// because a control is a request the bridge will honour.
+// TestALinkOutOfTheProjectIsNotOfferedAsSendable: a file link out of the project carries no sendable control and
+// is named in the journal, because the send would refuse it. A directory link out of the project is offered as a
+// navigable control - the reader's tap «По любым ссылкам» of 2026-12-09 lets navigation work through links leading
+// outside the project, while the ban on sending files out of the project stays.
 func TestALinkOutOfTheProjectIsNotOfferedAsSendable(t *testing.T) {
-	project, outside := linkFixture(t)
+	project, _ := linkFixture(t)
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	stub := &stubAgent{lastDir: project}
@@ -62,37 +64,27 @@ func TestALinkOutOfTheProjectIsNotOfferedAsSendable(t *testing.T) {
 	})
 	log.SetOutput(os.Stderr)
 
-	var offered []string
-	for _, row := range sentListingKeyboard(t, ft) {
-		for _, button := range row {
-			data, ok := button["callback_data"].(string)
-			if !ok {
-				continue
-			}
-			key := callbackKey(data)
-			if key == "" {
-				continue
-			}
-			if path, known := b.fileKeys().Resolve(key); known {
-				offered = append(offered, path)
-			}
-			if path, known := b.dirKeys().Resolve(key); known {
-				offered = append(offered, path)
-			}
-		}
-	}
-	for _, escaped := range []string{filepath.Join(project, "escape.txt"), filepath.Join(project, "outlink")} {
-		for _, path := range offered {
-			if path == escaped {
-				t.Errorf("the listing offered %q as sendable, which is a link out of the project %q: a control is a request the bridge will honour, and this one leads to %q", filepath.Base(escaped), project, filepath.Join(outside, filepath.Base(escaped)))
-			}
-		}
-	}
+	rows := sentListingKeyboard(t, ft)
 	recorded := buf.String()
-	for _, name := range []string{"escape.txt", "outlink"} {
-		if !strings.Contains(recorded, name) {
-			t.Errorf("the journal does not name the entry %q it refused to offer, so a reader who expected that file and was not given a control for it has nothing to read back: %q", name, recorded)
-		}
+
+	// The file link out of the project carries no sendable control: the send would refuse it, so offering it would
+	// be a control the bridge will not honour. The journal names it, so a reader who expected that file and was not
+	// given a control for it has something to read back.
+	if _, ok := controlForEntry(t, rows, b, filepath.Join(project, "escape.txt")); ok {
+		t.Errorf("the listing offered %q as sendable, which is a file link out of the project %q: the send would refuse it, so a control for it is a request the bridge will not honour", "escape.txt", project)
+	}
+	if !strings.Contains(recorded, "escape.txt") {
+		t.Errorf("the journal does not name the entry %q it refused to offer: %q", "escape.txt", recorded)
+	}
+
+	// The directory link out of the project is offered as a navigable control: pressing it walks into where the link
+	// leads, which the reader's tap «По любым ссылкам» asks for. It is navigable, not sendable - the send of a file
+	// out of the project is still refused.
+	data, ok := controlForEntry(t, rows, b, filepath.Join(project, "outlink"))
+	if !ok {
+		t.Errorf("the listing offers no control for the directory link out of the project %q: the reader asked that navigation work through links leading outside the project, labels %v", "outlink", buttonLabels(rows))
+	} else if !strings.HasPrefix(data, "nav:action:files:") {
+		t.Errorf("the directory link out of the project %q carries no directory control (%q), so pressing it asks to send a directory rather than walk into it", "outlink", data)
 	}
 }
 

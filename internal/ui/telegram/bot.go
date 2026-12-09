@@ -2323,13 +2323,24 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 			root = b.cfg.WorkingDir
 		}
 	}
-	dirs, _, err := directoryEntries(root)
+	entries, err := directoryEntries(root)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false, plainContentRecord(Failure(FailedReadDirectory, err.Error())))
 		if _, err := b.tg.SendMessage(ctx, chatID, Failure(FailedReadDirectory, err.Error()), "", true, 0); err != nil {
 			return err
 		}
 		return nil
+	}
+	// The browser answers the directories of the one walk (row 1.1 of
+	// the-directory-screens-sort-alphabetically-and-follow-symlinks): the same alphabetical order the file
+	// listing uses, with the files left out of its answer - the reader's own description of the merge (his word of
+	// 2026-11-19). A link to a directory is a directory of this walk, because the walk classifies by where the
+	// entry resolves, so the browser offers it and its press walks into where the link leads.
+	dirs := []directoryEntry{}
+	for _, e := range entries {
+		if e.isDir {
+			dirs = append(dirs, e)
+		}
 	}
 	// Every directory this browser offers is named by a key first (row 12.5): the button carries the key,
 	// and the press resolves back through the same mapping to the directory the menu was rendered from.
@@ -2346,9 +2357,8 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 	start := min((p.Page-1)*perPage, len(dirs))
 	end := min(start+perPage, len(dirs))
 	rows := []Row{}
-	for _, d := range dirs[start:end] {
-		name := filepath.Base(d)
-		rows = append(rows, Row{Button{Text: Folder(name), CallbackData: DirActionCallback(keys.KeyFor(d)), StylePrimary: false}})
+	for _, e := range dirs[start:end] {
+		rows = append(rows, Row{Button{Text: Folder(filepath.Base(e.path)), CallbackData: DirActionCallback(keys.KeyFor(e.path)), StylePrimary: false}})
 	}
 	rows = append(rows, Row{Button{Text: Sentence(DirChoose), CallbackData: ChooseDirActionCallback(keys.KeyFor(root)), StylePrimary: true}})
 	rows = append(rows, Row{Button{Text: Sentence(DirCreate), CallbackData: CreateNewDirActionCallback(keys.KeyFor(root)), StylePrimary: true}})
@@ -2376,13 +2386,6 @@ func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string,
 	text = text + "\n" + directoryHereLine(root)
 	// The picker is drawn against the directory budget (layout.go), the same column a file listing is drawn on.
 	return b.drawMenuScreen(ctx, cb, chatID, text, rows, DirectoryMaxRows)
-}
-
-// sortDirs sorts a list of directory paths lexicographically by their base name.
-func sortDirs(dirs []string) {
-	sort.Slice(dirs, func(i int, j int) bool {
-		return filepath.Base(dirs[i]) < filepath.Base(dirs[j])
-	})
 }
 
 // projectListRows builds the project selector menu rows: one project per
@@ -2759,17 +2762,17 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		// The listing walks inside the project the pressing chat works in and no further - the same boundary row 3.3
-		// of files-travel-between-the-chat-and-the-project set for sending a file out of a project (row 1.1 of
-		// one-directory-screen-for-files-and-projects). A key another screen issued for a directory above this chat's
-		// project is refused here, so a listing never reaches a directory the chat never chose.
+		// The reader's tap «По любым ссылкам» of 2026-12-09 lets a press walk a link that leads outside the project;
+		// the one directory boundary that stays is the project's own above: a key another screen issued for a
+		// directory above this chat's project is refused here, so a listing never reaches above a directory the chat
+		// never chose. The file screen offers no control for a directory above the project (offeredEntry), so this
+		// refusal answers a key the listing never handed out (row 1.1 of
+		// the-directory-screens-sort-alphabetically-and-follow-symlinks).
 		if root := b.CurrentProject(cb.Message.Chat.ID); root != "" {
-			resolvedDir, linkErr := filepath.EvalSymlinks(filepath.Clean(dir))
-			if linkErr != nil {
-				resolvedDir = filepath.Clean(dir)
-			}
-			if !staysInside(filepath.Clean(root), resolvedDir) {
-				log.Printf("pibot: file listing press for %q refused: it lies outside the project %q that chat %d works in (key %q)", resolvedDir, filepath.Clean(root), cb.Message.Chat.ID, n.ID)
+			resolvedRoot := resolvedOf(root)
+			resolvedDir := resolvedOf(dir)
+			if liesAbove(resolvedRoot, resolvedDir) {
+				log.Printf("pibot: file listing press for %q refused: it lies above the project %q that chat %d works in (key %q)", resolvedDir, resolvedRoot, cb.Message.Chat.ID, n.ID)
 				return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Sentence(FileListingOutsideProject), "", nil)
 			}
 		}

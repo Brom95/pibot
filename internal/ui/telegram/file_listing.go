@@ -6,16 +6,27 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/brom/pibot/internal/telegram"
 )
 
+// directoryEntry is one entry of a directory screen: the path as the walk met it, the path its link resolves to,
+// and the kind the resolved target has. The kind comes from where the entry resolves and not from the entry
+// itself: entry.IsDir() is false for every symlink, which is why a link to a directory used to arrive among the
+// files and could never be navigated (the-directory-screens-sort-alphabetically-and-follow-symlinks).
+type directoryEntry struct {
+	path     string
+	resolved string
+	isDir    bool
+}
+
 // SendFileListing answers the bridge's own file command, and a press on a directory control of an earlier
-// listing, with the entries of one project directory. Directories go first and in name order, then files,
-// and each file names its own size - the reader chooses with the size in front of him, because the transport's
-// send budget (telegram.DocumentSendMaxBytes) is what decides whether a press can bring the file at all, and
-// row 3.2 refuses a file above it before any byte is uploaded.
+// listing, with the entries of one project directory. The entries come in one alphabetical list, directories and
+// files together, and each file names its own size - the reader chooses with the size in front of him, because the
+// transport's send budget (telegram.DocumentSendMaxBytes) is what decides whether a press can bring the file at
+// all, and row 3.2 refuses a file above it before any byte is uploaded.
 //
 // Every entry is carried by a key this interface issued, the rule row 12.5 set for a directory control and
 // requirement 125 of this spec states. A directory entry carries a DirKeys key and opens that directory
@@ -30,6 +41,9 @@ func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb 
 // files-travel-between-the-chat-and-the-project), and the page control names its directory by the key this
 // bridge issued for it, the way a directory control does - so a press lands on the directory whose listing the
 // reader is walking, and a directory no listing ever showed is refused rather than read.
+//
+// The screen offers what its press will honour (the reader's tap «По любым ссылкам», 2026-12-09): offeredEntry
+// states the rule each kind is held to, and every entry the screen skips is named in the journal.
 func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string, page int, cb *telegram.TelegramCallbackQuery) error {
 	// A directory this chat never had is not a directory that failed to read. Row 2.3 of
 	// files-travel-between-the-chat-and-the-project: the answer names the absent project, and it carries no
@@ -37,19 +51,27 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 	if dir == "" {
 		return b.Send(ctx, chatID, Sentence(FileNoProject))
 	}
-	// The one walk both directory screens go through (row 1.2 of one-directory-screen-for-files-and-projects).
-	dirs, files, err := directoryEntries(dir)
+	// The one walk both directory screens go through, in the one alphabetical order (row 1.1 of
+	// the-directory-screens-sort-alphabetically-and-follow-symlinks).
+	entries, err := directoryEntries(dir)
 	if err != nil {
 		return b.Send(ctx, chatID, Failure(FailedReadDirectory, err.Error()))
 	}
 
-	// The two halves of a directory are one list before any page is cut: directories in name order, then
-	// files. The page size is the screen rule's (pagination.go), not a number invented here, and the page break
-	// falls between entries rather than through a category, so what the reader walks is the directory in one
-	// order across its listings.
-	all := []string{}
-	all = append(all, dirs...)
-	all = append(all, files...)
+	// What the screen offers is what its press will honour, so each entry of the walk is kept by the rule its kind
+	// is held to (offeredEntry). Every entry the screen skips is named in the journal inside that rule.
+	root := b.CurrentProject(chatID)
+	resolvedRoot := ""
+	if root != "" {
+		resolvedRoot = resolvedOf(root)
+	}
+	all := []directoryEntry{}
+	for _, e := range entries {
+		if offeredEntry(dir, root, resolvedRoot, e) {
+			all = append(all, e)
+		}
+	}
+
 	// What the screen spends on itself, counted before the page is cut: a listing below the project this chat
 	// works in pays one row for the way back to the parent, a listing at that root pays none. The page is then cut
 	// at what the rows leave over, so the screen never puts more on a keyboard than the transport carries (row 1.2).
@@ -61,33 +83,24 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 	p, perPage := DirectoryPagination(len(all), page, ownRows)
 	start := min((p.Page-1)*perPage, len(all))
 	end := min(start+perPage, len(all))
-	onPage := map[string]bool{}
-	for _, entry := range all[start:end] {
-		onPage[entry] = true
-	}
 
 	rows := []Row{}
-	for _, d := range dirs {
-		if !onPage[d] {
-			continue
-		}
-		rows = append(rows, Row{Button{
-			Text:         Folder(filepath.Base(d)),
-			CallbackData: FileDirActionCallback(b.dirKeys().KeyFor(d)),
-			StylePrimary: false,
-		}})
-	}
-	for _, f := range files {
-		if !onPage[f] {
+	for _, e := range all[start:end] {
+		if e.isDir {
+			rows = append(rows, Row{Button{
+				Text:         Folder(filepath.Base(e.path)),
+				CallbackData: FileDirActionCallback(b.dirKeys().KeyFor(e.path)),
+				StylePrimary: false,
+			}})
 			continue
 		}
 		size := int64(-1)
-		if info, statErr := os.Stat(f); statErr == nil {
+		if info, statErr := os.Stat(e.path); statErr == nil {
 			size = info.Size()
 		}
 		rows = append(rows, Row{Button{
-			Text:         fmt.Sprintf("%s %s", filepath.Base(f), fileSizeWords(size)),
-			CallbackData: FileSendActionCallback(b.fileKeys().KeyFor(f)),
+			Text:         fmt.Sprintf("%s %s", filepath.Base(e.path), fileSizeWords(size)),
+			CallbackData: FileSendActionCallback(b.fileKeys().KeyFor(e.path)),
 			StylePrimary: false,
 		}})
 	}
@@ -120,42 +133,94 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 	return b.drawMenuScreen(ctx, cb, chatID, text, rows, DirectoryMaxRows)
 }
 
-// directoryEntries answers the entries of one directory in the order every directory screen of the bridge uses:
-// directories in name order, then files. It is the one walk both screens go through (row 1.2 of
-// one-directory-screen-for-files-and-projects): the file listing takes the directories and the files, the
-// project-choice browser takes the directories and leaves the files out of its answer, which is the reader's own
-// description of the merge - one functionality, with the separate files simply not shown in the project mode
-// (his word of 2026-11-19).
+// offeredEntry answers whether the file screen offers this entry as a control - what its press will honour, the
+// reader's tap «По любым ссылкам» of 2026-12-09. A directory entry is offered unless pressing it would be
+// refused: a link that leads above the project the chat works in is refused on press (HandleNavAction case
+// "files"), so it is not offered. A file entry is offered only where the send will be honoured, the file standing
+// inside the project the pressing chat works in - the same predicate the send itself checks - so a file the send
+// would refuse carries no control that would be dead. Every entry the screen skips is named in the journal,
+// because an entry the reader expected and was given no control for is a fact worth reading back.
+func offeredEntry(dir, root, resolvedRoot string, e directoryEntry) bool {
+	if e.isDir {
+		if root != "" && liesAbove(resolvedRoot, e.resolved) {
+			log.Printf("pibot: file listing of %q named the entry %q but offered no control: it leads to %q, which is above the project %q the chat works in", dir, filepath.Base(e.path), e.resolved, root)
+			return false
+		}
+		return true
+	}
+	// A chat that works in no project is refused before the file is read, and the file command itself answers that
+	// such a chat has no files to show, so a listing drawn for it is a degenerate screen the reader never reaches
+	// through the command - it offers the entries the walk met.
+	if root == "" {
+		return true
+	}
+	if !staysInside(root, e.resolved) {
+		log.Printf("pibot: file listing of %q named the entry %q but offered no control: it leads to %q, which is outside the project %q the chat works in", dir, filepath.Base(e.path), e.resolved, root)
+		return false
+	}
+	return true
+}
+
+// directoryEntries answers the entries of one directory in the one order every directory screen of the bridge
+// uses: one alphabetical list by base name, case not counted (row 1.1 of
+// the-directory-screens-sort-alphabetically-and-follow-symlinks). It is the one walk both screens go through: the
+// file listing takes the entries as they come, the project-choice browser takes the directories and leaves the
+// files out of its answer, which is the reader's own description of the merge - one functionality, with the
+// separate files simply not shown in the project mode (his word of 2026-11-19).
 //
-// A link is offered only when where it leads stays inside the directory being listed. A control is a request the
-// bridge will honour, so a link out of the project would be a control asking for a file the reader never chose by
-// opening that project (row 3.3 of files-travel-between-the-chat-and-the-project). The entry is named in the
-// journal, because a file the reader expected and was not given a control for is a fact worth reading back.
-func directoryEntries(dir string) ([]string, []string, error) {
+// A link is classified by where it resolves: a directory target is a directory entry and a file target is a file
+// entry, because entry.IsDir() is false for every symlink - a link to a directory used to arrive among the files
+// and could never be navigated. The walk carries no containment; each screen offers what its press will honour
+// (SendFileListingPage and SendDirBrowserPage), and the reader's tap «По любым ссылкам» of 2026-12-09 lets a link
+// lead outside the project and be navigated. A link that resolves to nothing is skipped and named in the journal,
+// because no control can honour it.
+func directoryEntries(dir string) ([]directoryEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	dirs := []string{}
-	files := []string{}
+	out := []directoryEntry{}
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
-		if entry.Type()&os.ModeSymlink != 0 {
-			target, linkErr := filepath.EvalSymlinks(path)
-			if linkErr != nil || !staysInside(dir, target) {
-				log.Printf("pibot: file listing of %q named the entry %q but offered no control: it links to %q, which is outside the listed directory (link error: %v)", dir, entry.Name(), target, linkErr)
-				continue
-			}
-		}
-		if entry.IsDir() {
-			dirs = append(dirs, path)
+		// The kind comes from where the entry resolves: os.Stat follows a link, so a link to a directory is a
+		// directory and a link to a file is a file. An entry that no longer stands - a broken link - is skipped and
+		// named, because no control can honour it.
+		info, statErr := os.Stat(path)
+		if statErr != nil {
+			log.Printf("pibot: file listing of %q named the entry %q but offered no control: the entry could not be read (stat error: %v)", dir, entry.Name(), statErr)
 			continue
 		}
-		files = append(files, path)
+		resolved := path
+		if entry.Type()&os.ModeSymlink != 0 {
+			if target, linkErr := filepath.EvalSymlinks(path); linkErr == nil {
+				resolved = target
+			}
+		}
+		out = append(out, directoryEntry{path: path, resolved: resolved, isDir: info.IsDir()})
 	}
-	sortDirs(dirs)
-	sortDirs(files)
-	return dirs, files, nil
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.ToLower(filepath.Base(out[i].path)) < strings.ToLower(filepath.Base(out[j].path))
+	})
+	return out, nil
+}
+
+// resolvedOf answers the path a link chain resolves to, falling back to the cleaned path when the links cannot be
+// resolved. The screens compare resolved paths against a resolved project root, so both sides are resolved the
+// same way before they are compared.
+func resolvedOf(path string) string {
+	if resolved, err := filepath.EvalSymlinks(filepath.Clean(path)); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
+}
+
+// liesAbove answers whether a resolved path is a proper ancestor of a resolved directory - the directory a press
+// names lies above the project the chat works in. The project root itself is not above it: a link that leads to
+// the project root is the project, and stays inside. This is the one directory boundary the file screen holds on
+// press (HandleNavAction case "files"): a directory above the project is refused, and the listing does not offer a
+// control that would be refused.
+func liesAbove(resolvedRoot, resolvedPath string) bool {
+	return resolvedPath != resolvedRoot && strings.HasPrefix(resolvedRoot, resolvedPath+string(os.PathSeparator))
 }
 
 // parentOfListing answers the directory a file listing goes back to, and whether that row is offered at all. The
@@ -167,14 +232,8 @@ func (b *Bot) parentOfListing(chatID int64, dir string) (string, bool) {
 	if root == "" {
 		return "", false
 	}
-	resolvedRoot, rootErr := filepath.EvalSymlinks(filepath.Clean(root))
-	if rootErr != nil {
-		resolvedRoot = filepath.Clean(root)
-	}
-	resolvedDir, dirErr := filepath.EvalSymlinks(filepath.Clean(dir))
-	if dirErr != nil {
-		resolvedDir = filepath.Clean(dir)
-	}
+	resolvedRoot := resolvedOf(root)
+	resolvedDir := resolvedOf(dir)
 	if !staysInside(resolvedRoot, resolvedDir) || resolvedDir == resolvedRoot {
 		return "", false
 	}
