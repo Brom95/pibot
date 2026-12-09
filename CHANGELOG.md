@@ -5,6 +5,39 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.4.0] - 2026-12-09
+
+### Added
+
+- **The update button installs the latest release from GitHub.** The management submenu gains an
+  Update control beside the two emergency controls: a press checks GitHub for the latest release of
+  the repository, compares it with the version the service runs, and when the release is fresher
+  downloads the platform artifact, puts its binary where the service runs from, and brings the
+  service back up on it through the reboot door. The version is compared as versions and not strings,
+  and a binary no build stamped counts as older than any release. Every outcome is spoken to the chat
+  - already on the latest, the version installed and the service on its way back, or the failure that
+  stopped the check or the install.
+- **The reader calls /reload from the chat.** The pibot unit registers a reload command the reader can
+  call from the conversation: it waits for the answer in flight, then reloads the agent's loadout -
+  extensions, skills, prompts, themes and context files - without ending the process, and the outcome
+  travels as one journal line, with the refusal naming its reason when the host offers no reload or
+  gives one back.
+
+### Changed
+
+- **The boot report carries the service version, the working directory and the current project.** The
+  report the service writes at startup and restart now names the version it was built from, the
+  working directory and the project the reader's chat is bound to - and nothing else. The version is
+  stamped by the build, the installer from the checkout's git describe and the release workflow from
+  its tag, so a binary that was stamped names its version and one that was not says it carries no
+  stamp instead of naming the Go toolchain.
+- **The start menu points at the project and hides the emergency controls.** The start screen carries
+  New session, Projects, Settings and one Management control, and the submenu that control opens
+  carries Stop, Reboot now and Back. The screen's text names the project the chat is bound to, or none
+  when it is bound to none, and the Last working session button is gone.
+
+[1.4.0]: https://github.com/Brom95/pibot/releases/tag/v1.4.0
+
 ## [1.3.0] - 2026-12-08
 
 ### Added
