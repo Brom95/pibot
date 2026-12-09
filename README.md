@@ -128,6 +128,10 @@ Things worth knowing about the settings:
 - `/logs` - tail of the bot's log
 - `/restart`, `/reboot` - rebuild from the project directory and restart the service (the bridge
   drains first: it stops polling and lets the answer being written reach the chat)
+- `/reload` - reload the running agent instance's extensions, skills, prompts, themes and context
+  files without ending it: the answer in flight is delivered first, and the instance answers the
+  command itself - it is the agent's own door, carried in the menu the agent reports, not a bridge
+  command
 
 ## Managing the daemon
 

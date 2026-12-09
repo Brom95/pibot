@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T03:59:29Z",
+      "set_by": "the reader",
+      "reason": "Требуется добавить в pibot возможность вызвать /reload в запущенном инстансе pi"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Требуется добавить в pibot возможность вызвать /reload в запущенном инстансе pi",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T03:59:29Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

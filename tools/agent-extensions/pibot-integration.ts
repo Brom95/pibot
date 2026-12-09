@@ -785,8 +785,46 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	return tools.map((tool: Record<string, unknown>) => ({ ...tool, exposure: "deferred" }));
 }
 
+/**
+ * The reload door of add-reader-reload-door. pi's /reload is a built-in of the interactive mode
+ * (interactive-mode.js intercepts the text and calls session.reload() itself), and the RPC protocol has no
+ * reload command (docs/rpc-commands.md of the installed 1.8.0, rpc-mode.js's command switch) - so the one
+ * door an RPC session has into its own reload is the extension command context: ctx.reload()
+ * (ExtensionCommandContext, dist/core/extensions/types.d.ts), wired to session.reload() in rpc-mode.js.
+ *
+ * The handler does not cut the answer in flight: pi refuses a reload mid-run ("Wait for the current response
+ * to finish before reloading", agent-session.js), so the wait comes first and the reload follows - the same
+ * order the bridge's /restart holds. The outcome travels the way this unit's other facts travel: one journal
+ * line through journalForSession, silent on the reader's own terminal, where pi draws its reload UI itself.
+ */
+export function reloadCommand(deps: Deps) {
+	return {
+		name: "reload",
+		description: "Reload this session's extensions, skills, prompts, themes and context files without ending the process",
+		async handler(_args: string, ctx: any) {
+			const journal = journalForSession(deps, ctx);
+			if (!ctx || typeof ctx.reload !== "function") {
+				journal("reload: refused - this host's command context carries no reload");
+				return;
+			}
+			try {
+				if (typeof ctx.isIdle === "function" && !ctx.isIdle() && typeof ctx.waitForIdle === "function") {
+					await ctx.waitForIdle();
+				}
+				await ctx.reload();
+				journal("reload: reloaded at " + new Date(deps.now()).toISOString());
+			} catch (e) {
+				journal("reload: refused - " + (e instanceof Error ? e.message : String(e)));
+			}
+		},
+	};
+}
+
 export type PiHost = {
 	registerTool: (tool: unknown) => void;
+	// The command door pi's ExtensionAPI offers (dist/core/extensions/types.d.ts:1281, registerCommand).
+	// Optional here because a harness that offers only tools is a session this unit must still activate on.
+	registerCommand?: (name: string, options: { description?: string; handler: (args: string, ctx: any) => Promise<void> }) => void;
 	on?: (name: string, handler: (event: any, ctx?: any) => Promise<unknown> | unknown) => void;
 	appendEntry?: (customType: string, data?: unknown) => void;
 };
@@ -807,6 +845,13 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
 	const host = makeHostRestartState();
 	const handoff = makeHandoffState();
+	// The reader's door to the reload pi's RPC protocol carries no command for (add-reader-reload-door):
+	// registered here so a "/reload" prompt arriving over RPC is consumed by the session itself, the way the
+	// bridge routes every command it does not own (internal/ui/telegram/bot.go, HandlePrompt).
+	if (typeof pi.registerCommand === "function") {
+		const reload = reloadCommand(deps);
+		pi.registerCommand(reload.name, { description: reload.description, handler: reload.handler });
+	}
 	// The mode is asked when the tools are registered, not when the module loads: a session resumed under its own
 	// transcript restores the loadout recorded there, and a deferral decided at load time would be a claim about a
 	// session that has not started yet.

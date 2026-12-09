@@ -613,3 +613,62 @@ test("the same refusals of a session whose streams the daemon logs still reach t
 	console.log("TOOL LINES mode=rpc selfRestart=" + restartLines.length + " handOff=" + handOffLines.length);
 });
 
+// ---- reload (change add-reader-reload-door) ----
+// pi's /reload is a built-in of the interactive mode - interactive-mode.js intercepts the text and calls
+// session.reload() itself - and the RPC protocol carries no reload command (measured 2026-12-09 against the
+// installed 1.8.0: docs/rpc-commands.md holds no reload section, rpc-mode.js's command switch no case for one).
+// The one door pi offers an RPC session into its own reload is the extension command context: ctx.reload()
+// (ExtensionCommandContext, dist/core/extensions/types.d.ts), wired to session.reload() in rpc-mode.js. So this
+// unit registers the command, and the bridge routes the reader's /reload to it as an ordinary prompt, which pi
+// answers with {"disposition": "handled"} - the answer the bridge already reads (disposition.go).
+
+function reloadHarness() {
+	const f = fakeDeps();
+	f.lines = [];
+	f.deps.log = (line) => { f.lines.push(line); };
+	f.commands = [];
+	f.host = {
+		registerTool: () => undefined,
+		registerCommand: (name, options) => { f.commands.push({ name: name, options: options }); },
+	};
+	return f;
+}
+
+test("the unit registers the reload command, and its handler waits for the answer in flight before reloading (1.1)", async () => {
+	const f = reloadHarness();
+	activate(f.host, f.deps);
+	const cmd = f.commands.find((c) => c.name === "reload");
+	assert.ok(cmd, "the unit registered no command named reload: " + f.commands.map((c) => c.name).join(", "));
+	assert.ok(String(cmd.options.description || "").length > 0, "the command carries a description the menu reads: " + JSON.stringify(cmd.options.description));
+	const order = [];
+	const busy = {
+		mode: "rpc",
+		isIdle: () => false,
+		waitForIdle: async () => { order.push("wait"); },
+		reload: async () => { order.push("reload"); },
+	};
+	await cmd.options.handler("", busy);
+	assert.deepEqual(order, ["wait", "reload"], "the answer in flight is delivered before the reload: " + order.join(","));
+	const idle = { mode: "rpc", isIdle: () => true, waitForIdle: async () => { order.push("wait-again"); }, reload: async () => { order.push("reload"); } };
+	await cmd.options.handler("", idle);
+	assert.deepEqual(order, ["wait", "reload", "reload"], "an idle session reloads without a wait: " + order.join(","));
+	const reloaded = f.lines.filter((l) => l.startsWith("reload: reloaded"));
+	assert.equal(reloaded.length, 2, "both reloads leave their line in the journal: " + f.lines.join(" | "));
+	assert.match(reloaded[0], /reload: reloaded at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/, "the line names the moment: " + reloaded[0]);
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a host that offers no reload, and a reload that throws, are named in the journal (1.2)", async () => {
+	const f = reloadHarness();
+	activate(f.host, f.deps);
+	const cmd = f.commands.find((c) => c.name === "reload");
+	await cmd.options.handler("", { mode: "rpc" });
+	const refusals = f.lines.filter((l) => l.startsWith("reload: refused"));
+	assert.equal(refusals.length, 1, "a context with no reload is refused by name: " + f.lines.join(" | "));
+	assert.match(refusals[0], /command context carries no reload/, "and the refusal names what is missing: " + refusals[0]);
+	await cmd.options.handler("", { mode: "rpc", isIdle: () => true, reload: async () => { throw new Error("Wait for the current response to finish before reloading."); } });
+	const refusals2 = f.lines.filter((l) => l.startsWith("reload: refused"));
+	assert.equal(refusals2.length, 2, "the throw is refused and named too: " + f.lines.join(" | "));
+	assert.match(refusals2[1], /Wait for the current response to finish/, "the journal carries the reason the host gave: " + refusals2[1]);
+	rmSync(f.dir, { recursive: true, force: true });
+});
