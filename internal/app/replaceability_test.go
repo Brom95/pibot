@@ -53,7 +53,7 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/config":   core,
 		// The build stamp of the-boot-report-carries-service-version: a leaf like internal/config -
 		// the version the binary was built from, named by the report and stamped by the build sites.
-		"internal/build":    core,
+		"internal/build": core,
 		// The planning reader of 7.1: a leaf that reads a project's OpenSpec files. It belongs with the core
 		// because the figures it answers belong to no side - the centre reads it through a port, the interface
 		// side renders what the centre answers, and the reader's own status line is drawn from both.
