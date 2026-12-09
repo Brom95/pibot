@@ -384,7 +384,6 @@ type chatBindingPort interface {
 	SetRegistered(chatID int64, dir string) error
 	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
 	PersistedChats() []manager.PersistedChat
-	SessionCount() int
 }
 
 type sessionStorePort interface {
@@ -453,7 +452,6 @@ func (s seamChatSessions) ChatWorkingDir(c contract.ConversationID) string {
 func (s seamChatSessions) ChatSessionBindings() []manager.PersistedChat {
 	return s.ports.PersistedChats()
 }
-func (s seamChatSessions) LiveChatSessions() int { return s.ports.SessionCount() }
 
 type seamSessionStore struct{ ports sessionStorePort }
 

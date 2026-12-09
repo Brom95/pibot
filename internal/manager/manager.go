@@ -628,14 +628,6 @@ func projectMetaList(dirs []string) []agent.ProjectMeta {
 	return metas
 }
 
-// SessionCount returns the number of currently active sessions.
-func (m *Manager) SessionCount() int {
-	m.mu.Lock()
-	count := len(m.sessions)
-	m.mu.Unlock()
-	return count
-}
-
 // activeSessionPaths returns the set of session file paths that are currently
 // attached to a chat (referenced by overlay.Session). A session with an active
 // pi instance is protected from deletion.

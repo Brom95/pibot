@@ -180,7 +180,10 @@ command -v curl >/dev/null 2>&1 || fail "curl not found in PATH"
 mkdir -p "$BIN_DIR" "$CONFIG_DIR"
 
 log "Building pibot binary"
-go build -o "$BIN" .
+# The service version the boot report names is stamped here (change the-boot-report-carries-service-version):
+# the checkout's tags carry it, and a checkout without tags stamps "dev", which the report says out loud.
+VERSION="$(git -C "$SCRIPT_DIR" describe --tags --always --dirty 2>/dev/null || echo dev)"
+go build -ldflags "-X github.com/brom/pibot/internal/build.Version=${VERSION}" -o "$BIN" .
 chmod +x "$BIN"
 
 TOKEN="${TELEGRAM_BOT_TOKEN:-}"

@@ -54,7 +54,7 @@ var oldSeamMembers = map[string]seamHome{
 	"SetRegistered":           {ask: "RememberChatSession", where: homeSeam},
 	"SwitchSession":           {ask: "MoveChatToSession", where: homeSeam},
 	"PersistedChats":          {ask: "ChatSessionBindings", where: homeSeam},
-	"SessionCount":            {ask: "LiveChatSessions", where: homeSeam},
+	"SessionCount":            {where: homeRetired},
 	"LastSession":             {ask: "ChatSessionPath", where: homeSeam},
 	"SessionName":             {ask: "ChatSessionTitle", where: homeSeam},
 	"DeleteCompletedSessions": {ask: "ClearFinishedSessions", where: homeSeam},

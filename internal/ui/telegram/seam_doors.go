@@ -131,7 +131,6 @@ type chatSessionDoor interface {
 	RememberChatSession(c contract.ConversationID, dir string) error
 	ChatWorkingDir(c contract.ConversationID) string
 	ChatSessionBindings() []manager.PersistedChat
-	LiveChatSessions() int
 }
 
 type sessionStoreDoor interface {

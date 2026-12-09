@@ -38,6 +38,7 @@ type finalRow struct {
 
 var finalArrows = map[string]finalRow{
 	"internal/contract": {nil, "the shared vocabulary is a leaf: it names no layer, so it reaches none"},
+	"internal/build":    {nil, "the build's stamp is a leaf (the-boot-report-carries-service-version): the version the binary was built from, stamped by the two build sites, naming no layer so it reaches none"},
 	"internal/agent":    {[]string{"internal/contract"}, "2.1: the generalized agent speaks only the shared vocabulary"},
 	"internal/agent/pi": {[]string{"internal/agent", "internal/contract"}, "3.4: an adapter answers its own abstraction and speaks the shared vocabulary, and names no other side of the boundary"},
 	"internal/ui":       {[]string{"internal/contract"}, "4.1: the presentation abstraction speaks only the shared vocabulary"},
@@ -50,8 +51,8 @@ var finalArrows = map[string]finalRow{
 	// the interface side name a concrete agent side - that is what 14.3 and 14.5 made impossible, and the
 	// row only records the impossibility.
 	"internal/ui/telegram": {
-		imports: []string{"internal/agent", "internal/contract", "internal/manager", "internal/telegram", "internal/ui"},
-		because: "16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring",
+		imports: []string{"internal/agent", "internal/build", "internal/contract", "internal/manager", "internal/telegram", "internal/ui"},
+		because: "16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring. internal/build is the build stamp the boot report names (the-boot-report-carries-service-version): a leaf that names no layer, not a settings package",
 	},
 }
 

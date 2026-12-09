@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/build"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
@@ -4175,20 +4176,34 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	return parts
 }
 
-// serviceStatusMessage builds the service status message shown on boot or
-// before shutdown. It reports service online indicator, binary version, active
-// session count relative to max, working directory, and current service state.
+// serviceStatusMessage builds the boot report the service sends its user when it comes up
+// (change the-boot-report-carries-service-version): the service version, the working directory,
+// and the current project with its path - and nothing else. The project is the one the reader's
+// chat is bound to, the reading the bindings already answer for every other report of this
+// bridge; a chat bound to no project is told none, and no project is invented for the report.
 func (b *Bot) serviceStatusMessage() string {
-	sessions := 0
+	project := ""
 	if b.agentWired() {
-		sessions = b.sessions.LiveChatSessions()
+		project = b.sessions.ChatWorkingDir(chatRef(b.cfg.TelegramAllowedUserID))
 	}
-	maxSessions := b.cfg.MaxSessions
-	if maxSessions <= 0 {
-		maxSessions = 8
+	return serviceStatusText(build.Version, b.cfg.WorkingDir, project)
+}
+
+// serviceStatusText is the pure half of the boot report: the version, the working directory and
+// the project path arrive as they are, and the report leaves as text. A version no build stamped
+// ("dev") is said as the report's own fact that it carries no stamp - the Go toolchain's version
+// is never named as the service's, which is what the report carried before this change.
+func serviceStatusText(version, workingDir, project string) string {
+	versionLine := version
+	if version == "" || version == "dev" {
+		versionLine = "none (unstamped build)"
 	}
-	return fmt.Sprintf("🤖 pibot service online\nVersion: %s\nSessions: %d active / %d max\nWorking dir: %s\nState: running\nHint: press /start twice",
-		runtime.Version(), sessions, maxSessions, b.cfg.WorkingDir)
+	projectLine := "Project: none"
+	if project != "" {
+		projectLine = "Project: " + ProjectName(project) + " (" + project + ")"
+	}
+	return fmt.Sprintf("🤖 pibot service online\nVersion: %s\nWorking dir: %s\n%s",
+		versionLine, workingDir, projectLine)
 }
 
 // sendBootStatus sends the service status message to the configured user. It is

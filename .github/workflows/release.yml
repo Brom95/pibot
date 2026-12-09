@@ -32,6 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
+          # The service version the boot report names is stamped from the tag
+          # (change the-boot-report-carries-service-version).
+          version="${GITHUB_REF_NAME#v}"
+          stamp="-X github.com/brom/pibot/internal/build.Version=${version}"
           for os in linux windows; do
             for arch in amd64 arm64; do
               name="pibot-$os-$arch"
@@ -40,7 +44,7 @@ jobs:
               fi
               export GOOS="$os"
               export GOARCH="$arch"
-              go build -trimpath -ldflags "-s -w" -o "dist/$name" .
+              go build -trimpath -ldflags "-s -w $stamp" -o "dist/$name" .
             done
           done
           cd dist

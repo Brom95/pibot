@@ -29,7 +29,6 @@ type chatSessionBinding interface {
 	SetRegistered(chatID int64, dir string) error
 	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
 	PersistedChats() []PersistedChat
-	SessionCount() int
 }
 
 // sessionStoreReader is the shape of what the agent store answers about a conversation's own session - the
@@ -181,16 +180,6 @@ func (c *Centre) ChatSessionBindings() []PersistedChat {
 		return nil
 	}
 	return door.PersistedChats()
-}
-
-// LiveChatSessions answers how many sessions this orchestration is holding agents for.
-func (c *Centre) LiveChatSessions() int {
-	door, err := c.bindingDoor("LiveChatSessions")
-	if err != nil {
-		log.Printf("pibot: %v", err)
-		return 0
-	}
-	return door.SessionCount()
 }
 
 // ChatSessionPath answers the record this conversation's session stands on, and ChatSessionTitle answers what
