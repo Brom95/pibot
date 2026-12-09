@@ -37,7 +37,7 @@ func TestAMenuTelegramRefusesIsNarrowedToTheInterfaceOwnCommands(t *testing.T) {
 	for _, c := range final {
 		names[c.Command] = true
 	}
-	for _, own := range []string{"start", "help", "new", "project", "info", "logs", "status", "compact", "stop", "detach", "restart"} {
+	for _, own := range []string{"start", "new", "logs", "compact", "stop", "detach"} {
 		if !names[own] {
 			t.Fatalf("the narrowed menu lost the interface's own /%s", own)
 		}

@@ -1,0 +1,33 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T08:57:36Z",
+      "set_by": "the reader",
+      "reason": "Удали из меню команду /project /help /info /restart /status"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Удали из меню команду /project /help /info /restart /status",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T08:57:36Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    },
+    {
+      "state": "active",
+      "reason": "armed by his tap to proceed to apply",
+      "at": "2026-12-09",
+      "set_at": "2026-12-09T10:42:18Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a259d3-c3e4-73de-874c-a047d379850b"
+    }
+  ]
+}

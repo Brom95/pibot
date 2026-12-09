@@ -35,12 +35,12 @@ func TestARefusedMenuRegistrationNamesWhatItOffered(t *testing.T) {
 	if !strings.Contains(recorded, "menu refused") {
 		t.Fatalf("the daemon hid the composition of a menu Telegram refused: %q", recorded)
 	}
-	// 15 contextual commands plus the agent command: the contextual set gained /name with row 13.4 (session
-	// naming), the restart command it gained earlier, /reboot with emergency-stop-for-runs row 8 - the emergency
-	// door, which has to be a name of its own because it makes a different promise about the run in flight -
-	// /files with files-travel-between-the-chat-and-the-project row 2.1, the reader's own file door, and
-	// /thinking with pibot-selects-its-reasoning-level row 4.1, the reasoning-level door.
-	if !strings.Contains(recorded, "total=16") || !strings.Contains(recorded, "agent=1") {
+	// The contextual commands plus the agent command: the set carries /name (row 13.4, session naming),
+	// /reboot (emergency-stop-for-runs row 8, the emergency door, a name of its own because it makes a
+	// different promise about the run in flight), /files (files-travel-between-the-chat-and-the-project row
+	// 2.1, the reader's own file door), /thinking (pibot-selects-its-reasoning-level row 4.1, the
+	// reasoning-level door); /help, /project, /info, /status and /restart left it with this change.
+	if !strings.Contains(recorded, "total=11") || !strings.Contains(recorded, "agent=1") {
 		t.Fatalf("the refusal record must name the composition it offered, got %q", recorded)
 	}
 	// The measured live refusal of 2026-11-03 named 59 commands while a probe of this change showed

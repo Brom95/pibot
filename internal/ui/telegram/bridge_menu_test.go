@@ -334,7 +334,7 @@ func TestRegisteredMenuStaysInsideTelegramCommandCountLimit(t *testing.T) {
 	if len(ft.lastSetCommands) > telegram.MenuCommandsMax {
 		t.Fatalf("registered %d commands, Telegram accepts at most %d", len(ft.lastSetCommands), telegram.MenuCommandsMax)
 	}
-	for _, own := range []string{"start", "help", "new", "project", "info", "logs", "status", "compact", "stop", "detach"} {
+	for _, own := range []string{"start", "new", "logs", "compact", "stop", "detach"} {
 		if _, ok := registered[own]; !ok {
 			t.Fatalf("the bot's own command /%s was dropped to fit the limit", own)
 		}
@@ -384,12 +384,10 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 	if !strings.Contains(recorded, "menu registered") {
 		t.Fatalf("expected one menu registration record, got %q", recorded)
 	}
-	// 15 contextual commands plus the agent's one command. The contextual set grew with the restart command,
-	// again with /name (row 13.4, the session naming door), again with /reboot (emergency-stop-for-runs row 8,
-	// the emergency door), again with /files (files-travel-between-the-chat-and-the-project row 2.1, the
-	// reader's door onto his own project's files), and again with /thinking (pibot-selects-its-reasoning-level
-	// row 4.1, the reasoning-level door), and the record has to name what it offers.
-	if !strings.Contains(recorded, "total=16") || !strings.Contains(recorded, "agent=1") {
+	// The contextual commands plus the agent's one command. The set carries /start, /new, /logs, /reboot,
+	// /compact, /thinking, /stop, /detach, /name and /files; /help, /project, /info, /status and /restart left
+	// it with this change, the operator restart door among them - and the record has to name what it offers.
+	if !strings.Contains(recorded, "total=11") || !strings.Contains(recorded, "agent=1") {
 		t.Fatalf("expected the record to name the composition (total and agent counts), got %q", recorded)
 	}
 }
@@ -449,8 +447,8 @@ func piCommandsForMenuTest() []agent.CommandSpec {
 // absent from the menu, not renamed.
 func liveMenuCommandNames() []string {
 	return []string{
-		"start", "help", "new", "project", "info", "logs",
-		"status", "compact", "stop", "detach",
+		"start", "new", "logs",
+		"compact", "stop", "detach",
 		"opsx_apply", "opsx_archive", "opsx_explore", "opsx_propose", "opsx_sync", "opsx_update",
 	}
 }

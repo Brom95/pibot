@@ -9,6 +9,7 @@ import (
 	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -124,18 +125,22 @@ func mustAllSilent(t *testing.T, ft *fakeTransport, what string) {
 // command the Master just typed must not interrupt him.
 func TestCommandReplyArrivesSilently(t *testing.T) {
 	ctx := context.Background()
+	logFile := filepath.Join(t.TempDir(), "pibot.log")
+	if err := os.WriteFile(logFile, []byte("a log line\n"), 0o644); err != nil {
+		t.Fatalf("writing the log file: %v", err)
+	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: ft}
+	b := &Bot{cfg: &Settings{LogFile: logFile}, tg: ft}
 
-	if err := b.HandleInfo(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
-		t.Fatalf("HandleInfo: %v", err)
+	if err := b.HandleLogs(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
+		t.Fatalf("HandleLogs: %v", err)
 	}
 	plain := plainDeliveries(ft)
 	if len(plain) == 0 {
-		t.Fatalf("/info delivered no message")
+		t.Fatalf("/logs delivered no message")
 	}
-	if !strings.Contains(plain[0].text, "Working dir") {
-		t.Fatalf("/info delivered %q, want the working directory reply", plain[0].text)
+	if !strings.Contains(plain[0].text, "a log line") {
+		t.Fatalf("/logs delivered %q, want the log tail", plain[0].text)
 	}
 	mustAllSilent(t, ft, "slash command reply")
 
@@ -374,8 +379,8 @@ func TestExactlyOneNotifyingDeliveryAcrossCommandAndRun(t *testing.T) {
 	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: ft}
 	wireAllPorts(b, agentStub13)
 
-	if err := b.HandleInfo(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
-		t.Fatalf("HandleInfo: %v", err)
+	if err := b.HandleLogs(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
+		t.Fatalf("HandleLogs: %v", err)
 	}
 	b.sendAnswerBlocks(ctx, 42, "💬 the final answer", true)
 

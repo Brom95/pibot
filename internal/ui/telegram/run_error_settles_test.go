@@ -68,10 +68,11 @@ func TestARunThatEndedInErrorLeavesNoOpenRecordBehind(t *testing.T) {
 	}
 }
 
-// TestTheRestartHeldBehindARunIsIssuedWhenThatRunEndsInError is the half that costs the reader a wait:
-// a restart asked for during a run is held behind that run's record, and the run ending in error is
-// still that run's end. A held request that waits for an ending which already happened never arrives.
-func TestTheRestartHeldBehindARunIsIssuedWhenThatRunEndsInError(t *testing.T) {
+// TestARunEndingInErrorIssuesNoHeldRestart is the half that costs the reader a wait no longer: a restart
+// held behind a run's record used to be issued when that run ended in error. The command that asked for a
+// held restart left the menu, and the settle that issued it came down with it, so an error settle issues
+// nothing - the record still closes, and nothing else follows it.
+func TestARunEndingInErrorIssuesNoHeldRestart(t *testing.T) {
 	door := &countedDoor{}
 	b := errorEndBridge(t, &stubAgent{})
 	b.SetRestartDoor(door)
@@ -82,9 +83,6 @@ func TestTheRestartHeldBehindARunIsIssuedWhenThatRunEndsInError(t *testing.T) {
 	if err != nil || outcome != manager.RestartHeld {
 		t.Fatalf("a restart over a run in flight was not held: outcome=%v err=%v", outcome, err)
 	}
-	if door.calls != 0 {
-		t.Fatalf("the restart jumped the run it was asked during: %d door calls", door.calls)
-	}
 
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunError,
@@ -92,8 +90,11 @@ func TestTheRestartHeldBehindARunIsIssuedWhenThatRunEndsInError(t *testing.T) {
 		Text:         "Request was aborted",
 	})
 
-	if door.calls != 1 {
-		t.Fatalf("the run ended in error and the restart held behind it was issued %d times, want once", door.calls)
+	if door.calls != 0 {
+		t.Fatalf("an error settle issued a held restart the interface no longer asks for: %d door calls", door.calls)
+	}
+	if b.runs.HasOpenRun(conv) {
+		t.Fatalf("a run that reported its end as an error left its record open: %+v", b.runs.OpenRuns())
 	}
 }
 

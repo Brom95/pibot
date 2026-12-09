@@ -301,7 +301,7 @@ func TestTheCommandsTheBridgeAnswersAreTheCommandsTheLanesKnowAbout(t *testing.T
 	}
 
 	// Constant spellings of command words are resolved from the package's own const declarations, so a case
-	// written as restartCommandName is compared as the word the reader types.
+	// written as rebootCommandName is compared as the word the reader types.
 	consts := map[string]string{}
 	for _, file := range []string{"bot.go", "restart.go"} {
 		text, err := os.ReadFile(file)

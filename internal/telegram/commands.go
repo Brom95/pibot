@@ -22,15 +22,10 @@ import (
 // declaredHomeCommands is the contextual set offered to a chat with no bound session.
 var declaredHomeCommands = []Command{
 	{Command: "start", Description: "Start the bot"},
-	{Command: "help", Description: "Show help"},
 	{Command: "new", Description: "Start a new session"},
-	{Command: "project", Description: "Manage projects"},
-	{Command: "info", Description: "Show working directory info"},
 	{Command: "logs", Description: "Show logs tail"},
-	// The two restart doors are described by what each one does with a run in flight, because that is the
-	// only thing a reader can still get wrong from a menu: `/restart` waits for the answer, `/reboot` cuts
-	// it. Two entries with the same words would be one door the reader has to guess at.
-	{Command: "restart", Description: "Restart the service once the answer in flight is delivered"},
+	// The restart door is described by what it does with a run in flight: `/reboot` cuts the run and
+	// restarts the service now.
 	{Command: "reboot", Description: "Stop the run and restart the service now"},
 }
 
@@ -39,7 +34,6 @@ var declaredHomeCommands = []Command{
 // set with these commands added, and the names they share carry the same description.
 var declaredSessionCommands = []Command{
 	{Command: "new", Description: "Start a new session"},
-	{Command: "status", Description: "Show agent status"},
 	{Command: "compact", Description: "Compact context"},
 	{Command: "thinking", Description: "Choose how much the model reasons"},
 	{Command: "stop", Description: "Stop the agent"},
@@ -47,9 +41,8 @@ var declaredSessionCommands = []Command{
 	{Command: "name", Description: "Name this session so its button reads as a session"},
 	{Command: "logs", Description: "Show logs tail"},
 	{Command: "files", Description: "List this project's files"},
-	// Described by what each door does with a run in flight, because that is the one thing a reader can
-	// still get wrong from a menu: /restart waits for the answer, /reboot cuts it.
-	{Command: "restart", Description: "Restart the service once the answer in flight is delivered"},
+	// The restart door is described by what it does with a run in flight: /reboot cuts the run and
+	// restarts the service now.
 	{Command: "reboot", Description: "Stop the run and restart the service now"},
 }
 

@@ -127,8 +127,7 @@ func (b *Bot) resumeDirector() *manager.ResumeDirector {
 // AnnounceResumeGiveUp is the chat half the centre declared (manager.ResumeChat): the one line a chat
 // gets when the centre stops trying to continue its run. The cause is the centre's and was chosen
 // before the record closed; the words here are the bridge's, picked per cause, because this is the
-// layer that speaks to the Master. The restart an operator asked for is issued right after that line,
-// so a give-up is also a settle point for a pending restart.
+// layer that speaks to the Master.
 func (b *Bot) AnnounceResumeGiveUp(ctx context.Context, conv contract.ConversationID, cause manager.ResumeCause) error {
 	chatID, ok := conv.Int64()
 	if !ok {
@@ -145,10 +144,6 @@ func (b *Bot) AnnounceResumeGiveUp(ctx context.Context, conv contract.Conversati
 		log.Printf("pibot: chat %d give-up notice: %v", chatID, err)
 		sendErr = err
 	}
-	// The restart an operator asked for is issued after the give-up is said, whether or not the chat
-	// took the line: the run it was waiting for is settled either way, and the record is already
-	// closed with its reason.
-	b.firePendingRestart(ctx, chatID)
 	return sendErr
 }
 

@@ -63,7 +63,7 @@ func TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce(t
 func TestAHarnessWithoutTheRestartCapabilityIsRefusedWithItsReason(t *testing.T) {
 	b, _ := newReconcileBot(t, &stubAgent{})
 
-	if err := b.handleRestartCommand(context.Background(), 4242); err != nil {
+	if err := b.handleRebootCommand(context.Background(), 4242); err != nil {
 		t.Fatalf("the refusal itself failed: %v", err)
 	}
 

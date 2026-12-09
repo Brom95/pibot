@@ -986,6 +986,30 @@ func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 	}
 }
 
+// TestTheFiveCommandsNoLongerAnswerWhenTyped is row 1.2's measurement. Each of the five - /help,
+// /project, /info, /status and /restart - left the bridge's command switch, so typing one no longer
+// reaches the bridge's own answer: it falls through to the agent's side like any message the bridge has
+// never heard of. On the tree where each command still answered this reads fail, because the bridge
+// handled the command and never asked the agent; it passes only after the handlers come down.
+func TestTheFiveCommandsNoLongerAnswerWhenTyped(t *testing.T) {
+	for _, cmd := range []string{"help", "project", "info", "status", "restart"} {
+		h := &stubAgent{}
+		b, _ := newReconcileBot(t, h)
+
+		dispatchChat(b, "/"+cmd)
+
+		asked := false
+		for _, p := range h.promptCalls {
+			if p.text == "/"+cmd {
+				asked = true
+			}
+		}
+		if !asked {
+			t.Fatalf("typing /%s never reached the agent as a prompt: the bridge still answers it as one of its own commands and the agent was never asked: %+v", cmd, h.promptCalls)
+		}
+	}
+}
+
 func TestStopRunRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub29 := &stubAgent{}

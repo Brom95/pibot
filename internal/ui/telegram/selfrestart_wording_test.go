@@ -96,7 +96,6 @@ func TestTheRebootNoticeCarriesOnlyWhatTheReaderCanActOn(t *testing.T) {
 	// them leaves the reader something to do without leaving the chat.
 	ownControls := []string{
 		"/" + rebootCommandName,
-		"/" + restartCommandName,
 		"/stop",
 		terminalControl,
 	}

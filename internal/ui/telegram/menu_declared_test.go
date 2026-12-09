@@ -118,9 +118,9 @@ func bridgeCommandLiterals(t *testing.T) map[string][]string {
 	return out
 }
 
-// bridgeOfferedNames is the set this daemon has offered a reader since before this change,
-// spelled here so a declaration that drops one of them is caught rather than admired.
+// bridgeOfferedNames is the set this daemon offers a reader since the operator restart door left the
+// menu, spelled here so a declaration that drops one of them is caught rather than admired.
 func bridgeOfferedNames(t *testing.T) []string {
 	t.Helper()
-	return []string{"start", "help", "new", "project", "info", "logs", "status", "compact", "stop", "detach", "restart"}
+	return []string{"start", "new", "logs", "compact", "stop", "detach"}
 }

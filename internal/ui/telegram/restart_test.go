@@ -87,9 +87,10 @@ func dispatchChat(b *Bot, text string) {
 	})
 }
 
-// A restart asked for when nothing is in flight is issued, and the bridge issues it itself:
-// no prompt is sent, no run is opened, no draft is written for it.
-func TestARestartCommandWithNothingInFlightRestartsNow(t *testing.T) {
+// The restart door left the menu with this change, and with it the command: a typed /restart is no
+// longer the bridge's control, so it asks the door for nothing. The emergency door the reader still
+// has is /reboot, and what it does with a run in flight is held in emergency_stop_test.go.
+func TestATypedRestartCommandIssuesNoRestart(t *testing.T) {
 	h := &restarterHarness{}
 	b := restartBot(t, h)
 	b.runs.OpenRun(chatRef(42), "ref")
@@ -97,31 +98,21 @@ func TestARestartCommandWithNothingInFlightRestartsNow(t *testing.T) {
 
 	dispatchChat(b, "/restart")
 
-	if h.requests != 1 {
-		t.Fatalf("a restart asked for over an idle bridge: %d requests", h.requests)
-	}
-	if len(h.prompts) != 0 {
-		t.Fatalf("the restart command was handed to the agent as a prompt: %+v", h.prompts)
-	}
-	writes := chatWrites(b.tg.(*fakeTransport))
-	if len(writes) != 1 || !strings.Contains(strings.ToLower(writes[0]), "restart") {
-		t.Fatalf("the chat got %d lines and none of them said what was started: %+v", len(writes), writes)
-	}
-	if len(b.runs.OpenRuns()) != 0 {
-		t.Fatalf("the restart command opened a run of its own: %+v", b.runs.OpenRuns())
+	if h.requests != 0 {
+		t.Fatalf("a typed /restart still asked the restart door: %d requests", h.requests)
 	}
 }
 
-// The command is an online command: Telegram shows it in the contextual menu for both the
-// home state and a bound session, and it is deduplicated the way every bridge command is.
-func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
+// The restart door left the menu with this change: no state a chat resolves may carry /restart, and
+// the door that stands - /reboot - must be offered in each of them, deduplicated the way every bridge
+// command is.
+func TestTheRestartDoorIsGoneFromEveryMenuAndRebootStands(t *testing.T) {
 	cases := []struct {
 		name    string
 		harness allPorts
 	}{
 		{"no session bound", &stubAgent{}},
 		{"session bound", &stubAgent{lastDir: "/tmp/some-project"}},
-		{"the agent offers the same name", &stubAgent{lastDir: "/tmp/some-project", agentCommands: []agent.CommandSpec{{Name: "restart", Description: "agent's own"}}}},
 	}
 	for _, tc := range cases {
 		ft := &fakeTransport{}
@@ -131,24 +122,30 @@ func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 			t.Fatalf("%s: applyMenuCommands: %v", tc.name, err)
 		}
-		// The offer is written to every scope a chat resolves (menu_scope_test.go), so "registered once"
-		// means once inside each menu the bridge wrote - and the check is run on each of them, because a menu
-		// that carries /restart in one scope and not in another is the invisible-menu defect again.
+		// The offer is written to every scope a chat resolves (menu_scope_test.go), so the check is run on
+		// each of them, because a menu that carries /reboot in one scope and not in another is the
+		// invisible-menu defect again.
 		for _, set := range ft.setCommands {
 			if len(set) > telegram.MenuCommandsMax {
 				t.Fatalf("%s: the menu grew past the Telegram entry limit: %d", tc.name, len(set))
 			}
-			count := 0
+			reboot, restart := 0, 0
 			for _, c := range set {
-				if c.Command == "restart" {
-					count++
+				switch c.Command {
+				case "reboot":
+					reboot++
+				case "restart":
+					restart++
 				}
 			}
-			if count == 0 {
-				t.Fatalf("%s: /restart is not part of the registered menu", tc.name)
+			if restart != 0 {
+				t.Fatalf("%s: /restart is still registered in the menu: %d", tc.name, restart)
 			}
-			if count > 1 {
-				t.Fatalf("%s: /restart is registered more than once in one menu: %d", tc.name, count)
+			if reboot == 0 {
+				t.Fatalf("%s: /reboot is not part of the registered menu", tc.name)
+			}
+			if reboot > 1 {
+				t.Fatalf("%s: /reboot is registered more than once in one menu: %d", tc.name, reboot)
 			}
 		}
 	}
@@ -180,36 +177,21 @@ func TestARestartFromAChatTheBridgeDoesNotAnswerIssuesNothing(t *testing.T) {
 	}
 }
 
-// The restart is never issued into a live run. The answer is delivered, the run's record
-// closes, and only then does the restart go out -- the opposite of the drain burning its
-// window because a run was blocked on the restart it was asking for.
-func TestARestartWaitsForTheAnswerAndThenFollows(t *testing.T) {
-	h := &restarterHarness{openAt: func() int { return 0 }}
+// A run settling issues no restart: the command the operator used to ask for one through left the
+// menu with this change, so the settle point carries no restart for the bridge to issue. The answer
+// still reaches the chat, and the run's record still closes with it.
+func TestARunSettlingIssuesNoRestart(t *testing.T) {
+	h := &restarterHarness{}
 	b := restartBot(t, h)
-	opened := false
-	h.openAt = func() int {
-		if opened {
-			return len(b.runs.OpenRuns())
-		}
-		return -1
-	}
 
 	b.runs.OpenRun(chatRef(42), "session-ref-1")
-	opened = true
 
-	// The run is live: its draft exists, the operator asks while the agent is working,
-	// and only then does the run report its end.
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunStart,
 		Conversation: contract.ConversationIDFromInt64(42),
 		Run:          contract.RunRef("draft-1"),
 		Cause:        contract.StopCause(""),
 	})
-
-	dispatchChat(b, "/restart")
-	if h.requests != 0 {
-		t.Fatalf("the restart was issued into a run in flight: %d requests", h.requests)
-	}
 
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunEnd,
@@ -218,43 +200,36 @@ func TestARestartWaitsForTheAnswerAndThenFollows(t *testing.T) {
 		Cause:        contract.StopCause("end_turn"),
 	})
 
-	if h.requests != 1 {
-		t.Fatalf("the restart did not follow the settled run: %d requests", h.requests)
-	}
-	if len(h.opens) != 1 || h.opens[0] != 0 {
-		t.Fatalf("the restart was issued while the run was still open in the ledger: %+v", h.opens)
+	if h.requests != 0 {
+		t.Fatalf("a settled run issued a restart nobody asked for: %d requests", h.requests)
 	}
 	if !strings.Contains(richDump(b.tg.(*fakeTransport)), "Master was waiting for") {
-		t.Fatalf("the answer did not reach the chat before the restart: %s", richDump(b.tg.(*fakeTransport)))
+		t.Fatalf("the answer did not reach the chat: %s", richDump(b.tg.(*fakeTransport)))
 	}
 }
 
-// A run the bridge gave up on is still a settle point: the restart the operator asked for
-// is issued after the bridge has said what it stopped doing, not before it.
-func TestARestartWaitsForAGivenUpRunToo(t *testing.T) {
+// A run the bridge gave up on still says what it stopped doing, and issues no restart: the command
+// that used to hang a restart off this settle point left the menu with this change.
+func TestAGivenUpRunIssuesNoRestart(t *testing.T) {
 	h := &restarterHarness{}
 	b := restartBot(t, h)
 	b.runs.OpenRun(chatRef(42), "") // a run with no session reference to return to
 
-	dispatchChat(b, "/restart")
-	if h.requests != 0 {
-		t.Fatalf("the restart was issued into a run still on the record: %d", h.requests)
-	}
-
 	b.ReconcileRuns(context.Background())
 
-	if h.requests != 1 {
-		t.Fatalf("the restart did not follow the run the bridge gave up on: %d", h.requests)
+	if h.requests != 0 {
+		t.Fatalf("the run the bridge gave up on issued a restart nobody asked for: %d", h.requests)
 	}
 	writes := chatWrites(b.tg.(*fakeTransport))
 	joined := strings.Join(writes, " | ")
 	if !strings.Contains(joined, "stopped trying") {
-		t.Fatalf("the run was given up on silently before the restart: %+v", writes)
+		t.Fatalf("the run was given up on silently: %+v", writes)
 	}
 }
 
-// One request is one restart, however many times it is asked for.
-func TestTwoRestartRequestsAreOneRestart(t *testing.T) {
+// However many times /restart is typed, it asks the door for nothing and holds nothing: the request
+// queue it used to collapse into left with the command, so there is nothing to deduplicate.
+func TestRepeatedRestartCommandsIssueNothingAndHoldNothing(t *testing.T) {
 	h := &restarterHarness{}
 	b := restartBot(t, h)
 	b.runs.OpenRun(chatRef(42), "session-ref-1")
@@ -263,22 +238,10 @@ func TestTwoRestartRequestsAreOneRestart(t *testing.T) {
 	dispatchChat(b, "/restart")
 
 	if h.requests != 0 {
-		t.Fatalf("a request was issued into a run in flight: %d", h.requests)
+		t.Fatalf("a typed /restart asked the restart door: %d requests", h.requests)
 	}
-	b.handleStreamEvent(context.Background(), contract.Event{
-		Kind:         contract.RunEnd,
-		Conversation: contract.ConversationIDFromInt64(42),
-		Text:         "settled",
-		Cause:        contract.StopCause("end_turn"),
-	})
-	b.handleStreamEvent(context.Background(), contract.Event{
-		Kind:         contract.RunEnd,
-		Conversation: contract.ConversationIDFromInt64(42),
-		Text:         "settled again",
-		Cause:        contract.StopCause("end_turn"),
-	})
-	if h.requests != 1 {
-		t.Fatalf("the pending restart fired more than once: %d requests", h.requests)
+	if _, _, held := b.drainState().HeldRestart(); held {
+		t.Fatalf("a typed /restart left a request held behind the run in flight")
 	}
 }
 
@@ -302,16 +265,16 @@ func TestARestartAskedDuringShutdownIsDropped(t *testing.T) {
 	}
 }
 
-// When the restart cannot be issued, the chat is told and the bridge keeps running: no
-// self-termination, no retry loop on every settled run.
-func TestARefusedRestartIsToldAndNotRetried(t *testing.T) {
+// When the reboot cannot be issued, the chat is told and the bridge keeps running: no
+// self-termination, no retry loop on every settled run. The refusal is the door's own.
+func TestARefusedRebootIsToldAndNotRetried(t *testing.T) {
 	h := &restarterHarness{err: errors.New("no transient unit could be started")}
 	b := restartBot(t, h)
 
-	dispatchChat(b, "/restart")
+	dispatchChat(b, "/reboot")
 
 	if h.requests != 1 {
-		t.Fatalf("the restart was not attempted: %d", h.requests)
+		t.Fatalf("the reboot was not attempted: %d", h.requests)
 	}
 	writes := chatWrites(b.tg.(*fakeTransport))
 	joined := strings.ToLower(strings.Join(writes, " | "))
@@ -327,7 +290,7 @@ func TestARefusedRestartIsToldAndNotRetried(t *testing.T) {
 		Cause:        contract.StopCause("end_turn"),
 	})
 	if h.requests != 1 {
-		t.Fatalf("a refused restart is retried on every settled run: %d", h.requests)
+		t.Fatalf("a refused reboot is retried on every settled run: %d", h.requests)
 	}
 }
 
@@ -385,24 +348,18 @@ func (h *failedPromptHarness) SendPrompt(ctx context.Context, chatID int64, dir 
 	return errors.New("the manager could not take the message")
 }
 
-// A prompt that never became a run still closes the record it opened, and that is a settle
-// point: the restart the operator asked for is issued there rather than waiting for a run end
-// that will never arrive.
-func TestAPromptThatNeverBecameARunIsStillASettlePointForARestart(t *testing.T) {
+// A prompt that never became a run still closes the record it opened. The settle it used to issue a
+// held restart for now issues nothing: the restart that would have waited there left with the command.
+func TestAPromptThatNeverBecameARunStillClosesItsRecord(t *testing.T) {
 	inner := &restarterHarness{}
 	h := &failedPromptHarness{restarterHarness: inner}
 	b := restartBot(t, h)
 	b.runs.OpenRun(chatRef(42), "")
 
-	dispatchChat(b, "/restart")
-	if inner.requests != 0 {
-		t.Fatalf("the restart was issued into a run still on the record: %d", inner.requests)
-	}
-
 	dispatchChat(b, "continue the work")
 
-	if inner.requests != 1 {
-		t.Fatalf("the restart did not follow the record that closed without a run: %d", inner.requests)
+	if inner.requests != 0 {
+		t.Fatalf("a record that closed without a run issued a restart nobody asked for: %d", inner.requests)
 	}
 	if got := len(b.runs.OpenRuns()); got != 0 {
 		t.Fatalf("the record is still open after a prompt that never became a run: %d", got)
@@ -421,7 +378,7 @@ func TestAProjectWithNoUsableRebuildDirectoryIsRefusedToTheChat(t *testing.T) {
 	plain := t.TempDir()
 	b := restartBot(t, &restarterHarness{err: errors.New(plain + unrebuildableDirReason)})
 
-	dispatchChat(b, "/restart")
+	dispatchChat(b, "/reboot")
 
 	writes := chatWrites(b.tg.(*fakeTransport))
 	joined := strings.ToLower(strings.Join(writes, " | "))

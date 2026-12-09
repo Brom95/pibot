@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -827,10 +826,6 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.runs.CloseRun(chatRef(chatID))
 		// The run is over in every sense the next process could mistake for an unfinished one.
 		b.endRunSettlement(chatID)
-		// A restart the operator asked for is issued here, after this run's record closed:
-		// the restart never overtakes the answer it was waiting behind, and it never travels
-		// through the drain window.
-		b.firePendingRestart(ctx, chatID)
 	case contract.RunError:
 		// A run that failed leaves its questions open just as a finished one does: the controls come off here
 		// too, because nothing is waiting behind them either way.
@@ -855,7 +850,6 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.runs.RecordDelivery(chatRef(chatID), b.ledgerDraftRef(chatID))
 		b.runs.CloseRun(chatRef(chatID))
 		b.endRunSettlement(chatID)
-		b.firePendingRestart(ctx, chatID)
 	case contract.QuestionAsked:
 		// The stream is closed and everything it already carried is delivered before the reader is asked
 		// anything: the run content travels first, the question after it.
@@ -1915,22 +1909,17 @@ func (l updateLane) String() string {
 // and pi answers it on the run's side either way (reader-text-steers-the-run, D7). The list is held against
 // the dispatcher's own switch by TestTheCommandsTheBridgeAnswersAreTheCommandsTheLanesKnowAbout.
 var bridgeCommands = map[string]bool{
-	restartCommandName: true,
-	rebootCommandName:  true,
-	"start":            true,
-	"help":             true,
-	"new":              true,
-	"detach":           true,
-	"stop":             true,
-	"status":           true,
-	"compact":          true,
-	"thinking":         true,
-	"name":             true,
-	"dir":              true,
-	"project":          true,
-	"files":            true,
-	"info":             true,
-	"logs":             true,
+	rebootCommandName: true,
+	"start":           true,
+	"new":             true,
+	"detach":          true,
+	"stop":            true,
+	"compact":         true,
+	"thinking":        true,
+	"name":            true,
+	"dir":             true,
+	"files":           true,
+	"logs":            true,
 }
 
 // bridgeControlOf names the command the bridge answers itself that this update carries, or "" when it carries
@@ -2426,32 +2415,6 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
 	}
 	rows = append(rows, Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenStart), StylePrimary: true}})
 	return rows
-}
-
-// HandleProjectCommand answers /project subcommands.
-func (b *Bot) HandleProjectCommand(ctx context.Context, msg *telegram.TelegramMessage) error {
-	cmd, args := parseCommand(msg.Text)
-	if cmd != "project" {
-		return nil
-	}
-	switch {
-	case len(args) == 0:
-		return b.Send(ctx, msg.Chat.ID, "Commands: /project new - create project")
-	case len(args) > 0 && args[0] == "new":
-		root := b.cfg.TelegramProjectRoot
-		if root == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return b.Send(ctx, msg.Chat.ID, Sentence(FailedHomeDirectoryNoReason))
-			}
-			root = home
-		}
-		return b.SendProjectList(ctx, msg.Chat.ID, root, 1, nil)
-	case len(args) > 0 && args[0] == "default":
-		_ = b.sessions.RememberChatSession(chatRef(msg.Chat.ID), "")
-		return b.Send(ctx, msg.Chat.ID, "Project disconnected. Using default working directory.")
-	}
-	return b.Send(ctx, msg.Chat.ID, "Commands: /project new - create project")
 }
 
 // HandleNewFolderCallback creates a new project folder under the given parent
@@ -4329,16 +4292,11 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	}
 	cmd, args := parseCommand(msg.Text)
 	switch cmd {
-	case restartCommandName:
-		// The operator's door. It is handled here, by the bridge, and is never handed to
-		// a run: what a run can reach does not include bringing down its own host.
-		return b.handleRestartCommand(ctx, msg.Chat.ID)
 	case rebootCommandName:
-		// The emergency twin of /restart, and it is handled here for the same reason: a run must not be
-		// able to bring its own host down. /restart is held behind the run in flight; /reboot is not, and
-		// that difference is the whole reason it is a separate command rather than a flag on one.
+		// The emergency restart door, handled here by the bridge: a run must not be able to bring its
+		// own host down. /reboot cuts the run in flight and asks the door in the same pass.
 		return b.handleRebootCommand(ctx, msg.Chat.ID)
-	case "start", "help":
+	case "start":
 		text := startMenuText(b.CurrentProject(msg.Chat.ID))
 		err := b.SendRichMenu(ctx, msg.Chat.ID, text, b.StartScreenRows(msg.Chat.ID))
 		if err != nil {
@@ -4365,16 +4323,6 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		return b.Send(ctx, msg.Chat.ID, "Session detached.")
 	case "stop":
 		return b.stopRun(ctx, msg.Chat.ID)
-	case "status":
-		st, err := b.prompts.RunState(ctx, chatRef(msg.Chat.ID))
-		if err != nil {
-			return err
-		}
-		answer := StatusLine(st, b.CurrentProject(msg.Chat.ID))
-		if work := b.statusWorkAnswer(ctx, msg.Chat.ID); work != "" {
-			answer += "\n" + work
-		}
-		return b.Send(ctx, msg.Chat.ID, answer)
 	case "compact":
 		if err := b.prompts.CompactRun(ctx, chatRef(msg.Chat.ID), "Compact context"); err != nil {
 			return err
@@ -4416,8 +4364,6 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Working directory changed.")
-	case "project":
-		return b.HandleProjectCommand(ctx, msg)
 	case "files":
 		// The reader's door to his own project (row 2.1 of files-travel-between-the-chat-and-the-project). It
 		// is the bridge's own command, so it is answered here and never handed to a run. A chat working in no
@@ -4427,81 +4373,11 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 			return b.Send(ctx, msg.Chat.ID, Sentence(FileNoProject))
 		}
 		return b.SendFileListing(ctx, msg.Chat.ID, dir, nil)
-	case "info":
-		return b.HandleInfo(ctx, msg)
 	case "logs":
 		return b.HandleLogs(ctx, msg)
 	default:
 		return b.HandlePrompt(ctx, msg)
 	}
-}
-
-// statusWorkAnswer is the work part of the reader's /status answer: the change the project's work stands on,
-// how far its task rows have come, what its goal says, and who holds it. It answers "" when there is nothing
-// to say - a project with no open change, or a chat whose project is not an OpenSpec project - so the rest of
-// the answer keeps the shape the reader knows. A planning read that failed is said in the reader's own words:
-// a damaged planning directory and a quiet one are different facts.
-func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
-	if b.work == nil {
-		return ""
-	}
-	answer, err := b.work.ChatWork(ctx, chatRef(chatID))
-	if err != nil {
-		log.Printf("pibot: the planning state of chat %d's project could not be read for /status: %v", chatID, err)
-		return StatusWorkAnswer(StatusWork{Unreadable: err.Error()})
-	}
-	if answer.None {
-		return ""
-	}
-	if answer.Several {
-		return StatusWorkAnswer(StatusWork{Several: true, Names: answer.Names})
-	}
-	return StatusWorkAnswer(StatusWork{
-		Change:        answer.Change.Name,
-		Store:         answer.Change.Store,
-		HasChecklist:  answer.Change.HasChecklist,
-		Closed:        answer.Change.Closed,
-		Total:         answer.Change.Total,
-		Share:         answer.Change.Share,
-		GoalState:     answer.Change.GoalState,
-		GoalSetBy:     answer.Change.GoalSetBy,
-		GoalAge:       goalAgeOf(answer.Change.GoalSetAt),
-		NextRow:       nextRowNumber(answer.Change.Next),
-		GoalLeftRow:   answer.Change.GoalLeftRow,
-		GoalReason:    answer.Change.GoalReason,
-		GoalHands:     answer.Change.GoalHands,
-		BlockedOnRow:  answer.Change.BlockedOnRow,
-		Holder:        answer.Change.Holder,
-		HeldHere:      answer.HeldHere,
-		HeldElsewhere: answer.HeldElsewhere,
-	})
-}
-
-// goalAgeOf measures how long the record's goal state has been standing. A record with no stamp, and a stamp lying
-// in the future, both answer no duration: the wording says no age rather than inventing one.
-func goalAgeOf(setAt time.Time) time.Duration {
-	if setAt.IsZero() {
-		return 0
-	}
-	d := time.Since(setAt)
-	if d < 0 {
-		return 0
-	}
-	return d
-}
-
-// nextRowNumber is the number of the row the work stands on, and no row at all when the seam answered none.
-func nextRowNumber(row *manager.WorkRow) string {
-	if row == nil {
-		return ""
-	}
-	return row.ID
-}
-
-// HandleInfo answers /info with the working directory and binary version.
-func (b *Bot) HandleInfo(ctx context.Context, msg *telegram.TelegramMessage) error {
-	info := "Working dir: " + b.cfg.WorkingDir + "\nBinary version: " + runtime.Version()
-	return b.Send(ctx, msg.Chat.ID, info)
 }
 
 // HandleLogs answers /logs with the tail of the pibot log file.
@@ -4583,9 +4459,6 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	b.noteReaderMessage(msg.Chat.ID, msg.ID)
 	if err := b.prompts.SendPrompt(ctx, chatRef(msg.Chat.ID), text, images, attachments); err != nil {
 		b.runs.CloseRun(chatRef(msg.Chat.ID))
-		// The record closed without a run ever starting, so this is the settle point this
-		// chat has: a restart waiting for it is issued here.
-		b.firePendingRestart(ctx, msg.Chat.ID)
 		return b.Send(ctx, msg.Chat.ID, Failure(FailedSendPrompt, err.Error()))
 	}
 	// Name the session the harness runs this chat in. The bridge carries it as an

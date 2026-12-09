@@ -157,7 +157,7 @@ func TestTheNarrowedMenuIsRegisteredInEveryScopeToo(t *testing.T) {
 		if final["tool_0"] {
 			t.Fatalf("the menu left in %q still carries the agent commands the refusal was about: %v", s, final)
 		}
-		for _, own := range []string{"start", "help", "new", "status", "stop", "restart", "reboot"} {
+		for _, own := range []string{"start", "new", "stop", "reboot"} {
 			if !final[own] {
 				t.Fatalf("the narrowed menu written to %q lost the interface's own /%s", s, own)
 			}

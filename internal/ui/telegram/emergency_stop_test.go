@@ -105,13 +105,6 @@ func TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun(t *testing.T) {
 		"an edited /reboot":        editedUpdate("/reboot"),
 		"a tap on the stop button": callbackUpdate("nav:action:stop"),
 		"a tap on the reboot":      callbackUpdate("nav:action:reboot"),
-		// From reader-text-steers-the-run row 4.1, /restart joins them: it is a command the bridge answers
-		// itself, and every one of those is recognised before a lane is chosen. This does not loosen what row
-		// 2 of this change promised about /restart waiting for the run's settle - that waiting is the restart
-		// door's doing (restart.go in this package, firePendingRestart), not a lane's, and restart_test.go holds
-		// it. A control worked at once that asks for a restart at the settle is what the reader wanted in the
-		// first place; a control that had to queue for it is the stand-off this row was written about.
-		"a typed /restart": messageUpdate("/restart"),
 		// The rule that was already here, kept in place by the same predicate: an answer to a question the
 		// agent asked belongs to the fast side, because the run that asked it can only end once the answer
 		// is worked out.
@@ -375,22 +368,11 @@ func TestEachShapeOfEachEmergencyControlReachesTheOneHandler(t *testing.T) {
 	})
 }
 
-// TestARebootAgainstAChatWhoseRunIsInFlightIsNotHeld is row 7 seen from the interface. A /restart over a
-// run in flight is held, and a /reboot over the same run in flight is issued: that difference is the whole
-// reason the emergency control is a control of its own, and a bridge that quietly routed it back to the
-// held path would look exactly like the deadlock the change exists to end.
+// TestARebootAgainstAChatWhoseRunIsInFlightIsNotHeld is row 7 seen from the interface. A /reboot over a
+// run in flight cuts it and asks the door in the same pass, and nothing is held behind the very run it was
+// asked to get past - a bridge that quietly held it would look exactly like the deadlock the change exists
+// to end.
 func TestARebootAgainstAChatWhoseRunIsInFlightIsNotHeld(t *testing.T) {
-	held := &restarterHarness{}
-	bHeld := restartBot(t, held)
-	bHeld.runs.OpenRun(chatRef(42), "ref-in-flight")
-	dispatchChat(bHeld, "/restart")
-	if held.requests != 0 {
-		t.Fatalf("a restart over a run in flight asked the door %d time(s); the held path holds it", held.requests)
-	}
-	if _, _, ok := bHeld.drainState().HeldRestart(); !ok {
-		t.Fatalf("the restart request was not held behind the run")
-	}
-
 	// The emergency door, same shape of bridge, same run in flight.
 	emergency := &restarterHarness{}
 	bEmergency := restartBot(t, emergency)
@@ -455,16 +437,19 @@ func unchanged(ft *fakeTransport) []string {
 }
 
 // TestTheEmergencyAskAfterAHeldRestartTellsTheReaderItActed is the reader's sequence of 2026-11-14 seen from
-// the interface: `/restart` held behind his run at 19:34:00, `/reboot` at 19:34:11, and the line the chat read
-// was «Перезапуск уже идёт — второй раз я его не начинаю» while nothing at all was being cut. The escalation
-// itself lives in the centre; what this layer owns is the sentence, and the sentence for an emergency ask that
-// found a request held is the immediate one, naming the cut it made.
+// the interface: a restart held behind his run, then `/reboot`, and the line the chat read was the immediate
+// one naming the cut it made - not «already underway» while nothing at all was being cut. The interface no
+// longer asks for a held restart through a command, so the held state is raised at the centre's own seam; what
+// this layer owns is the sentence, and the sentence for an emergency ask that found a request held is the
+// immediate one.
 func TestTheEmergencyAskAfterAHeldRestartTellsTheReaderItActed(t *testing.T) {
 	restarter := &restarterHarness{}
 	b := restartBot(t, restarter)
 	b.runs.OpenRun(chatRef(42), "ref-in-flight")
 
-	dispatchChat(b, "/restart")
+	if _, err := b.drainState().RequestRestart(context.Background(), chatRef(42), contract.StopCause("the reader asked for it")); err != nil {
+		t.Fatalf("the held ask failed: %v", err)
+	}
 	if _, _, ok := b.drainState().HeldRestart(); !ok {
 		t.Fatalf("the first ask did not leave a request held behind the run in flight")
 	}
