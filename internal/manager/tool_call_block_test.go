@@ -11,6 +11,7 @@ import (
 	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
+	"time"
 )
 
 // startCallEvent is one `tool_execution_start` as pi reports it, with the arguments of the live sample
@@ -42,13 +43,16 @@ func collectToolBlocks(t *testing.T, level DetailLevel, feed func(s *Session)) [
 	feed(s)
 
 	var blocks []*contract.Block
+	// The output bus delivers through each subscriber's queue now, so a block published a
+	// moment ago may not have reached out yet. Wait for events instead of reading a channel
+	// that is momentarily empty, stopping once the bus falls silent.
 	for {
 		select {
 		case ev := <-out:
 			if ev.Block != nil && ev.Block.Kind == contract.BlockToolCall {
 				blocks = append(blocks, ev.Block)
 			}
-		default:
+		case <-time.After(150 * time.Millisecond):
 			return blocks
 		}
 	}

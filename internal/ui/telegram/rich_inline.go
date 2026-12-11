@@ -306,6 +306,44 @@ func firstIrregularSpan(f *Footnotes, s string) ([]int, any) {
 	return best, bestRun
 }
 
+// carriedImage is one image link the block reader lifts out of prose: an image whose address is an
+// HTTP address the send carries as a native photo block (row 1.3 of telegram-rich-surfaces). An image
+// whose address is not HTTP stays in the text - the resolver's own image reading delivers it as its
+// description or its address, exactly as before.
+type carriedImage struct {
+	label string
+	addr  string
+}
+
+// splitCarriedImages cuts prose into ordered segments: plain text and the carried images between them.
+// A link the agent wrote as a literal (a backslash in front of it) is not carried, and neither is an
+// image whose address is not HTTP: both stay text and the resolver reads them as it reads today.
+func splitCarriedImages(s string) []any {
+	matches := richLinkRe.FindAllStringSubmatchIndex(s, -1)
+	var segs []any
+	prev := 0
+	for _, m := range matches {
+		from, to := m[0], m[1]
+		if from > 0 && s[from-1] == '\\' {
+			continue
+		}
+		isImage := m[2] < m[3] && s[m[2]] == '!'
+		addr := s[m[6]:m[7]]
+		if !isImage || (!strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://")) {
+			continue
+		}
+		if from > prev {
+			segs = append(segs, s[prev:from])
+		}
+		segs = append(segs, carriedImage{label: s[m[4]:m[5]], addr: addr})
+		prev = to
+	}
+	if prev < len(s) {
+		segs = append(segs, s[prev:])
+	}
+	return segs
+}
+
 // unescapeInline takes the backslash off a character the agent wrote as a literal. It is the reading the
 // stripping path did with UnescapeRichText over text it had already escaped for MarkdownV2; here it runs over
 // the agent's own text, once.

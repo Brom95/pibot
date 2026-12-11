@@ -77,7 +77,17 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 	l.mu.Unlock()
 	l.save()
 
-	if show && hub != nil {
+	switch {
+	case !show:
+		// The question is opened and held, but the chat already carries a question it was shown, so this one
+		// waits its turn and no report goes out for it now. Guard against a question that is open but never
+		// drawn: measured 2026-12-11, token 658 was opened and answered by the reader's message while its card
+		// was never drawn, and the journal recorded nothing about why.
+		log.Printf("pibot: question token=%q opened but not shown: the chat already holds a shown question, this one waits its turn", token)
+	case hub == nil:
+		log.Printf("pibot: question token=%q is next to show, but no hub is wired, its report cannot reach the reader", token)
+	default:
+		log.Printf("pibot: emit question_asked chat=%s token=%q", conv, token)
 		hub.Publish(contract.Event{
 			Kind:         contract.QuestionAsked,
 			Conversation: conv,

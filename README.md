@@ -87,7 +87,6 @@ variable, which the defaults read at start:
 | --- | --- | --- | --- |
 | `telegramBotToken` | `TELEGRAM_BOT_TOKEN` | - | The BotFather token. |
 | `telegramAllowedUserId` | `TELEGRAM_ALLOWED_USER_ID` | `0` (fixed at first contact) | The single allowed Telegram user id. |
-| `telegramProjectRoot` | `TELEGRAM_PROJECT_ROOT` | `$HOME` | Root the project browser offers. |
 | `harness` | `PIBOT_HARNESS` | `pi` | The agent harness to run - `pi` or `omp`. An explicit `piCliPath` that is not a harness's own command outranks it; an unknown value falls back to `pi`, named in the journal. |
 | `piCliPath` | `PI_CLI_PATH` | `pi` | The pi CLI - a command name resolved on PATH, or a path. |
 | `piArgs` | `PI_ARGS` (comma-separated) | - | Extra arguments passed to pi. |

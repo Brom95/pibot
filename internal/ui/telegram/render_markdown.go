@@ -3,6 +3,7 @@ package telegram
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // Markdown to rich blocks: rendering an answer, thinking text and interim stream text
@@ -18,6 +19,10 @@ import (
 // resolved (resolveProse). Block-level constructs survive instead of being
 // stripped into plain text, and over-long prose is split into several paragraph
 // blocks without truncating content, so plain answers are unaffected.
+// pullQuoteMaxRunes is the budget a closing quotation must stay inside to travel as a pull quotation:
+// a pull is centered text meant for a few words, and a quotation past it reads as the block it is today.
+const pullQuoteMaxRunes = 300
+
 func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) []map[string]any {
 	answerText := strings.TrimSpace(text)
 	if answerText == "" {
@@ -46,10 +51,69 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		if paraText == "" {
 			return
 		}
-		for _, chunk := range SplitRichText(paraText, paragraphLimit) {
-			if chunk = strings.TrimSpace(chunk); chunk != "" {
-				blocks = append(blocks, RichBlockParagraph(proseRich(chunk)))
+		// An image whose address is HTTP is lifted out of the prose into a native photo block (row 1.3 of
+		// telegram-rich-surfaces): the text around it keeps its paragraph path, and the block travels in the
+		// answer's order between the paragraphs the image cut it from. Text the bridge has already spoken
+		// (resolveProse false) carries no markdown to read, so it keeps the whole path untouched.
+		if !resolveProse {
+			for _, chunk := range SplitRichText(paraText, paragraphLimit) {
+				if chunk = strings.TrimSpace(chunk); chunk != "" {
+					blocks = append(blocks, RichBlockParagraph(proseRich(chunk)))
+				}
 			}
+			return
+		}
+		// photoBlock mints one carried image: the media at its address and the agent's description as the
+		// caption, left off when the label carries nothing.
+		photoBlock := func(img carriedImage) map[string]any {
+			var caption any
+			if strings.TrimSpace(img.label) != "" {
+				caption = proseRich(img.label)
+			}
+			return RichBlockPhoto(img.addr, caption)
+		}
+		segs := splitCarriedImages(paraText)
+		for i := 0; i < len(segs); {
+			if _, isImg := segs[i].(carriedImage); isImg {
+				// Carried images that stand together group into one collage keeping their order (row 1.4 of
+				// telegram-rich-surfaces); a single image keeps its own photo block, and text between two
+				// images keeps them apart.
+				j := i
+				var imgs []carriedImage
+				for j < len(segs) {
+					next, more := segs[j].(carriedImage)
+					if more {
+						imgs = append(imgs, next)
+						j++
+						continue
+					}
+					// Lines of one paragraph are joined with newlines, so the images of two lines stand
+					// apart by a whitespace segment: it does not break the run, and the collage needs no
+					// text of its own between its elements.
+					if text, isText := segs[j].(string); isText && strings.TrimSpace(text) == "" {
+						j++
+						continue
+					}
+					break
+				}
+				if len(imgs) == 1 {
+					blocks = append(blocks, photoBlock(imgs[0]))
+				} else {
+					elements := make([]map[string]any, 0, len(imgs))
+					for _, img := range imgs {
+						elements = append(elements, photoBlock(img))
+					}
+					blocks = append(blocks, map[string]any{"type": "collage", "blocks": elements})
+				}
+				i = j
+				continue
+			}
+			for _, chunk := range SplitRichText(segs[i].(string), paragraphLimit) {
+				if chunk = strings.TrimSpace(chunk); chunk != "" {
+					blocks = append(blocks, RichBlockParagraph(proseRich(chunk)))
+				}
+			}
+			i++
 		}
 	}
 	var list *ListRun
@@ -281,6 +345,20 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 			"text": InlineRich(footnotes.Text[id]),
 			"name": id,
 		}))
+	}
+	// A quotation that closes the answer and is short enough to read as a pull travels as a pull
+	// quotation (row 1.5 of telegram-rich-surfaces): the centered text carries the agent's closing words.
+	// A quotation too long for the pull keeps the block shape it carries today, and a quotation with prose
+	// after it is not a closing quotation and keeps its block too.
+	if n := len(blocks); n > 0 {
+		blk := blocks[n-1]
+		if blk["type"] == "blockquote" {
+			if inner, ok := blk["blocks"].([]map[string]any); ok && len(inner) == 1 {
+				if utf8.RuneCountInString(RichTextPlain(inner[0])) <= pullQuoteMaxRunes {
+					blocks[n-1] = map[string]any{"type": "pullquote", "text": inner[0]["text"]}
+				}
+			}
+		}
 	}
 	return blocks
 }

@@ -81,7 +81,7 @@ func TestEveryDirectoryButtonFitsWhatAButtonCanCarry(t *testing.T) {
 		dirs:     []string{deep},
 		sessions: []agent.SessionMeta{{Ref: agent.SessionRef(filepath.Join(deep, "20261103-220000-abcdef1234567890.jsonl"))}},
 	}
-	b := &Bot{cfg: &Settings{WorkingDir: deep, TelegramProjectRoot: deep}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: deep}, tg: ft}
 	wireAllPorts(b, h)
 	ctx := context.Background()
 
@@ -122,7 +122,7 @@ func TestADirectoryPressTravelsBackToTheDirectoryTheButtonWasRenderedFor(t *test
 	deep := deepestWorkspace(t)
 	ft := &fakeTransport{}
 	h := &stubAgent{dirs: []string{deep}}
-	b := &Bot{cfg: &Settings{WorkingDir: deep, TelegramProjectRoot: deep}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: deep}, tg: ft}
 	wireAllPorts(b, h)
 	b.cfg.TelegramAllowedUserID = 1
 	ctx := context.Background()
@@ -163,7 +163,7 @@ func TestAPressNamingADirectoryThisInterfaceNeverRenderedIsRefusedWithItsReason(
 	deep := deepestWorkspace(t)
 	ft := &fakeTransport{}
 	h := &stubAgent{dirs: []string{deep}}
-	b := &Bot{cfg: &Settings{WorkingDir: deep, TelegramProjectRoot: deep}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: deep}, tg: ft}
 	wireAllPorts(b, h)
 	b.cfg.TelegramAllowedUserID = 1
 	ctx := context.Background()

@@ -1,0 +1,106 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/rich_inline.go",
+        "internal/ui/telegram/markdown_entities.go"
+      ],
+      "notes": []
+    },
+    "1.2": {
+      "files": [
+        "internal/ui/telegram/statusline_parts.go",
+        "internal/ui/telegram/rich_blocks.go"
+      ],
+      "notes": []
+    },
+    "1.3": {
+      "files": [
+        "internal/ui/telegram/render_blocks.go",
+        "internal/ui/telegram/rich_blocks.go"
+      ],
+      "notes": []
+    },
+    "1.4": {
+      "files": [
+        "internal/ui/telegram/render_blocks.go",
+        "internal/ui/telegram/rich_split.go"
+      ],
+      "notes": []
+    },
+    "1.5": {
+      "files": [
+        "internal/ui/telegram/render_blocks.go",
+        "internal/ui/telegram/rich_blocks.go"
+      ],
+      "notes": []
+    },
+    "2.1": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/drain.go",
+        "internal/ui/telegram/bot.go"
+      ],
+      "notes": []
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/markers.go",
+        "internal/config"
+      ],
+      "notes": []
+    },
+    "2.3": {
+      "files": [
+        "internal/telegram/client.go",
+        "internal/ui/telegram/rich_split.go"
+      ],
+      "notes": []
+    },
+    "3.1": {
+      "files": [
+        "internal"
+      ],
+      "notes": []
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-11",
+      "set_at": "2026-12-11T04:35:47Z",
+      "set_by": "the reader",
+      "reason": "Мне нравится твой список из 8 пунктов. Открывай изменение под них и делай"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Мне нравится твой список из 8 пунктов. Открывай изменение под них и делай",
+      "at": "2026-12-11",
+      "set_at": "2026-12-11T04:35:47Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    },
+    {
+      "state": "paused",
+      "reason": "Row 1.2 holds a product fork with the reader and row 3.1 awaits it: the bridge labels no time on a rich surface today, so the row needs a decision - add a Time element to the status line (time travels as a native date_time block shown in the reader's zone and language), or skip the item. The question door did not reach the reader (his report of 2026-12-11: the send is visible but the question did not arrive), so the fork was put in prose on 2026-12-11 and stands until he answers. Measured at this boundary: go build clean, go vet clean, go test ./... exits 0 with no FAIL line, openspec validate telegram-rich-surfaces --strict reports the change valid - so once the fork is answered, the answering row and row 3.1 close without further work.",
+      "at": "2026-12-11",
+      "set_at": "2026-12-11T05:12:26Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a2634e-98e0-708a-a00c-8baea5dcabab"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (Row 1.2 holds a product fork with the reader and row 3.1 awaits it: the bridge labels no time on a rich surface today, so the row needs a decision - add a Time element to the status line (time travels as a native date_time block shown in the reader's zone and language), or skip the item. The question door did not reach the reader (his report of 2026-12-11: the send is visible but the question did not arrive), so the fork was put in prose on 2026-12-11 and stands until he answers. Measured at this boundary: go build clean, go vet clean, go test ./... exits 0 with no FAIL line, openspec validate telegram-rich-surfaces --strict reports the change valid - so once the fork is answered, the answering row and row 3.1 close without further work.) set by agent",
+      "at": "2026-12-11",
+      "set_at": "2026-12-11T05:37:46Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a2634e-98e0-708a-a00c-8baea5dcabab"
+    }
+  ]
+}

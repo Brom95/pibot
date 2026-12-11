@@ -215,7 +215,7 @@ func TestAScreenHopRewritesTheMessageItWasPressedOn(t *testing.T) {
 			{Ref: agent.SessionRef(dirs[0] + "/20261114-120000-abcdef1234567890.jsonl"), Current: true},
 		}}
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &Settings{WorkingDir: dirs[0], TelegramProjectRoot: root}, tg: ft}
+		b := &Bot{cfg: &Settings{WorkingDir: dirs[0]}, tg: ft}
 		wireAllPorts(b, h)
 		ctx := context.Background()
 

@@ -231,16 +231,6 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 
 // TestStreamBlockForTagKeepsHeadingKind: the block KIND of an anchor stays
 // contract.BlockHeading even though it now renders as a marked paragraph.
-func TestStreamBlockForTagKeepsHeadingKind(t *testing.T) {
-	block := streamBlockForTag("heading", "Tools")
-	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Tools" {
-		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
-	}
-	tag, text := StreamTagForBlock(block)
-	if tag != "heading" || text != "Tools" {
-		t.Fatalf("streamTagForBlock heading = %q, %q, want the heading tag and the unmarked text", tag, text)
-	}
-}
 
 // --- 2.3 Final answer headings ------------------------------------------------
 

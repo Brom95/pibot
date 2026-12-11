@@ -32,10 +32,9 @@ func TestBuiltInDefaultsCarryNoMachineIdentity(t *testing.T) {
 	}
 
 	for name, got := range map[string]string{
-		"working directory":     c.WorkingDir,
-		"telegram project root": c.TelegramProjectRoot,
-		"state file":            c.StateFile,
-		"temp directory":        c.TempDir,
+		"working directory": c.WorkingDir,
+		"state file":        c.StateFile,
+		"temp directory":    c.TempDir,
 	} {
 		if !filepath.IsAbs(got) {
 			t.Fatalf("the default %s is %q: not absolute, so it would resolve against whatever directory "+
@@ -52,7 +51,7 @@ func TestBuiltInDefaultsCarryNoMachineIdentity(t *testing.T) {
 	for _, forbidden := range []string{"/home/brom", "/media/brom", ".nvm/versions"} {
 		for name, got := range map[string]string{
 			"pi CLI": c.PiCLIPath, "working directory": c.WorkingDir, "state file": c.StateFile,
-			"temp directory": c.TempDir, "telegram project root": c.TelegramProjectRoot,
+			"temp directory": c.TempDir,
 		} {
 			if strings.Contains(got, forbidden) {
 				t.Fatalf("the default %s is %q: it carries one machine's address (%q)", name, got, forbidden)

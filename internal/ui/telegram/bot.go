@@ -664,7 +664,6 @@ func (b *Bot) agentWired() bool { return b.prompts != nil }
 type Settings struct {
 	StateFile             string
 	WorkingDir            string
-	TelegramProjectRoot   string
 	TelegramAllowedUserID int64
 	MaxSessions           int
 	LogFile               string
@@ -675,6 +674,10 @@ type Settings struct {
 	// written back through SettingsStore.
 	Harness   string
 	Harnesses []string
+	// StatusCueEmoji names the custom emoji each run state's cue travels as when the settings carry one
+	// (row 2.2 of telegram-rich-surfaces): a state whose name the map does not carry keeps the plain emoji
+	// it carries today. The map is empty by default.
+	StatusCueEmoji map[string]string
 }
 
 // SettingsStore hands back the settings this side learns from the traffic: the id of the user
@@ -756,7 +759,11 @@ func New(cfg *Settings, tg telegram.Transport, store SettingsStore, runs *manage
 // it; a test that reads what the loop wrote to its transport waits on it first, because the loop is a
 // goroutine writing to records the test then reads.
 func (b *Bot) JoinRunStream(bus manager.OutputHub) (finished <-chan struct{}) {
-	b.streamCh = make(chan contract.Event, 32)
+	// 512 is the slack between a slow run loop and a centre that must not wait: a
+	// 429 retry or a slow send lets the bridge fall tens of blocks behind before the
+	// bus's blocking hand-off ever makes the centre hold. It is bounded, so a loop that
+	// never drains holds its publisher instead of growing memory without end.
+	b.streamCh = make(chan contract.Event, 512)
 	bus.Subscribe(b.streamCh)
 	done := make(chan struct{})
 	go func() {
@@ -851,6 +858,9 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.runs.CloseRun(chatRef(chatID))
 		b.endRunSettlement(chatID)
 	case contract.QuestionAsked:
+		// Guard against a report the centre published but that never reached the draw: when this line stands for
+		// a token whose card is never drawn, the loss is between the centre and this bridge, not in the draw.
+		log.Printf("bot: question_asked received chat=%d token=%q, the card is drawn next", chatID, ev.AnswerToken)
 		// The stream is closed and everything it already carried is delivered before the reader is asked
 		// anything: the run content travels first, the question after it.
 		b.closeStreamForQuestion(ctx, chatID)
@@ -2250,11 +2260,12 @@ func (b *Bot) StartScreenKeyboard(chatID int64) map[string]any {
 // Projects are listed one per row (a vertical column); each registers itself as
 // the current project on selection.
 func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, page int, cb *telegram.TelegramCallbackQuery) error {
+	// Row 1.1 of the-new-project-directory-selection-starts-at-working-dir: the root new projects are browsed
+	// from is the working directory the bridge works in - the reader's word of 2026-12-10: «Выбор директории
+	// нового проекта должен стартовать с working directory pibot-а». The retired project-root setting stands in
+	// the resolution nowhere.
 	if root == "" {
-		root = b.cfg.TelegramProjectRoot
-		if root == "" {
-			root = b.cfg.WorkingDir
-		}
+		root = b.cfg.WorkingDir
 	}
 	// The merged working set is the source of truth: project directories that
 	// have a pi session, plus any project registered through the overlay. It is read
@@ -2306,11 +2317,11 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb 
 // cut by the same screen rule - the browser's own rows counted in, which is why a browser over a wide directory
 // now pages instead of putting sixteen controls on a keyboard that carries ten.
 func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string, page int, cb *telegram.TelegramCallbackQuery) error {
+	// Row 1.1 of the-new-project-directory-selection-starts-at-working-dir: the picker stands over the working
+	// directory the bridge works in when no root is named - the reader's word of 2026-12-10: «Привязываем к
+	// workingDir». The retired project-root setting stands in the resolution nowhere.
 	if root == "" {
-		root = b.cfg.TelegramProjectRoot
-		if root == "" {
-			root = b.cfg.WorkingDir
-		}
+		root = b.cfg.WorkingDir
 	}
 	entries, err := directoryEntries(root)
 	if err != nil {
@@ -2420,8 +2431,11 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
 // HandleNewFolderCallback creates a new project folder under the given parent
 // directory and registers it for the chat.
 func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery, parent string) error {
+	// Row 1.2 of the-new-project-directory-selection-starts-at-working-dir: a folder made with no parent named
+	// is made under the working directory the bridge works in - the reader's word of 2026-12-10: «Привязываем к
+	// workingDir».
 	if parent == "" {
-		parent = b.cfg.TelegramProjectRoot
+		parent = b.cfg.WorkingDir
 	}
 	if parent == "" {
 		home, err := os.UserHomeDir()
@@ -2450,8 +2464,11 @@ func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.Telegram
 // HandleCreateNewDirCallback asks the user for a directory name and creates a
 // new directory under the given parent once they reply.
 func (b *Bot) HandleCreateNewDirCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery, parent string) error {
+	// Row 1.2 of the-new-project-directory-selection-starts-at-working-dir: a directory asked for with no parent
+	// named waits for its name under the working directory - the reader's word of 2026-12-10: «Привязываем к
+	// workingDir».
 	if parent == "" {
-		parent = b.cfg.TelegramProjectRoot
+		parent = b.cfg.WorkingDir
 	}
 	if parent == "" {
 		home, err := os.UserHomeDir()
@@ -2825,10 +2842,12 @@ func (b *Bot) sendAgentPrompt(ctx context.Context, chatID int64, text string) er
 	return b.HandlePrompt(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: chatID, Type: "private"}, Text: text})
 }
 
-// projectRoot returns the configured project root directory, falling back to the
-// user's home directory.
+// projectRoot returns the working directory the bridge works in, falling back to the
+// user's home directory. Row 1.2 of the-new-project-directory-selection-starts-at-working-dir: the root the
+// project browser is redrawn over is the working directory, and the retired project-root setting stands in it
+// nowhere.
 func (b *Bot) projectRoot() string {
-	root := b.cfg.TelegramProjectRoot
+	root := b.cfg.WorkingDir
 	if root == "" {
 		if home, err := os.UserHomeDir(); err == nil {
 			root = home
@@ -4039,8 +4058,10 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 		name = project
 	}
 
-	headerParts := []string{}
-	footerParts := []string{}
+	// Parts are any: a run state the settings name a custom emoji for travels as a custom emoji run,
+	// every other part is plain text (row 2.2 of telegram-rich-surfaces).
+	headerParts := []any{}
+	footerParts := []any{}
 
 	// The work state is asked for once per message, and only if this chat shows an element that needs it. It
 	// is never carried over from the previous message: a row closed mid-run moves the figure on the next
@@ -4078,15 +4099,26 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 			continue
 		}
 		pos := statusElementPosition(settings, element)
-		part := ""
+		// part is any: plain text for every element but the state cue, which the settings may name a
+		// custom emoji for (row 2.2 of telegram-rich-surfaces).
+		var part any
 		switch element {
 		case "state":
 			if visible {
 				// The icon alone. The reader asked for the word to go on 2026-11-10 («убери ... из статуса
 				// словесный статус. Иконки и времени вполне достаточно»): this line sits under every
 				// message of a run, so a state it spells out is a state read twice. The /status answer
-				// keeps its words - a command the reader asked by name answers in words.
-				part = StatusEmoji(state)
+				// keeps its words - a command the reader asked by name answers in words. The settings
+				// may name a custom emoji for the state: the cue then travels as that sticker, carrying
+				// the plain emoji as its alternative text (row 2.2 of telegram-rich-surfaces).
+				part = any(StatusEmoji(state))
+				if b.cfg != nil && b.cfg.StatusCueEmoji[state] != "" {
+					part = map[string]any{
+						"type":             "custom_emoji",
+						"custom_emoji_id":  b.cfg.StatusCueEmoji[state],
+						"alternative_text": StatusEmoji(state),
+					}
+				}
 			}
 		case "project":
 			if visible && name != "" {
@@ -4146,7 +4178,11 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 				}
 			}
 		}
-		if part == "" {
+		// An element that stayed unset is nil; an element whose text is empty adds nothing.
+		if part == nil {
+			continue
+		}
+		if text, isText := part.(string); isText && text == "" {
 			continue
 		}
 		if pos == "header" {
@@ -4158,7 +4194,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 
 	if len(headerParts) > 0 {
 		parts.Header = []map[string]any{
-			RichBlockParagraph(RichText(strings.Join(headerParts, " · "))),
+			RichBlockParagraph(statusPartsRich(headerParts)),
 			RichBlockDivider(),
 		}
 	}
@@ -4173,9 +4209,37 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 		}
 	}
 	if len(footerParts) > 0 {
-		parts.Footer = []map[string]any{RichBlockFooter(RichText(strings.Join(footerParts, " · ")))}
+		parts.Footer = []map[string]any{RichBlockFooter(statusPartsRich(footerParts))}
 	}
 	return parts
+}
+
+// statusPartsRich joins the parts of one statusline region into rich text: all-text parts join as plain
+// text as today, and a part that is a run - a custom emoji cue the settings name - rides as a run in the
+// sequence with the separator between parts (row 2.2 of telegram-rich-surfaces).
+func statusPartsRich(parts []any) any {
+	allText := true
+	for _, p := range parts {
+		if _, ok := p.(string); !ok {
+			allText = false
+			break
+		}
+	}
+	if allText {
+		texts := make([]string, 0, len(parts))
+		for _, p := range parts {
+			texts = append(texts, p.(string))
+		}
+		return RichText(strings.Join(texts, " · "))
+	}
+	seq := make([]any, 0, len(parts)*2)
+	for i, p := range parts {
+		if i > 0 {
+			seq = append(seq, " · ")
+		}
+		seq = append(seq, p)
+	}
+	return seq
 }
 
 // serviceStatusMessage builds the boot report the service sends its user when it comes up
@@ -5627,7 +5691,14 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 
 // sendRichOnce is the one transport call a rich message makes, recorded with the outcome it came back as.
 func (b *Bot) sendRichOnce(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool, replyTo int64) error {
-	resp, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, !notify, nil, replyTo)
+	richMessage := map[string]any{"blocks": blocks}
+	// A wall of bare links travels with automatic entity detection skipped, so the addresses reach the
+	// reader unaltered instead of under an 'Open this link?' alert each (row 2.3 of
+	// telegram-rich-surfaces). An ordinary answer beside its links keeps detection.
+	if dominatedByBareLinks(blocks) {
+		richMessage["skip_entity_detection"] = true
+	}
+	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, !notify, nil, replyTo)
 	logRichDelivery(chatID, "sendRichMessage", notify, err, richContentRecord(blocks))
 	if err == nil && mint {
 		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))

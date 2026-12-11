@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-10",
+      "set_at": "2026-12-10T07:30:54Z",
+      "set_by": "the reader",
+      "reason": "«Выбор директории нового проекта должен стартовать с working directory pibot-а» и его слово на судьбу настройки: «Привязываем к workingDir»."
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Выбор директории нового проекта должен стартовать с working directory pibot-а» и его слово на судьбу настройки: «Привязываем к workingDir».",
+      "at": "2026-12-10",
+      "set_at": "2026-12-10T07:30:54Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

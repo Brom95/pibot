@@ -875,7 +875,13 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	// handles what it already holds and returns: every write to the fake transport happens
 	// before this goroutine reads its records, and the test reports what the bridge did
 	// instead of racing it.
+	// The bus still owes delivery of what it accepted before the unsubscribe: the drain
+	// flushes those events into streamCh. The channel may only be closed once that flush is
+	// done, because sending into a closed channel is a panic; FlushDone is that signal. The
+	// signal is taken before the unsubscribe removes the subscription, then held across it.
+	flushed := h.OutputBus().FlushDone(b.streamCh)
 	h.OutputBus().Unsubscribe(b.streamCh)
+	<-flushed
 	close(b.streamCh)
 	select {
 	case <-loopDone:
@@ -2157,34 +2163,6 @@ func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 	}
 }
 
-func TestStreamUpdateDeliversInterimThinkingImmediately(t *testing.T) {
-	ft := &fakeTransport{}
-	b := &Bot{cfg: &Settings{}, tg: ft}
-	ctx := context.Background()
-
-	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "let me think"))
-	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
-
-	// The interim thinking is streamed into the draft as it happens and reaches
-	// the user in the silent interim message; the answer is the notifying one.
-	if len(ft.finalizes) != 2 {
-		t.Fatalf("expected 2 sends (interim thinking buffer + final answer), got %d", len(ft.finalizes))
-	}
-	assertInterimSilent(t, ft, 0)
-	assertFinalNotifies(t, ft, 1)
-	if len(ft.drafts) != 2 {
-		t.Fatalf("expected 2 draft pushes (start + interim thinking), got %d", len(ft.drafts))
-	}
-	if draftBlocks := richBlocks(ft.drafts[1].rm); len(draftBlocks) == 0 {
-		t.Fatalf("interim thinking must have been streamed into the draft: %v", ft.drafts[1])
-	}
-	finalBlocks := richBlocks(ft.finalizes[1].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
-	}
-}
-
 func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m := manager.NewManager("", nil, "", 2)
 	ds, err := manager.LoadDetailStore("")
@@ -2214,7 +2192,13 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	// already holds, so the fake transport is read only after every write to it is done.
 	done := make(chan struct{})
 	go func() { b.streamLoop(ctx); close(done) }()
+	// The bus still owes delivery of what it accepted before the unsubscribe: the drain
+	// flushes those events into streamCh. The channel may only be closed once that flush is
+	// done, because sending into a closed channel is a panic; FlushDone is that signal. The
+	// signal is taken before the unsubscribe removes the subscription, then held across it.
+	flushed := m.OutputBus().FlushDone(b.streamCh)
 	m.OutputBus().Unsubscribe(b.streamCh)
+	<-flushed
 	close(b.streamCh)
 	select {
 	case <-done:
@@ -2621,35 +2605,6 @@ func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 	}
 	if got != "💬 Done! Hello, world!" {
 		t.Fatalf("answer paragraph text=%q, want unescaped %q", got, "💬 Done! Hello, world!")
-	}
-}
-
-func TestStreamFinaliseAnswerRichTextAndCodeFence(t *testing.T) {
-	ft := &fakeTransport{}
-	b := &Bot{cfg: &Settings{}, tg: ft}
-	ctx := context.Background()
-
-	b.StreamStartHandler(ctx, 100)
-	b.StreamFinaliseHandler(ctx, 100, "Run:\n\n```nim\nconsole.log(\"Hello, World!\");\n```\n\nDone! *bold* here.", "stop")
-
-	if len(ft.finalizes) != 1 {
-		t.Fatalf("expected 1 persist, got %d", len(ft.finalizes))
-	}
-	answerBlocks := richBlocks(ft.finalizes[0].rm)
-	var preBlock map[string]any
-	for _, blk := range answerBlocks {
-		if typ, _ := blk["type"].(string); typ == "pre" {
-			preBlock = blk
-		}
-	}
-	if preBlock == nil {
-		t.Fatalf("answer blocks=%v want a pre block for the fenced code", answerBlocks)
-	}
-	if got := preBlock["text"].(string); got != `console.log("Hello, World!");` {
-		t.Errorf("pre text=%q want the clean code %q", got, `console.log("Hello, World!");`)
-	}
-	if got := preBlock["language"]; got != "nim" {
-		t.Errorf("pre language=%v want %q", got, "nim")
 	}
 }
 

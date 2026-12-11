@@ -70,7 +70,7 @@ type Dialogs = {
 	input: (title: string, placeholder?: string) => Promise<string | undefined | null>;
 };
 
-type AskOutcome = { kind: string; value: string | null };
+type AskOutcome = { kind: string; value: string | null; note?: string };
 
 type AskDeps = {
 	/** The host's dialogs, or null when there is no one to ask (a pipe, a --print run). */
@@ -89,7 +89,7 @@ function askDefaults(injected?: Partial<AskDeps>): AskDeps {
 		dialogs:
 			deps.dialogs ||
 			((ctx: any) => {
-				const d = ctx && ctx.ui && typeof ctx.ui.select === "function" ? ctx.ui : null;
+				const d = typeof ctx?.ui?.select === "function" ? ctx.ui : null;
 				if (!d) return null;
 				return {
 					select: (title, options, opts) => (d.ui ? d.ui.select(title, options, opts) : d.select(title, options, opts)),
@@ -126,7 +126,10 @@ function askDefaults(injected?: Partial<AskDeps>): AskDeps {
 					];
 					return await Promise.race(raced);
 				} catch (error: any) {
-					return { kind: "errored", value: null, ...(error && error.message ? { note: String(error.message).slice(0, 200) } : {}) };
+					if (error?.message) {
+						return { kind: "errored", value: null, note: String(error.message).slice(0, 200) };
+					}
+					return { kind: "errored", value: null };
 				} finally {
 					if (timer) clearTimeout(timer);
 					if (signal && onAbort) signal.removeEventListener("abort", onAbort);
@@ -194,7 +197,8 @@ function inputTitle(question: string, position: number, total: number) {
  * own words, or the interface closing end it. A done tap with nothing kept is not an answer: he tapped early, so
  * the question stays open and the chat says why (change one-question-several-answers, rows 2.1-2.5).
  */
-async function askSeveralAnswers(deps: AskDeps, dialogs: Dialogs, question: any, position: number, total: number, signal?: AbortSignal) {
+async function askSeveralAnswers(opts: { deps: AskDeps; dialogs: Dialogs; question: any; position: number; total: number; signal?: AbortSignal }) {
+	const { deps, dialogs, question, position, total, signal } = opts;
 	const bound = deps.boundMs();
 	let chosen: string[] = [];
 	let note = "";
@@ -280,7 +284,7 @@ export async function ask(deps: AskDeps, ctx: any, questions: any, signal?: Abor
 		// the reader answered with "я не могу ответить на вопросы" on 2026-11-13, several questions where one was
 		// asked (change one-question-several-answers).
 		if (question.multiSelect) {
-			const one = await askSeveralAnswers(deps, dialogs, question, position, total, signal);
+			const one = await askSeveralAnswers({ deps, dialogs, question, position, total, signal });
 			if (one.line !== "") lines.push(one.line);
 			if (one.ended === "stopped") {
 				stopped = one.stopped;
@@ -489,7 +493,7 @@ function startNextSessionTool(deps: Deps, handoff: HandoffState) {
 			const journal = journalForSession(deps, ctx);
 			const raw = params && typeof params.command === "string" ? params.command : "";
 			const command = raw.replace(/\s+/g, " ").trim();
-			const reason = String((params && params.reason) || "").replace(/\s+/g, " ").trim().slice(0, HANDOFF_REASON_BOUND);
+			const reason = String(params?.reason || "").replace(/\s+/g, " ").trim().slice(0, HANDOFF_REASON_BOUND);
 			if (handoff.armed) {
 				journal(HANDOFF_LOG + " refused: this session already armed an order, so a second command was not taken");
 				return textResult(
@@ -571,7 +575,7 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 			const where = deps.restartMarkerFile();
 			const windowMs = deps.selfRestartWindowMs;
 			const now = deps.now();
-			const note = String((params && params.note) || "").replace(/\s+/g, " ").trim().slice(0, 200);
+			const note = String(params?.note || "").replace(/\s+/g, " ").trim().slice(0, 200);
 			// A marker that cannot be read back is no guard, and an ask that cannot be guarded is not taken:
 			// the window is the whole of the machine-side bound, so a marker that failed to land refuses the ask
 			// instead of letting the next host restart again an instant later.
@@ -676,7 +680,7 @@ function sendFileTool(deps: Deps, pi?: Pick<PiHost, "appendEntry">) {
 		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
 			const pathProblem = sendFileCore.pathProblem(params || {}, (p: string) => statSync(p));
 			if (pathProblem !== "") return { ...textResult("send_file refused: " + pathProblem, { ok: false, reason: "path" }), isError: true };
-			const session = sendFileCore.sessionProblem(ctx && ctx.mode, pi);
+			const session = sendFileCore.sessionProblem(ctx?.mode, pi);
 			if (session !== "") {
 				// The harness that offers no appendEntry is named in the journal too: the reader's next question
 				// about this ask is answered by exactly that line, as it is for the handoff order's refusal.
@@ -756,7 +760,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			},
 		},
 		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal, _onUpdate?: unknown, _ctx?: any) {
-			const answer = await journalAnswer(String((params && params.action) || ""), params as Record<string, unknown>, {
+			const answer = await journalAnswer(String(params?.action || ""), params as Record<string, unknown>, {
 				// The journal readings start the programs they name - journalctl for a window, systemctl for a unit's
 			// stamps - instead of handing them to the OpenSpec binary's argument line (row 1.3).
 			runCli: (argv: string[], timeoutMs?: number, sig?: AbortSignal, cwd?: string) => deps.runProgram(argv, timeoutMs || 30000, signal || sig, cwd),
@@ -770,7 +774,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				agentSurface: agentSurfaceInfo(),
 			});
 			const refused = /^unknown action/.test(answer);
-			return textResult(answer, { action: String((params && params.action) || ""), unit: String((params && params.unit) || ""), scope: String((params && params.scope) || "user"), refused: refused });
+			return textResult(answer, { action: String(params?.action || ""), unit: String(params?.unit || ""), scope: String(params?.scope || "user"), refused: refused });
 		},
 	};
 	const restartOwnHost = selfRestartTool(deps, host);
@@ -870,7 +874,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// messages of that low-level run), so the measurement is made while the words are still here, and the
 		// entry that carries it outlives the process that writes it.
 		pi.on("agent_end", async (event: any, ctx: SessionContext) => {
-			stateRunEnding(pi, deps, (event && event.messages) || [], ctx);
+			stateRunEnding(pi, deps, event?.messages || [], ctx);
 			// Row 3.2 of bridge-tools-and-session-handoff (decision 3): the order a run armed is written here and
 			// nowhere else - at the boundary pi hands the run's own messages, beside the statement of the ending.
 			// Written from the tool call it would sit before this run's messages in the record, and the bridge

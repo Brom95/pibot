@@ -23,7 +23,11 @@ func sendContentSha(t *testing.T, line string) string {
 	return m[1]
 }
 
-func TestTheJournalNamesWhatASendCarried(t *testing.T) {
+// TestTheInterfaceSendRecordNamesWhatTheReaderWasShown guards the send record at the interface door: it names
+// the characters the reader was shown, the leading words of them, and a stamp over the whole, so a duplication
+// is answerable at the door. It stands apart from the transport client's journal, guarded in
+// internal/telegram/send_content_journal_test.go.
+func TestTheInterfaceSendRecordNamesWhatTheReaderWasShown(t *testing.T) {
 	t.Run("a rich send names the words the reader was shown", func(t *testing.T) {
 		b, _, ctx := newRefusalBot(t, 91)
 		logged := captureJournal(t)

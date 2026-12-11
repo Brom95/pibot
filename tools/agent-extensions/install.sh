@@ -509,10 +509,14 @@ if [[ -d "${SKILLS_DIR}" && -n "${loose_skill_names}" ]]; then
     while IFS= read -r loose_file; do
       [[ -n "${loose_file}" ]] || continue
       shipped="${SOURCE_DIR}/skills/${loose_file#"${SKILLS_DIR}/"}"
-      [[ -f "${shipped}" ]] && cmp -s "${shipped}" "${loose_file}" || { log "kept ${loose_file} - its bytes are not the skill this package declares, so they are the reader's"; continue; }
-      rm -f "${loose_file}"
-      log "retired ${loose_file} - the loose skill copy this repository no longer writes; the package declares it"
-      retired=$((retired + 1))
+      if [[ -f "${shipped}" ]] && cmp -s "${shipped}" "${loose_file}"; then
+        rm -f "${loose_file}"
+        log "retired ${loose_file} - the loose skill copy this repository no longer writes; the package declares it"
+        retired=$((retired + 1))
+      else
+        log "kept ${loose_file} - its bytes are not the skill this package declares, so they are the reader's"
+        continue
+      fi
     done < <(find "${loose}" -type f | sort)
     find "${loose}" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
     rmdir "${loose}" 2>/dev/null || true

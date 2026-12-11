@@ -245,7 +245,7 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 	t.Run("project list screen", func(t *testing.T) {
 		ft := &fakeTransport{}
 		agentStub7 := h
-		b := &Bot{cfg: &Settings{WorkingDir: dir, TelegramProjectRoot: dir}, tg: ft}
+		b := &Bot{cfg: &Settings{WorkingDir: dir}, tg: ft}
 		wireAllPorts(b, agentStub7)
 		if err := b.SendProjectList(ctx, 42, dir, 0, nil); err != nil {
 			t.Fatalf("SendProjectList: %v", err)

@@ -54,7 +54,7 @@ test("a run from inside the bridge is refused before it can touch anything", () 
 	const fx = fixture();
 	const r = run(fx, ["--non-interactive"], IN_THE_BRIDGE);
 	assert.notEqual(r.status, 0, "the installer must end non-zero, it did: " + r.status + "\n" + r.text.slice(-800));
-	assert.match(r.text, /из-под моста/, "the refusal must name the bridge it would restart: " + r.text.slice(-800));
+	assert.match(r.text, /under the bridge/, "the refusal must name the bridge it would restart: " + r.text.slice(-800));
 	assert.match(r.text, /systemctl --user restart pibot\.service/, "the refusal must name the restart itself");
 	assert.equal(fx.calls(), 0, "a refused run must leave systemctl untouched");
 	assert.doesNotMatch(r.text, /Токен|token/i, "the refusal must come before the token step");
@@ -71,33 +71,33 @@ test("the refusal names the step that installs without a restart", () => {
 test("--allow-restart goes past the guard", () => {
 	const fx = fixture();
 	const r = run(fx, ["--non-interactive", "--allow-restart"], IN_THE_BRIDGE);
-	assert.doesNotMatch(r.text, /из-под моста/, "the flag must lift the guard: " + r.text.slice(-800));
+	assert.doesNotMatch(r.text, /under the bridge/, "the flag must lift the guard: " + r.text.slice(-800));
 	assert.equal(fx.calls(), 0, "a run that got past the guard still did not reach the restart step here");
 });
 
 test("--check is never refused by the guard", () => {
 	const r = run(fixture(), ["--check"], IN_THE_BRIDGE);
-	assert.doesNotMatch(r.text, /из-под моста/, "the drift answer touches no live service: " + r.text.slice(-600));
+	assert.doesNotMatch(r.text, /under the bridge/, "the drift answer touches no live service: " + r.text.slice(-600));
 });
 
 test("--rehearse is never refused by the guard", () => {
 	const fx = fixture();
 	const scratch = join(fx.home, "rehearsal");
 	const r = run(fx, ["--rehearse"], { ...IN_THE_BRIDGE, PIBOT_REHEARSE_HOME: scratch });
-	assert.doesNotMatch(r.text, /из-под моста/, "a rehearsal writes into its own root, not the live one: " + r.text.slice(-600));
+	assert.doesNotMatch(r.text, /under the bridge/, "a rehearsal writes into its own root, not the live one: " + r.text.slice(-600));
 	assert.equal(fx.calls(), 0, "a rehearsal must not call systemctl even when the environment names the bridge");
 });
 
 test("without the daemon's record the run is not refused", () => {
 	const fx = fixture();
 	const r = run(fx, ["--non-interactive"], {});
-	assert.doesNotMatch(r.text, /из-под моста/, "a terminal outside the bridge installs as it does today: " + r.text.slice(-600));
+	assert.doesNotMatch(r.text, /under the bridge/, "a terminal outside the bridge installs as it does today: " + r.text.slice(-600));
 });
 
 test("usage names the flag and what it costs", () => {
 	const r = run(fixture(), ["--help"], {});
 	assert.equal(r.status, 0);
-	const line = r.text.split("\n").filter((l) => l.includes("--allow-restart"))[0];
+	const line = r.text.split("\n").find((l) => l.includes("--allow-restart"));
 	assert.ok(line, "usage() must document --allow-restart: " + r.text.slice(0, 600));
 	assert.match(line + r.text, /перезапуск|restart/i);
 });

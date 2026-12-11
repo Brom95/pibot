@@ -101,6 +101,29 @@ func TestEmphasisRunsArriveFromEveryMarker(t *testing.T) {
 	}
 }
 
+// TestAMarkedSentenceTravelsAsAMarkedRunInItsParagraph guards the answer's own path, not the resolver's:
+// the paragraph a marked sentence sits in carries a marked run - the shape the transport styles as
+// RichTextMarked - and no `=` stands anywhere in the delivered text. Row 1.1 of
+// openspec/changes/telegram-rich-surfaces states this presence.
+func TestAMarkedSentenceTravelsAsAMarkedRunInItsParagraph(t *testing.T) {
+	blocks := RichBlocksFromMarkdown("before ==marked== after", true, 4096)
+	if len(blocks) != 1 {
+		t.Fatalf("the answer did not become one paragraph: %#v", blocks)
+	}
+	found := false
+	for _, runType := range emphasisRunTypes(blocks[0]["text"]) {
+		if runType == "marked" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the paragraph carries no marked run: %#v", blocks[0])
+	}
+	if plain := emphasisPlainText(blocks[0]["text"]); strings.Contains(plain, "=") {
+		t.Errorf("the delivered text left an = in it: %q", plain)
+	}
+}
+
 func TestAnUnderscoreIdentifierStaysLiteralInsideAList(t *testing.T) {
 	blocks := RichBlocksFromMarkdown("1. call snake_case_name first\n2. second item", true, 4096)
 	if len(blocks) != 1 {

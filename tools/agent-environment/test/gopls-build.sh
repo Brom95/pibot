@@ -40,7 +40,7 @@ run_env() {   # <home> [VAR=value ...] — the layer's step, in a home that owns
 }
 
 out="$(run_env "${home}" FIXTURE_GO_LOG="${home}/go-install.log" bash "${ENV_SH}" install --repo-dir "${REPO}" --agent-dir "${agent}" 2>&1)" || true
-printf '%s\n' "${out}" | grep -q "^installed .*gopls.*<- ${PIN}" \
+grep -q "^installed .*gopls.*<- ${PIN}" <<<"${out}" \
   || fail "the language server was not reported installed on a machine that lacks it: $(printf '%s\n' "${out}" | grep gopls || echo 'no gopls line at all')"
 grep -qx "install ${PIN}" "${home}/go-install.log" \
   || fail "the toolchain was not asked for the pinned version the repository declares. Called with: $(tr '\n' ' ' <"${home}/go-install.log")"
@@ -58,7 +58,7 @@ set +e
 out2="$(run_env "${home2}" FIXTURE_GO_FAILS=1 FIXTURE_GO_LOG="${home2}/go-install.log" bash "${ENV_SH}" install --repo-dir "${REPO}" --agent-dir "${agent2}" 2>&1)"
 rc2=$?
 set -e
-printf '%s\n' "${out2}" | grep -q "^unreachable .*gopls" \
+grep -q "^unreachable .*gopls" <<<"${out2}" \
   || fail "a machine that could not build the language server was not told so plainly: $(printf '%s\n' "${out2}" | grep -i gopls || echo 'no gopls line')"
 [[ ${rc2} -ne 0 ]] || fail "a declared part that could not be produced did not fail the run (exit ${rc2})"
 

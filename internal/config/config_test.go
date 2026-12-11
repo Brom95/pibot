@@ -8,49 +8,6 @@ import (
 	"testing"
 )
 
-func TestDefaultConfigTelegramProjectRoot(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("TELEGRAM_PROJECT_ROOT", "")
-	c := defaultConfig()
-	if c.TelegramProjectRoot != home {
-		t.Fatalf("TelegramProjectRoot = %q, want %q", c.TelegramProjectRoot, home)
-	}
-}
-
-func TestDefaultConfigTelegramProjectRootFromEnv(t *testing.T) {
-	t.Setenv("TELEGRAM_PROJECT_ROOT", "/custom/project/root")
-	c := defaultConfig()
-	if c.TelegramProjectRoot != "/custom/project/root" {
-		t.Fatalf("TelegramProjectRoot = %q, want %q", c.TelegramProjectRoot, "/custom/project/root")
-	}
-}
-
-// A value Load fills in is a value it changed, and a changed value is written: that is the one
-// ordinary reason Load writes the runtime file at all. The configuration is seeded as a file rather
-// than saved, because a configuration nobody loaded from a file has no file to save to.
-func TestLoadPersistsTelegramProjectRoot(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "pibot.json")
-	if err := os.WriteFile(path, []byte(`{"workingDir":"","telegramProjectRoot":""}`), 0o600); err != nil {
-		t.Fatalf("seed the runtime file: %v", err)
-	}
-	t.Setenv("PI_CONFIG_FILE", path)
-	t.Setenv("TELEGRAM_PROJECT_ROOT", "/media/brom/storage/Projects")
-
-	loaded := Load()
-	if loaded.TelegramProjectRoot != "/media/brom/storage/Projects" {
-		t.Fatalf("loaded TelegramProjectRoot = %q, want /media/brom/storage/Projects", loaded.TelegramProjectRoot)
-	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read the runtime file back: %v", err)
-	}
-	if !bytes.Contains(data, []byte("/media/brom/storage/Projects")) {
-		t.Fatalf("Load filled the value in but did not persist it:\n%s", data)
-	}
-}
-
 // A Config that was not loaded from a file has no file to save to, and the deployment's runtime
 // file is not a substitute for one. This is how the Master's live daemon configuration was poisoned
 // twice on 2026-11-01: a hand-built Config was saved, and Save wrote the file the daemon reads.
@@ -89,7 +46,7 @@ func TestLoadDoesNotRewriteAConfigurationItChangedNothing(t *testing.T) {
 	runtimeFile := filepath.Join(dir, "pibot.json")
 	seeded := []byte(`{"workingDir":"` + dir + `","stateFile":"` + filepath.Join(dir, "pibot-state.json") +
 		`","tempDir":"` + filepath.Join(dir, "tmp") + `","logFile":"` + filepath.Join(dir, "pibot.log") +
-		`","telegramProjectRoot":"` + dir + `","maxSessions":8,"piCliPath":"pi","someKeyTheStructDoesNotKnow":true}`)
+		`","maxSessions":8,"piCliPath":"pi","someKeyTheStructDoesNotKnow":true}`)
 	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
 		t.Fatalf("seed the runtime file: %v", err)
 	}
@@ -157,7 +114,7 @@ func TestAUsableRecordedPathIsRespected(t *testing.T) {
 	runtimeFile := filepath.Join(dir, "pibot.json")
 	seeded := []byte(`{"workingDir":"` + dir + `","stateFile":"` + filepath.Join(dir, "pibot-state.json") +
 		`","tempDir":"` + filepath.Join(dir, "tmp") + `","logFile":"` + filepath.Join(dir, "pibot.log") +
-		`","telegramProjectRoot":"` + dir + `","maxSessions":8,"piCliPath":"pi"}`)
+		`","maxSessions":8,"piCliPath":"pi"}`)
 	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
 		t.Fatalf("seed the runtime file: %v", err)
 	}
@@ -184,7 +141,7 @@ func TestARecordedPiCLIPathThatCannotBeRunIsReplacedWithTheDefault(t *testing.T)
 	runtimeFile := filepath.Join(dir, "pibot.json")
 	seeded := []byte(`{"workingDir":"` + dir + `","stateFile":"` + filepath.Join(dir, "pibot-state.json") +
 		`","tempDir":"` + filepath.Join(dir, "tmp") + `","logFile":"` + filepath.Join(dir, "pibot.log") +
-		`","telegramProjectRoot":"` + dir + `","maxSessions":8,"piCliPath":"` + gone + `"}`)
+		`","maxSessions":8,"piCliPath":"` + gone + `"}`)
 	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
 		t.Fatalf("seed the runtime file: %v", err)
 	}

@@ -23,8 +23,8 @@ FAILED=0
 fail() { printf 'FAIL: %s\n' "$*"; FAILED=$((FAILED + 1)); }
 
 homes=()
-answer() {   # <home> <agent> — runs the step and prints "rc|output"
-  local home="$1" agent="$2" out rc
+answer() {   # <home> — runs the step and prints "rc|output"
+  local home="$1" out rc
   set +e
   out="$(HOME="${home}" PATH="${home}/bin:/usr/bin:/bin" bash "${STEP}" check 2>&1)"
   rc=$?
@@ -37,9 +37,9 @@ home_new="$(mktemp -d)"; homes+=("${home_new}")
 fixture_go "${home_new}"
 mkdir -p "${home_new}/bin"; printf '#!/bin/sh\nexit 0\n' >"${home_new}/bin/pi"; chmod +x "${home_new}/bin/pi"
 mkdir -p "${home_new}/.pi/agent"
-bundle="$(answer "${home_new}" "${home_new}/.pi/agent")"
+bundle="$(answer "${home_new}")"
 [[ "${bundle%%|*}" == "0" ]] || fail "a machine pi has never run on failed the run: exit ${bundle%%|*}"
-printf '%s' "${bundle}" | grep -q "deferred .*settings.json" \
+grep -q "deferred .*settings.json" <<<"${bundle}" \
   || fail "the first-run state was not named. The step said: ${bundle#*|}"
 
 # 2. A machine pi HAS run on, whose settings file is gone: the same absence, now a defect.
@@ -47,9 +47,9 @@ home_run="$(mktemp -d)"; homes+=("${home_run}")
 fixture_go "${home_run}"
 mkdir -p "${home_run}/bin"; printf '#!/bin/sh\nexit 0\n' >"${home_run}/bin/pi"; chmod +x "${home_run}/bin/pi"
 mkdir -p "${home_run}/.pi/agent/sessions/--home-${home_run#*/}--"
-bundle="$(answer "${home_run}" "${home_run}/.pi/agent")"
+bundle="$(answer "${home_run}")"
 [[ "${bundle%%|*}" != "0" ]] || fail "a machine that has run pi, missing its settings, exited 0 - the two states still wear one word"
-printf '%s' "${bundle}" | grep -q "missing .*settings.json" \
+grep -q "missing .*settings.json" <<<"${bundle}" \
   || fail "the second state was not named as missing. The step said: ${bundle#*|}"
 
 # 3. Where the file exists, both machines agree - and agree on the packages, which is the answer the row exists
@@ -57,12 +57,12 @@ printf '%s' "${bundle}" | grep -q "missing .*settings.json" \
 for home in "${home_new}" "${home_run}"; do
   fixture_pi_machine "${home}" "${home}/.pi/agent"
 done
-first="$(answer "${home_new}" "${home_new}/.pi/agent")"
-second="$(answer "${home_run}" "${home_run}/.pi/agent")"
+first="$(answer "${home_new}")"
+second="$(answer "${home_run}")"
 [[ "${first%%|*}" == "0" && "${second%%|*}" == "0" ]] || fail "the same machine, differing only by a transcript directory, did not agree once pi's file was present: ${first%%|*} vs ${second%%|*}"
 for home in "${home_new}" "${home_run}"; do
-  bundle="$(answer "${home}" "${home}/.pi/agent")"
-  printf '%s' "${bundle}" | grep -q "installed .*pi-lens" \
+  bundle="$(answer "${home}")"
+  grep -q "installed .*pi-lens" <<<"${bundle}" \
     || fail "with the settings present, the step did not confirm the packages it declares for ${home}: ${bundle#*|}"
 done
 

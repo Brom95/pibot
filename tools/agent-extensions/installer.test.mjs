@@ -138,7 +138,7 @@ test("the package manifest names exactly the units this run installs, and no mod
 	assert.deepEqual(named.slice().sort(), ["./units/pibot-integration/index.ts"], "one entry point per unit this repository ships, and nothing else: " + JSON.stringify(manifest));
 	const declaredSkills = ((manifest.pi || {}).skills) || [];
 	assert.deepEqual(declaredSkills, ["./skills"], "the skill of the bridge is a declared resource directory of the package, not a loose copy of the machine: " + JSON.stringify(manifest));
-	assert.ok(!named.some((p) => !/\/index\.ts$/.test(p)), "a module file named as an extension is what pi refuses to load: " + named.join(", "));
+	assert.ok(!named.some((p) => !p.endsWith("/index.ts")), "a module file named as an extension is what pi refuses to load: " + named.join(", "));
 	assert.equal(manifest.dependencies, undefined, "the package bundles no dependency; the harness supplies the ones an extension runs against: " + manifestPath);
 
 	// The subset case: one named unit is one named entry point, not a manifest pointing at a file that is not there.
@@ -354,13 +354,13 @@ test("the loose unit directories this installer wrote earlier are retired, and a
 	copyFileSync(join(HERE, "journal-core.js"), join(extDir, "pibot-integration", "journal-core.js"));
 	copyFileSync(join(HERE, "unit-support-core.js"), join(extDir, "pibot-integration", "unit-support-core.js"));
 	mkdirSync(join(extDir, "somebody-else"), { recursive: true });
-	writeFileSync(join(extDir, "somebody-else", "index.ts"), "not this installer\'s\n");
+	writeFileSync(join(extDir, "somebody-else", "index.ts"), "not this installer's\n");
 
 	const ran = runExt(["--dest", PACKAGE_DIR_OF(agentDir)]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.ok(!existsSync(join(extDir, "pibot-integration")), "the loose unit directory this installer wrote must be gone: " + ran.stdout);
 	assert.match(ran.stdout, /retired .*extensions\/pibot-integration\/index\.ts/, "the retirement is said with the path: " + ran.stdout);
-	assert.equal(readFileSync(join(extDir, "somebody-else", "index.ts"), "utf8"), "not this installer\'s\n", "left where it stands");
+	assert.equal(readFileSync(join(extDir, "somebody-else", "index.ts"), "utf8"), "not this installer's\n", "left where it stands");
 	assert.ok(ran.stdout.includes("somebody-else/index.ts"), "and named, so nobody reads it as installed by this run: " + ran.stdout);
 
 	// A loose copy somebody edited is not this installer\'s to delete, exactly as a live file is not.
@@ -707,7 +707,7 @@ test("the bridge skill travels inside the declared package, and the skills copy-
 	assert.ok(!existsSync(join(REPO, "tools", "agent-skills", "install.sh")), "tools/agent-skills/install.sh still stands: a copy-installer of a resource the declared package now carries");
 	assert.ok(!existsSync(join(REPO, "tools", "agent-skills", "installer.test.mjs")), "and its installer test is gone with it");
 	const repoInstall = readFileSync(PIBOT_INSTALL, "utf8");
-	assert.ok(repoInstall.indexOf("agent-skills/install.sh") < 0, "the repository installer still names the skills installer: the lines that name it belong to this row");
+	assert.ok(!repoInstall.includes("agent-skills/install.sh"), "the repository installer still names the skills installer: the lines that name it belong to this row");
 
 	const loose = join(agentDir, "skills", "ask-the-master");
 	mkdirSync(loose, { recursive: true });
@@ -729,7 +729,7 @@ test("the bridge skill travels inside the declared package, and the skills copy-
 	const third = runExt(["--dest", pkg]);
 	assert.equal(third.status, 0, third.stderr);
 	assert.ok(existsSync(looseFile), "an edited copy is the reader's, not this installer's to take: " + third.stdout);
-	assert.ok(String(third.stdout).indexOf("retired " + looseFile) < 0, "and it is not named as retired: " + third.stdout);
+	assert.ok(!String(third.stdout).includes("retired " + looseFile), "and it is not named as retired: " + third.stdout);
 	rmSync(agentDir, { recursive: true, force: true });
 });
 
@@ -755,7 +755,7 @@ test("the installed-surface reading reads a record with no gone source and names
 	const entry = process.env.PI_WORKBENCH_CHECKOUT || join(REPO, "..", "pi-workbench", "units", "workbench", "index.ts");
 	const mod = await import(entry);
 	const deps = mod.makeDeps();
-	const tool = mod.buildTools(deps, mod.makeWorkState()).filter((x) => x.name === "agent_files")[0];
+	const tool = mod.buildTools(deps, mod.makeWorkState()).find((x) => x.name === "agent_files");
 	assert.ok(tool, "the workbench unit answers no agent_files reading at " + entry);
 	const answer = await tool.execute("surface-1", { action: "installed" });
 	const text = String(answer.content[0].text);

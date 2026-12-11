@@ -99,7 +99,7 @@ test("a typed row answered with nothing is his refusal, not a dead interface", a
 const TOGGLED = [question({ multiSelect: true, options: [{ label: "The centre", description: "one place to read" }, { label: "An extension", description: "the asking side owns the shape" }, { label: "The archive", description: "it is already decided there" }] })];
 
 function markRow(options, label) {
-	const found = options.filter((o) => o.replace(/^[^ ]+ /, "") === label)[0];
+	const found = options.find((o) => o.replace(/^[^ ]+ /, "") === label);
 	return found === undefined ? "" : found;
 }
 

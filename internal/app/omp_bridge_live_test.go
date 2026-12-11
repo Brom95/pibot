@@ -187,7 +187,6 @@ func TestTheRealOmpHarnessAnswersThroughTheBridgeWithTelegramMocked(t *testing.T
 	cfg := &bridge.Settings{
 		WorkingDir:            dir,
 		TelegramAllowedUserID: allowedUser,
-		TelegramProjectRoot:   dir,
 		MaxSessions:           4,
 		TempDir:               dir,
 		Harness:               "omp",

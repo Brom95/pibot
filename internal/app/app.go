@@ -280,7 +280,6 @@ func settingsForConfig(cfg *config.Config) (*bridge.Settings, bridge.SettingsSto
 	return &bridge.Settings{
 		StateFile:             cfg.StateFile,
 		WorkingDir:            cfg.WorkingDir,
-		TelegramProjectRoot:   cfg.TelegramProjectRoot,
 		TelegramAllowedUserID: cfg.TelegramAllowedUserID,
 		MaxSessions:           cfg.MaxSessions,
 		LogFile:               cfg.LogFile,
@@ -291,6 +290,9 @@ func settingsForConfig(cfg *config.Config) (*bridge.Settings, bridge.SettingsSto
 		// harness knowledge the detection reads (row 1.x).
 		Harness:   cfg.Harness,
 		Harnesses: agentpi.InstalledHarnesses(),
+		// Row 2.2 of telegram-rich-surfaces: the settings name a custom emoji for a run state's cue;
+		// an empty map leaves cues as the plain emoji they are today.
+		StatusCueEmoji: cfg.StatusCueEmoji,
 	}, settingsStore{cfg: cfg}
 }
 

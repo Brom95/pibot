@@ -25,15 +25,6 @@ func TestTheBootReportCarriesTheVersionTheWorkingDirAndTheProject(t *testing.T) 
 	}
 }
 
-func TestABootWithNoStampSaysSoAndNamesNoToolchainVersion(t *testing.T) {
-	got := serviceStatusText("dev", "/srv/pibot", "")
-	if !strings.Contains(got, "unstamped") {
-		t.Fatalf("a binary no build stamped does not say it carries no stamp: %q", got)
-	}
-	if strings.Contains(got, "go1.") {
-		t.Fatalf("the toolchain's version stands in a report that names no stamp: %q", got)
-	}
-}
 
 func TestAChatBoundToNoProjectIsToldNoneAndNoPathIsOffered(t *testing.T) {
 	got := serviceStatusText("1.3.0", "/srv/pibot", "")

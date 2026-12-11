@@ -126,7 +126,7 @@ function tappedChosen(question, chosen, tapped) {
 	const before = Array.isArray(chosen) ? chosen.map(clean).filter((x) => x !== "") : [];
 	const bare = stripMark(tapped);
 	const list = (Array.isArray(question && question.options) ? question.options : []).map((option) => clean(option.label));
-	if (list.indexOf(bare) === -1) return before;
+	if (!list.includes(bare)) return before;
 	const kept = new Set(before);
 	if (kept.has(bare)) kept.delete(bare);
 	else kept.add(bare);

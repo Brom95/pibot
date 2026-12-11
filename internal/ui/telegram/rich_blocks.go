@@ -29,6 +29,21 @@ func RichBlockFooter(text any) map[string]any {
 func RichBlockDivider() map[string]any {
 	return map[string]any{"type": "divider"}
 }
+
+// RichBlockPhoto carries an image the send can reach at an HTTP address: the media rides at the address
+// and the agent's description rides as the block's caption, left off when there is none (row 1.3 of
+// openspec/changes/telegram-rich-surfaces). The block is InputRichBlockPhoto's shape: a photo media at
+// the address and an optional caption carrying rich text.
+func RichBlockPhoto(address string, caption any) map[string]any {
+	blk := map[string]any{
+		"type":  "photo",
+		"photo": map[string]any{"type": "photo", "media": address},
+	}
+	if caption != nil {
+		blk["caption"] = map[string]any{"text": caption}
+	}
+	return blk
+}
 func RichBlockList(items []any) map[string]any {
 	return map[string]any{"type": "list", "items": items}
 }

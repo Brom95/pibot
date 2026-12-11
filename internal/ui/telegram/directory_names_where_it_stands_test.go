@@ -103,7 +103,7 @@ func TestTheFileListingNamesTheDirectoryItLists(t *testing.T) {
 func TestTheProjectsScreenNamesTheRootItBrowsesFrom(t *testing.T) {
 	root, _, _ := directoryFixtureWith(t, 1, 0)
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &Settings{WorkingDir: root, TelegramProjectRoot: root}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: root}, tg: ft}
 	wireAllPorts(b, &stubAgent{lastDir: root, dirs: []string{filepath.Join(root, "projects", "one")}})
 
 	if err := b.SendProjectList(context.Background(), 42, root, 1, nil); err != nil {

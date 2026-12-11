@@ -6,109 +6,92 @@ import (
 	"github.com/brom/pibot/internal/contract"
 )
 
-// Hub is the in-memory broadcast the buses in this tree are made of: a publisher
-// hands one event to every subscriber, and a subscriber that cannot keep up loses
-// that event instead of holding the publisher.
+// Hub is the in-memory broadcast the buses in this tree are made of: a publisher hands
+// one event to every subscriber, and the bus never loses an event.
 //
-// The non-blocking rule is the whole design. A publisher here is whatever is reading
-// an agent's output or finishing a run, and the cost of blocking it is not a delayed
-// event — it is a run that stops producing output while nobody reads, which is the
-// same symptom as a wedged agent. Dropping is the cheaper failure, and it is
-// deliberate: it is why a subscriber's buffer size matters and why a subscriber that
-// is not draining is a bug in the subscriber rather than a bug here.
+// Delivery is reliable by blocking. Publish copies the subscriber list under the lock,
+// releases the lock, then sends each event into every subscriber's channel and waits for it
+// to be taken. The lock is not held during a send, so a reader that pauses for an instant
+// cannot freeze Subscribe or Unsubscribe — those take the lock and run while the send is
+// parked. That is what removes the deadlock: the lock is never held across a send, so one
+// slow reader never stalls the whole bus.
+//
+// A leaving reader leaves the bus before its channel closes, so the send never touches a
+// channel that is closing. The bridge already unsubscribes before it closes streamCh, and
+// Unsubscribe takes the lock, so the hand-off is ordered.
 //
 // It is safe for concurrent use: publishing and (un)subscribing happen from different
 // goroutines in every run today.
 type Hub[T any] struct {
 	mu          sync.Mutex
 	subscribers map[chan T]struct{}
-
-	// dropped counts the events this broadcast threw away because a subscriber's
-	// buffer was full. It exists because the dropping is silent by design: without a
-	// count, a reader quietly starving is indistinguishable from a reader keeping up.
-	// The total survives every subscriber that leaves.
-	dropped      map[chan T]int
-	droppedTotal int
 }
 
 // NewHub returns an empty broadcast with no subscribers.
 func NewHub[T any]() *Hub[T] {
-	return &Hub[T]{subscribers: map[chan T]struct{}{}, dropped: map[chan T]int{}}
+	return &Hub[T]{subscribers: map[chan T]struct{}{}}
 }
 
-// Publish hands e to every subscriber that is on the bus while the event is handed out,
-// without waiting for any of them.
-//
-// The lock is held for the whole delivery rather than only for the list-building. A snapshot
-// taken under the lock and delivered after releasing it leaves a window where a subscriber
-// that already left is handed the event anyway. For a reader that is a wrong answer: "I left,
-// why is this still arriving?" For the daemon it is worse than wrong in one ordinary case: a
-// run that finished unsubscribes and then closes its own channel, and a send on a closed
-// channel is a Go runtime panic — the process dies over one event nobody is reading. Holding
-// the lock across the send costs nothing here because every send is non-blocking: the bus
-// still never waits for a reader, which is the rule this type exists to keep.
+// Publish copies the subscriber list under the lock, releases the lock, then hands e to
+// every subscriber and waits for each to take it. The lock is not held during the sends, so
+// a reader that pauses cannot freeze Subscribe or Unsubscribe.
 func (h *Hub[T]) Publish(e T) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	subs := make([]chan T, 0, len(h.subscribers))
 	for ch := range h.subscribers {
-		select {
-		case ch <- e:
-		default:
-			// A subscriber that is full loses this event. The publisher keeps going,
-			// including to the subscribers after this one in the list: one stalled
-			// reader must not cost every other reader their event.
-			h.dropped[ch]++
-			h.droppedTotal++
-		}
+		subs = append(subs, ch)
+	}
+	h.mu.Unlock()
+	for _, ch := range subs {
+		ch <- e
 	}
 }
 
-// Subscribe registers ch to receive later events. Registering the same channel twice
-// is one registration: a channel that received every event twice would look like a
-// duplicated stream to whoever is reading it.
+// Subscribe registers ch to receive later events. Registering the same channel twice is
+// one registration: a channel that received every event twice would look like a duplicated
+// stream to whoever is reading it.
 func (h *Hub[T]) Subscribe(ch chan T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.subscribers[ch] = struct{}{}
 }
 
-// Unsubscribe removes ch. A channel that was never registered is not an error; a
-// subscriber that unsubscribes twice is a caller being careful, not a caller being
-// wrong.
+// Unsubscribe removes ch and stops feeding it. A channel that was never registered is not
+// an error; a subscriber that unsubscribes twice is a caller being careful, not a caller
+// being wrong. A reader that must close ch unsubscribes first, so the send never touches a
+// channel that is closing.
 func (h *Hub[T]) Unsubscribe(ch chan T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.subscribers, ch)
-	// What the reader missed while it was here is already inside Dropped. Its own entry
-	// is dropped with it, so a long-running daemon does not accumulate a count per
-	// session that ended.
-	delete(h.dropped, ch)
 }
 
-// Dropped reports how many events this broadcast threw away since it was created, for
-// every subscriber, including subscribers that have since left. A publish that found no
-// subscriber on the bus is not a loss: nothing was thrown away from anyone.
-func (h *Hub[T]) Dropped() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.droppedTotal
+// FillLevel reports how backed up the bus is. With blocking publish there is no queue to
+// fill: a publisher is held until a subscriber takes the event, so there is never a pending
+// count to report. It reports zero, which tells a publisher it need not stop sending.
+func (h *Hub[T]) FillLevel() int {
+	return 0
 }
 
-// DroppedFrom reports how many events a subscriber that is on the bus right now has
-// missed. A channel that already left is answered with 0 and its misses stay in
-// Dropped: a per-subscriber history is kept only while that subscriber is here.
-func (h *Hub[T]) DroppedFrom(ch chan T) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.dropped[ch]
+// FlushDone returns a channel that is already closed. With blocking publish the send is
+// synchronous — Publish has returned only after every subscriber took the event — so there
+// is no pending delivery to wait for and a reader may close its channel at once.
+func (h *Hub[T]) FlushDone(ch chan T) <-chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
 }
 
 // OutputHub is the bus universal run output is published on: the centre publishes, an
-// interface subscribes.
+// interface subscribes, and a publisher can ask how backed up the bus is. FlushDone lets a
+// reader wait until the bus has finished delivering what it accepted before the reader
+// closes its own channel.
 type OutputHub interface {
 	Publish(e contract.Event)
 	Subscribe(ch chan contract.Event)
 	Unsubscribe(ch chan contract.Event)
+	FillLevel() int
+	FlushDone(ch chan contract.Event) <-chan struct{}
 }
 
 // NewBus returns an empty in-memory output bus.

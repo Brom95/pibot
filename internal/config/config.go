@@ -18,7 +18,6 @@ import (
 type Config struct {
 	TelegramBotToken      string `json:"telegramBotToken"`
 	TelegramAllowedUserID int64  `json:"telegramAllowedUserId"`
-	TelegramProjectRoot   string `json:"telegramProjectRoot"`
 	// Harness carries the reader's agent-harness selection - the value of PIBOT_HARNESS, or a runtime
 	// file's own recorded value - unchanged. The config package names no harness but the default and maps
 	// no harness to a CLI: the agent layer owns the table, the refusal of an unknown value and the
@@ -37,6 +36,11 @@ type Config struct {
 	StateFile       string `json:"stateFile"`
 	TempDir         string `json:"tempDir"`
 	LogFile         string `json:"logFile"`
+	// StatusCueEmoji maps a run state (running, idle, stopped) to the identifier of a custom emoji the
+	// reader attached to this bot's stickers (row 2.2 of telegram-rich-surfaces). The Bot API gives a bot no
+	// way to list a chat's custom emoji, so cues travel as custom emoji only from this named map: the default
+	// map is empty and cues stay the plain emoji they are today.
+	StatusCueEmoji map[string]string `json:"statusCueEmoji,omitempty"`
 
 	configPath string
 }
@@ -84,10 +88,6 @@ func Load() *Config {
 			}
 			if c.MaxSessions <= 0 {
 				c.MaxSessions = defaults.MaxSessions
-				changed = true
-			}
-			if c.TelegramProjectRoot == "" {
-				c.TelegramProjectRoot = defaults.TelegramProjectRoot
 				changed = true
 			}
 			if c.StateFile == "" {
@@ -146,7 +146,10 @@ func Load() *Config {
 	// A deployment whose runtime file still carries a translator section from the time this bridge translated
 	// has it taken out once, and written nowhere else.
 	dropped := dropLegacyTranslatorSection(data, path)
-	if changed || dropped {
+	// A deployment whose runtime file still carries the retired project-root key has it taken out once, and
+	// written nowhere else (row 2.2 of the-new-project-directory-selection-starts-at-working-dir).
+	droppedProjectRoot := dropLegacyProjectRootKey(data, path)
+	if changed || dropped || droppedProjectRoot {
 		if serr := Save(c); serr != nil {
 			log.Printf("pibot: config Save failed: %v", serr)
 		}
@@ -172,6 +175,27 @@ func dropLegacyTranslatorSection(bridgeBytes []byte, bridgePath string) bool {
 		return false
 	}
 	log.Printf("pibot: %s carried a translator section; this bridge runs no translation service, so the section was dropped from that file and written to no other file", bridgePath)
+	return true
+}
+
+// dropLegacyProjectRootKey says what a bridge that binds the new-project directory selection to the working
+// directory does with a project-root key an older deployment left in its runtime document: the key leaves that
+// file and goes nowhere. Nothing is written to a second file - the working directory is the only root now -
+// and the journal names the file the key left. The answer says whether the file has to be rewritten without it.
+// (requirement "The runtime configuration file has one authority", scenario "A retired project-root setting
+// leaves the bridge's file and is read nowhere"; row 2.2 of the-new-project-directory-selection-starts-at-working-dir).
+func dropLegacyProjectRootKey(bridgeBytes []byte, bridgePath string) bool {
+	if len(bridgeBytes) == 0 {
+		return false
+	}
+	document := map[string]json.RawMessage{}
+	if err := json.Unmarshal(bridgeBytes, &document); err != nil {
+		return false
+	}
+	if _, holds := document["telegramProjectRoot"]; !holds {
+		return false
+	}
+	log.Printf("pibot: %s carried a retired project-root key; the new-project directory selection is bound to the working directory, so the key was dropped from that file and written to no other file", bridgePath)
 	return true
 }
 
@@ -238,7 +262,6 @@ func defaultConfig() *Config {
 	c := &Config{}
 	c.TelegramBotToken = getenv("TELEGRAM_BOT_TOKEN", "")
 	c.TelegramAllowedUserID = int64(atoiEnv("TELEGRAM_ALLOWED_USER_ID", 0))
-	c.TelegramProjectRoot = getenv("TELEGRAM_PROJECT_ROOT", homeDir())
 	// The harness selection is carried, not judged: PIBOT_HARNESS arrives unchanged, and the config
 	// names no harness but the default CLI. The agent layer resolves the selection against the CLI path
 	// at start (internal/agent/pi ResolveAgentCLI); an operator keeps an explicit choice through

@@ -25,6 +25,15 @@ func (h *reaskHub) Publish(e contract.Event) {
 
 func (h *reaskHub) Subscribe(ch chan contract.Event)   {}
 func (h *reaskHub) Unsubscribe(ch chan contract.Event) {}
+func (h *reaskHub) FillLevel() int                     { return 0 }
+
+// FlushDone returns a channel that is already closed: this double records publications and
+// has no drain to wait for, so there is never a pending delivery to wait on.
+func (h *reaskHub) FlushDone(ch chan contract.Event) <-chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}
 
 func (h *reaskHub) count() int {
 	h.mu.Lock()

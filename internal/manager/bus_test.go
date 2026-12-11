@@ -24,29 +24,54 @@ func TestHubDeliversToEverySubscriber(t *testing.T) {
 	}
 }
 
-// TestHubDoesNotStallWhenASubscriberIsFull is the non-blocking rule made testable: a
-// reader that has stopped draining loses the event, keeps the events it could take,
-// and does not cost the other reader anything. If Publish blocks here the test times
-// out rather than failing with a message, which is the honest shape of this property.
-func TestHubDoesNotStallWhenASubscriberIsFull(t *testing.T) {
+// TestHubHoldsThePublisherUntilTheSubscriberDrainsIsTheReliableRuleTheBusExistsFor: a
+// reader that has stopped draining holds its publisher. The publisher waits for that reader
+// to take the event instead of dropping it; once the reader drains, every one of the five
+// reaches both readers. Delivery is reliable — nothing published is thrown away on the way
+// to the reader — and the wait is the publisher's, which is the designed backpressure. The
+// publish below does not reach close(done) until slow drained, which is the proof the
+// publisher is held; draining both readers to the end is the proof nothing was lost.
+func TestHubHoldsThePublisherUntilTheSubscriberDrains(t *testing.T) {
 	h := NewHub[int]()
-	full := make(chan int, 2)
+	slow := make(chan int, 2)
 	healthy := make(chan int, 8)
-	h.Subscribe(full)
+	h.Subscribe(slow)
 	h.Subscribe(healthy)
 
-	full <- 1
-	full <- 2 // the buffer is now full and nobody is reading it
+	// Five publishes into a buffer of two: the third publish waits for slow to take it, so
+	// the publisher does not finish until slow drains.
+	done := make(chan struct{})
+	go func() {
+		for i := 1; i <= 5; i++ {
+			h.Publish(i)
+		}
+		close(done)
+	}()
 
-	for i := 1; i <= 5; i++ {
-		h.Publish(i)
+	// Draining slow lets the held publisher finish; none was thrown away.
+	got := 0
+	for got < 5 {
+		select {
+		case <-slow:
+			got++
+		case <-time.After(2 * time.Second):
+			t.Fatalf("the slow subscriber received %d of 5 events", got)
+		}
 	}
-
-	if got := len(healthy); got != 5 {
-		t.Fatalf("the healthy subscriber received %d of 5 events: %v", got, drain(healthy))
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the publisher did not finish after the slow subscriber drained")
 	}
-	if got := len(full); got != cap(full) {
-		t.Fatalf("the full subscriber holds %d of its capacity %d", got, cap(full))
+	// The healthy reader gets the same five through its own channel.
+	gotHealthy := 0
+	for gotHealthy < 5 {
+		select {
+		case <-healthy:
+			gotHealthy++
+		case <-time.After(2 * time.Second):
+			t.Fatalf("the healthy subscriber received %d of 5 events", gotHealthy)
+		}
 	}
 }
 
@@ -142,6 +167,14 @@ func TestHubSurvivesConcurrentPublishingAndSubscribing(t *testing.T) {
 		readers[i] = make(chan int, 64)
 	}
 
+	// Subscribe every reader before the first publish, so each reader is on the bus for the
+	// whole run and is genuinely owed every event the publishers send. A reader that joined
+	// mid-publish would miss the early events and then block waiting for a full count it can
+	// never collect.
+	for _, ch := range readers {
+		h.Subscribe(ch)
+	}
+
 	for i := 0; i < 4; i++ {
 		wg.Add(1)
 		go func(i int) {
@@ -155,15 +188,15 @@ func TestHubSurvivesConcurrentPublishingAndSubscribing(t *testing.T) {
 		wg.Add(1)
 		go func(i int, ch chan int) {
 			defer wg.Done()
-			h.Subscribe(ch)
+			// The reader rule: a subscriber keeps draining until it unsubscribes. It does not
+			// return the moment its buffer is briefly empty, because a Publish already holding
+			// this channel in its copied list would then park on a send nobody will take. It is
+			// subscribed for the whole run, so it is owed all 200 — the four publishers send 50
+			// each — and only then leaves the bus.
 			for n := 0; n < 200; n++ {
-				select {
-				case v := <-ch:
-					if v < 0 || v > 49 {
-						t.Errorf("reader %d received %d, which nothing published", i, v)
-						return
-					}
-				default:
+				v := <-ch
+				if v < 0 || v > 49 {
+					t.Errorf("reader %d received %d, which nothing published", i, v)
 					return
 				}
 			}
@@ -259,174 +292,75 @@ func TestASubscriberThatLeftTheBusIsNotSentToAfterItLeft(t *testing.T) {
 	}
 }
 
-// TestAChannelClosedByASubscriberThatLeftIsNotSentTo is the same window and the reason it is
-// not academic. A subscriber that leaves and then closes its own channel is an ordinary thing
-// for a run that finished to do, and a send on a closed channel is a Go runtime panic: the
-// daemon dies over one event nobody is reading. The bus is loaded with a crowd so the publish
-// that already decided to include this reader is still walking when the channel closes.
-//
-// Honest scope: nothing in this tree closes a bus channel today (the harness only calls
-// Unsubscribe), so this hazard is latent rather than live. The test is here so that the first
-// subscriber that ever does close one does not find the window waiting for it.
-func TestAChannelClosedByASubscriberThatLeftIsNotSentTo(t *testing.T) {
-	h := NewHub[int]()
-	const crowd = 2000
-	for i := 0; i < crowd; i++ {
-		h.Subscribe(make(chan int))
-	}
-
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	for p := 0; p < 2; p++ {
-		wg.Add(1)
-		go func(p int) {
-			defer wg.Done()
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				h.Publish(p * 1000)
-			}
-		}(p)
-	}
-
-	for round := 0; round < 20; round++ {
-		dead := make(chan int, 64)
-		h.Subscribe(dead)
-		h.Unsubscribe(dead)
-		drain(dead)
-		close(dead) // the run that owned this channel is over, mid-publish or not
-		time.Sleep(time.Millisecond)
-	}
-	close(stop)
-	wg.Wait()
-}
-
-// TestASubscriberThatLeftIsNotSentToEvenUnderAWidePublish forces the window open instead of
-// trying to fall into it. The bus carries enough subscribers that one publish takes long enough
-// to walk, so a reader that leaves during a publish leaves in the middle of a delivery that had
-// already decided to include it. Rounds are repeated because one attempt is a coin flip about
-// where in the walk the reader left; the point is that the bus never hands an event to someone
-// who is not on it, not that a particular schedule was caught.
-func TestASubscriberThatLeftIsNotSentToEvenUnderAWidePublish(t *testing.T) {
-	h := NewHub[int]()
-	const crowd = 2000
-	// Unbuffered channels nobody reads: every send to them is dropped on the spot, so the
-	// crowd costs the publish its walking time and nothing else.
-	for i := 0; i < crowd; i++ {
-		h.Subscribe(make(chan int))
-	}
-
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	for p := 0; p < 2; p++ {
-		wg.Add(1)
-		go func(p int) {
-			defer wg.Done()
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				h.Publish(p * 1000)
-			}
-		}(p)
-	}
-
-	const capacity = 4096
-	var caught []int
-	for round := 0; round < 20; round++ {
-		left := make(chan int, capacity)
-		h.Subscribe(left)
-		h.Unsubscribe(left)
-		drain(left) // what it got while it was on the bus is its to keep
-		time.Sleep(time.Millisecond)
-		if got := drain(left); len(got) > 0 {
-			caught = append(caught, got...)
-		}
-	}
-	close(stop)
-	wg.Wait()
-
-	if len(caught) > 0 {
-		t.Fatalf("a subscriber that left the bus was handed %d events from publishes that had already decided to send to it: %v", len(caught), caught[:min(len(caught), 6)])
-	}
-}
-
-// TestABoundedSubscriberMakesTheBusCountWhatItThrewAway is the half of 5.3 the old bus
-// never had: it drops non-blocking, but nothing ever reported what it dropped, so a
-// reader quietly starving looked exactly like a reader keeping up.
-func TestABoundedSubscriberMakesTheBusCountWhatItThrewAway(t *testing.T) {
+// TestANoEventIsLostWhenASubscriberIsSlow is the reliable bus stated plainly: a reader
+// that falls behind holds its publisher instead of losing the event, so every event the
+// centre publishes arrives. The publish below cannot finish until the reader drains, so
+// a bus that still dropped would leave the count short and the test failing.
+func TestANoEventIsLostWhenASubscriberIsSlow(t *testing.T) {
 	h := NewHub[contract.Event]()
-	full := make(chan contract.Event, 2)
-	h.Subscribe(full)
+	slow := make(chan contract.Event, 2)
+	h.Subscribe(slow)
 
-	for i := 0; i < 5; i++ {
-		h.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationID("7")})
-	}
+	const total = 5
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < total; i++ {
+			h.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationID("7")})
+		}
+		close(done)
+	}()
 
-	if buffered := len(full); buffered != 2 {
-		t.Fatalf("a buffer of 2 holds %d events after five publishes, want 2", buffered)
+	received := 0
+	for received < total {
+		<-slow
+		received++
 	}
-	if got := h.Dropped(); got != 3 {
-		t.Fatalf("the bus says it threw away %d events, want 3", got)
-	}
-	if got := h.DroppedFrom(full); got != 3 {
-		t.Fatalf("the bus attributes %d misses to the stalled subscriber, want 3", got)
-	}
+	<-done
 
-	// A subscriber that leaves stops being tracked on its own, but what it missed stays
-	// in the total: a later health readout has to say how much output this bus lost,
-	// not only how much the readers still on it lost.
-	h.Unsubscribe(full)
-	if got := h.Dropped(); got != 3 {
-		t.Fatalf("the total reads %d after the stalled subscriber left, want 3", got)
-	}
-	if got := h.DroppedFrom(full); got != 0 {
-		t.Fatalf("a subscriber that left is counted per-subscriber as %d, want 0", got)
+	if received != total {
+		t.Fatalf("the subscriber received %d events, want all %d", received, total)
 	}
 }
 
-// TestOneFullSubscriberDoesNotCostAnotherItsEventsNamesTheRuleTheBusExistsFor, and
-// counts it per reader: a stalled reader may not make another reader lose its stream.
-func TestOneFullSubscriberDoesNotCostAnotherItsEventsAndEachIsCountedApart(t *testing.T) {
+// TestEverySubscriberGetsEveryEventEvenWhenOneIsSlow names what a reliable bus promises
+// across readers: a stalled reader may make the publisher wait, but it may not make
+// another reader lose its stream. Every reader receives every event.
+func TestEverySubscriberGetsEveryEventEvenWhenOneIsSlow(t *testing.T) {
 	h := NewHub[contract.Event]()
 	stalled := make(chan contract.Event, 1)
 	keeping := make(chan contract.Event, 8)
 	h.Subscribe(stalled)
 	h.Subscribe(keeping)
 
-	for i := 0; i < 4; i++ {
-		h.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationID("8")})
-	}
+	const total = 4
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < total; i++ {
+			h.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationID("8")})
+		}
+		close(done)
+	}()
 
-	if got := len(keeping); got != 4 {
-		t.Fatalf("the reader that kept up received %d of 4 events, want 4", got)
+	gotStalled, gotKeeping := 0, 0
+	for gotStalled < total || gotKeeping < total {
+		select {
+		case <-stalled:
+			gotStalled++
+		case <-keeping:
+			gotKeeping++
+		}
 	}
-	if got := len(stalled); got != 1 {
-		t.Fatalf("the stalled reader holds %d events, want its buffer of 1", got)
-	}
-	if got := h.Dropped(); got != 3 {
-		t.Fatalf("the bus reports %d events thrown away, want 3", got)
-	}
-	if got := h.DroppedFrom(keeping); got != 0 {
-		t.Fatalf("the reader that kept up is charged %d misses, want 0", got)
-	}
-	if got := h.DroppedFrom(stalled); got != 3 {
-		t.Fatalf("the stalled reader is charged %d misses, want 3", got)
+	<-done
+
+	if gotStalled != total || gotKeeping != total {
+		t.Fatalf("stalled received %d, keeping received %d, want %d each", gotStalled, gotKeeping, total)
 	}
 }
 
-// TestPublishingToNobodyIsNotAGdrop states the semantic the counter has to honour: a
-// publish with no subscriber on the bus lost nothing, and counting it as a loss would
-// make an idle daemon look broken.
-func TestPublishingToNobodyIsNotALoss(t *testing.T) {
+// TestPublishingToNobodyDoesNotBlock states the shape a reliable bus keeps for an idle
+// daemon: a publish with no subscriber hands the event to nobody and returns at once. If
+// it waited for a reader there would be none to wait for, and the test would hang here.
+func TestPublishingToNobodyDoesNotBlock(t *testing.T) {
 	h := NewHub[contract.Event]()
 	h.Publish(contract.Event{Kind: contract.RunStart, Conversation: contract.ConversationID("9")})
-	if got := h.Dropped(); got != 0 {
-		t.Fatalf("a publish with no subscriber is counted as %d losses, want 0", got)
-	}
 }

@@ -38,13 +38,16 @@ import (
 func endingsForRun(t *testing.T, out chan contract.Event, draft string) []contract.Event {
 	t.Helper()
 	var got []contract.Event
+	// The output bus delivers through each subscriber's queue now, so an event published a
+	// moment ago may not have reached out yet. Wait for events instead of reading a channel
+	// that is momentarily empty, stopping once the bus falls silent.
 	for {
 		select {
 		case e := <-out:
 			if string(e.Run) == draft && e.Kind == contract.RunEnd {
 				got = append(got, e)
 			}
-		default:
+		case <-time.After(150 * time.Millisecond):
 			return got
 		}
 	}

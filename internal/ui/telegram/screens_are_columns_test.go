@@ -41,7 +41,7 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 
 	h := &stubAgent{dirs: dirs, lastDir: project, sessions: sessions}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &Settings{WorkingDir: project, TelegramProjectRoot: root}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: project}, tg: ft}
 	wireAllPorts(b, h)
 	ctx := context.Background()
 

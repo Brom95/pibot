@@ -36,7 +36,11 @@ func contentShaOf(t *testing.T, line string) string {
 	return m[1]
 }
 
-func TestTheJournalNamesWhatASendCarried(t *testing.T) {
+// TestTheTransportJournalNamesWhatASendCarried guards the transport client's own journal: the record a worked
+// call leaves names the size of what was posted and a stamp over those bytes, so a sentence posted twice is
+// tellable from one posted once. It stands apart from the interface side's send record, guarded in
+// internal/ui/telegram/send_content_record_test.go.
+func TestTheTransportJournalNamesWhatASendCarried(t *testing.T) {
 	srv := okReplyServer(t)
 	defer srv.Close()
 

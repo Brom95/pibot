@@ -118,10 +118,12 @@ func TestAReporterOnNoBusRefusesInsteadOfDroppingQuietly(t *testing.T) {
 	}
 }
 
-// TestAFullListenerMakesTheCenterCountWhatItThrewAway puts the adapter's reports on the
-// bus the bus's own drop rule already governs: the report is not blocked, the listener
-// that cannot keep up loses it, and the loss is counted where it happened.
-func TestAFullListenerMakesTheCenterCountWhatItThrewAway(t *testing.T) {
+// TestAReporterDeliversEveryEventToASlowListener puts the adapter's reports on a bus
+// that no longer drops: a listener that cannot keep up holds the reporter instead of
+// losing the report, so every report the centre sends arrives. The reports run while the
+// listener drains, so a reporter that waited for the listener completes rather than
+// deadlocking, and a bus that still threw reports away would leave the count short.
+func TestAReporterDeliversEveryEventToASlowListener(t *testing.T) {
 	t.Parallel()
 
 	bus := NewHub[contract.Event]()
@@ -130,19 +132,30 @@ func TestAFullListenerMakesTheCenterCountWhatItThrewAway(t *testing.T) {
 	defer bus.Unsubscribe(slow)
 
 	reporter := NewReporter(bus)
-	for i := 0; i < 3; i++ {
-		if err := reporter.Report(context.Background(), contract.ConversationID("62"), contract.Event{Kind: contract.RunBlock, Text: "x"}); err != nil {
-			t.Fatalf("report %d blocked or refused: %v", i, err)
+	const total = 3
+	errCh := make(chan error, 1)
+	go func() {
+		for i := 0; i < total; i++ {
+			if err := reporter.Report(context.Background(), contract.ConversationID("62"), contract.Event{Kind: contract.RunBlock, Text: "x"}); err != nil {
+				errCh <- err
+				return
+			}
 		}
-	}
+		errCh <- nil
+	}()
 
-	if bus.DroppedFrom(slow) != 2 {
-		t.Fatalf("dropped from this listener = %d, want 2", bus.DroppedFrom(slow))
+	received := 0
+	for received < total {
+		got := <-slow
+		if got.Kind != contract.RunBlock {
+			t.Fatalf("the event kept should have been a %q, got %q", contract.RunBlock, got.Kind)
+		}
+		received++
 	}
-	if bus.Dropped() != 2 {
-		t.Fatalf("dropped in total = %d, want 2", bus.Dropped())
+	if err := <-errCh; err != nil {
+		t.Fatalf("a report was blocked or refused: %v", err)
 	}
-	if got := <-slow; got.Kind != contract.RunBlock {
-		t.Fatalf("the one event kept should have been a %q, got %q", contract.RunBlock, got.Kind)
+	if got := received; got != total {
+		t.Fatalf("the listener received %d of %d reports", got, total)
 	}
 }

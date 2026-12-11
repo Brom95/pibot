@@ -21,7 +21,11 @@ function opts(args) {
 	for (const k of Object.keys(DEFAULTS)) {
 		const raw = args && args[k] !== undefined && args[k] !== null ? args[k] : DEFAULTS[k];
 		const value = typeof raw === "number" ? raw : DEFAULTS[k];
-		o[k] = k === "scope" ? (raw === "system" ? "system" : "user") : Math.min(Math.max(value, 1), HARD[k] !== undefined ? HARD[k] : value);
+		if (k === "scope") {
+			o[k] = raw === "system" ? "system" : "user";
+		} else {
+			o[k] = Math.min(Math.max(value, 1), HARD[k] !== undefined ? HARD[k] : value);
+		}
 	}
 	o.unit = args && args.unit ? String(args.unit) : "";
 	o.pattern = args && args.pattern ? String(args.pattern) : "";
@@ -91,7 +95,7 @@ const fmtTime = (t) => `t=${Math.floor(t)}s ${new Date(t * 1000).toISOString().s
 
 const windowLine = (o, entries) => {
 	if (!entries.length) return `window: since ${o.since || "(journal start)"}${o.until ? " until " + o.until : ""}, nothing read`;
-	return `window: since ${o.since || "(journal start)"}${o.until ? " until " + o.until : ""}, ${entries[0].t ? fmtTime(entries[0].t) : ""} .. ${fmtTime(entries[entries.length - 1].t)} (${entries.length} lines read)`;
+	return `window: since ${o.since || "(journal start)"}${o.until ? " until " + o.until : ""}, ${entries[0].t ? fmtTime(entries[0].t) : ""} .. ${fmtTime(entries.at(-1).t)} (${entries.length} lines read)`;
 };
 
 function refusal(ran) {
@@ -194,7 +198,7 @@ async function actionAround(o, deps, shape) {
 			+ (r.droppedAnchor ? `: ${r.matched} matched inside quoted payload material and were dropped as payload, so there is nothing to read around` : ": nothing matched, so there is nothing to read around")
 			+ (o.anchor ? "" : " (read unanchored as asked)") + ".";
 	}
-	const centre = r.kept[r.kept.length - 1];
+	const centre = r.kept.at(-1);
 	const span = Math.max(60, o.around * 10);
 	const near = { ...o, since: new Date((centre.t - span) * 1000).toISOString(), until: new Date((centre.t + span) * 1000).toISOString(), ceiling: Math.max(o.ceiling, 200) };
 	const ran = await readJournal(near, deps, false);
@@ -400,7 +404,9 @@ async function processStartEpoch(pid, deps) {
 		// The second field of /proc/<pid>/stat is the command name in parentheses and may contain spaces, which
 		// shifts every later field: the start time is the 20th field after the closing parenthesis.
 		const close = fields.findIndex((x) => x.endsWith(")"));
-		ticks = close >= 0 ? Number(fields[close + 20]) : fields.length >= 22 ? Number(fields[21]) : null;
+		if (close >= 0) ticks = Number(fields[close + 20]);
+	else if (fields.length >= 22) ticks = Number(fields[21]);
+	else ticks = null;
 	} catch { return null; }
 	if (btime === null || ticks === null || !Number.isFinite(ticks)) return null;
 	return btime + ticks / 100;
@@ -423,12 +429,13 @@ export async function journalAnswer(action, args, deps) {
 	// tool's answer is worth what the program that produced it says, and a reader should be able to re-run it.
 	const ran = [];
 	const tracked = Object.assign({}, deps, { runCli: (argv, t, s, c) => { ran.push(argv); return deps.runCli(argv, t, s, c); } });
-	const answer = await (action === "state" ? actionState(o, tracked)
-		: action === "units" ? actionUnits(o, tracked)
-			: action === "fold" ? actionFold(o, tracked)
-				: action === "find" && o.aroundAsked ? actionAround(o, tracked, `find with around=${o.around}`)
-					: action === "count" ? actionFind(o, tracked, "count")
-						: actionFind(o, tracked, "find"));
+	let answer;
+	if (action === "state") answer = await actionState(o, tracked);
+	else if (action === "units") answer = await actionUnits(o, tracked);
+	else if (action === "fold") answer = await actionFold(o, tracked);
+	else if (action === "find" && o.aroundAsked) answer = await actionAround(o, tracked, `find with around=${o.around}`);
+	else if (action === "count") answer = await actionFind(o, tracked, "count");
+	else answer = await actionFind(o, tracked, "find");
 	if (!ran.length) return answer;
 	return answer + "\n" + readThroughLine(ran);
 }

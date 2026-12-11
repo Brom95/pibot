@@ -64,7 +64,7 @@ function sessionDirFor(projectDir) {
 	const root = join(homedir(), ".pi", "agent", "sessions");
 	const want = projectDir.split("/").pop();
 	if (!existsSync(root)) return null;
-	const hit = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.includes(want))[0];
+	const hit = readdirSync(root, { withFileTypes: true }).find((e) => e.isDirectory() && e.name.includes(want));
 	return hit ? join(root, hit.name) : null;
 }
 
@@ -147,7 +147,12 @@ function main(argv) {
 			}
 			const first = seen.searches[0];
 			if (first) tally[first.kind] += 1; else tally.none += 1;
-			console.log(variant + " run " + (i + 1) + ": first search " + (first ? first.kind + (first.names.length ? " (" + first.names.join(", ") + ")" : "") : "no search") +
+			let firstDesc = "no search";
+			if (first) {
+				firstDesc = first.kind;
+				if (first.names.length) firstDesc += " (" + first.names.join(", ") + ")";
+			}
+			console.log(variant + " run " + (i + 1) + ": first search " + firstDesc +
 				"; searches: " + (seen.searches.map((s) => s.kind).join(", ") || "none") +
 				"; answer " + score(seen.answer, plan.answer) +
 				"; refusals naming a cold cache: " + seen.coldRefusals + "; ALL_TOOLS dump characters: " + seen.allToolsChars +

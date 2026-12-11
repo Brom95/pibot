@@ -19,6 +19,15 @@ func newRecordingHub() *recordingHub { return &recordingHub{events: make(chan co
 func (h *recordingHub) Publish(e contract.Event)           { h.events <- e }
 func (h *recordingHub) Subscribe(ch chan contract.Event)   {}
 func (h *recordingHub) Unsubscribe(ch chan contract.Event) {}
+func (h *recordingHub) FillLevel() int                     { return 0 }
+
+// FlushDone returns a channel that is already closed: this double records publications on a
+// channel and has no drain to wait for, so there is never a pending delivery to wait on.
+func (h *recordingHub) FlushDone(ch chan contract.Event) <-chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}
 
 func (h *recordingHub) next(t *testing.T) contract.Event {
 	t.Helper()

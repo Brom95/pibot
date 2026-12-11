@@ -294,7 +294,7 @@ test("the unit registers the hand-off tool, measures the ask, and refuses one wi
 	assert.match(answer, /bridge/, "the answer names whose act carries the ask out: " + answer.slice(0, 300));
 	assert.match(answer, /after this run ends|at this run's settle/, "and the moment it is carried out, which is never during this run: " + answer.slice(0, 300));
 	assert.match(answer, /never|no session/, "and it says what this process does not do: " + answer.slice(0, 300));
-	assert.ok(answer.indexOf("Check what the previous session committed and report what is still unverified.") >= 0, "with the command carried whole rather than summarised: " + answer.slice(0, 420));
+	assert.ok(answer.includes("Check what the previous session committed and report what is still unverified."), "with the command carried whole rather than summarised: " + answer.slice(0, 420));
 	assert.equal(asked.details.armed, true, "the ask is armed for this session's ending, which is what the ending writes: " + JSON.stringify(asked.details));
 	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 1, "and one accepted ask writes exactly one journal line: " + f.lines.join(" | "));
 // Row 3.2 of bridge-tools-and-session-handoff (design decision 3): the order is armed at the call and written at
@@ -357,7 +357,7 @@ test("one session arms one order: the second ask is refused naming the command a
 	const second = await tool.execute("k2", { command: "Actually, check the tests instead." }, undefined, undefined, f.ctx);
 	const refused = text(second);
 	assert.match(refused, /refused/, "the second ask in the same session is refused out loud: " + refused.slice(0, 260));
-	assert.ok(refused.indexOf("Finish the review the last run started.") >= 0, "and the refusal names the command that already stands, rather than replacing it in silence: " + refused.slice(0, 460));
+	assert.ok(refused.includes("Finish the review the last run started."), "and the refusal names the command that already stands, rather than replacing it in silence: " + refused.slice(0, 460));
 	assert.equal(second.details.armed, false, "and nothing new is armed: " + JSON.stringify(second.details));
 	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: armed")).length, 1, "one armed ask writes one journal line: " + f.lines.join(" | "));
 	assert.equal(f.lines.filter((l) => l.startsWith("hand-off: refused")).length, 1, "the refusal writes one line of its own: " + f.lines.join(" | "));

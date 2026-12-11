@@ -62,7 +62,7 @@ function buildWithStarted(overrides) {
 	const deps = makeDeps(Object.assign({
 		runProgram: async (argv) => {
 			started.push(argv);
-			if (argv[0] === "systemctl" && argv.indexOf("show") >= 0) {
+			if (argv[0] === "systemctl" && argv.includes("show")) {
 				return { code: 0, stderr: "", killed: false, stdout: [
 					"Id=pibot.service", "LoadState=loaded", "ActiveState=active", "SubState=running",
 					"MainPID=1", "NRestarts=0", "ActiveEnterTimestamp=Mon 2026-11-16 15:59:14 MSK",
@@ -109,7 +109,7 @@ test("the surface's state answer carries both halves of the deploy question in o
 	const deps = makeDeps({
 		runProgram: async (argv) => {
 			started.push(argv);
-			if (argv[0] === "systemctl" && argv.indexOf("show") >= 0) {
+			if (argv[0] === "systemctl" && argv.includes("show")) {
 				return { code: 0, stderr: "", killed: false, stdout: [
 					"Id=pibot.service", "LoadState=loaded", "ActiveState=active", "SubState=running",
 					"MainPID=1", "NRestarts=0",
