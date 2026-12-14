@@ -5,6 +5,20 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.5.1] - 2026-12-14
+
+### Fixed
+
+- **A photo and a document reach the agent.** The download of files from Telegram was asked of the API door
+  without the `/file/` segment: `getFile` answered ok and named the file path, but the byte download was
+  answered 404, and every photo and document was told lost. The download now travels through
+  `/file/bot<token>/<file_path>`, the door the Bot API serves files at. The check
+  `TestADownloadTravelsToTheFileEndpoint` in `client_download_test.go` pins that door - red on the old URL,
+  green on the fix. Measured over the journal of 2026-12-14: a 55125-byte photo at `photos/file_0.jpg` - the
+  old URL answered 404, the new URL answered 200 with the whole body.
+
+[1.5.1]: https://github.com/Brom95/pibot/releases/tag/v1.5.1
+
 ## [1.5.0] - 2026-12-09
 
 ### Added
