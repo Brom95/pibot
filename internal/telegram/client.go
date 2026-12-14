@@ -490,13 +490,15 @@ func downloadReadLimit() int64 {
 // DownloadFile brings the bytes of one fileID to destPath. It refuses rather than truncates: a body over the read
 // limit, a read that stopped before its end, and a status that says no are each an error naming the file, and
 // nothing is written to destPath for any of them. The status is answered before the body is read, so the body of a
-// refusal is never mistaken for a short file.
+// refusal is never mistaken for a short file. The file travels through the Bot API's file endpoint -
+// /file/bot<token>/<file_path> - whose /file/ segment is part of the door: a download that skips it asks for a
+// method that does not exist and is answered 404, which is how every photo and document was lost on 2026-12-14.
 func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath string) error {
 	path, _, err := c.GetFilePath(ctx, fileID)
 	if err != nil {
 		return err
 	}
-	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, path)
+	url := fmt.Sprintf("%s/file/bot%s/%s", c.apiBase, c.token, path)
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return err

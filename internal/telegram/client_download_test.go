@@ -161,6 +161,42 @@ func TestARefusedReadIsAnsweredBeforeItsBodyIsRead(t *testing.T) {
 	assertNothingWrittenAt(t, dest)
 }
 
+// TestADownloadTravelsToTheFileEndpoint: the real Bot API serves a file at /file/bot<token>/<file_path> - the
+// /file/ segment is part of the door. A download that skips it asks the API for a method that does not exist and
+// is answered 404, which is how every photo and document went lost on 2026-12-14 while getFile itself answered
+// ok and named a file_path. The mock serves only the file endpoint, as the real API does.
+func TestADownloadTravelsToTheFileEndpoint(t *testing.T) {
+	var askedPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getFile") {
+			w.Write([]byte("{\"ok\":true,\"result\":{\"file_id\":\"DocUrl\",\"file_path\":\"photos/file_0.jpg\"}}"))
+			return
+		}
+		askedPath = r.URL.Path
+		if !strings.HasPrefix(askedPath, "/file/botTESTTOKEN/") {
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte("Not Found"))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("the file bytes"))
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "downloaded.jpg")
+	err := NewWithBase("TESTTOKEN", srv.URL).DownloadFile(context.Background(), "DocUrl", dest)
+	if err != nil {
+		t.Fatalf("DownloadFile answered %q: the download must travel to /file/bot<token>/<file_path>, the door the real Bot API serves the file at; it asked %q", err, askedPath)
+	}
+	if askedPath != "/file/botTESTTOKEN/photos/file_0.jpg" {
+		t.Fatalf("the download asked %q, which is not the file endpoint /file/botTESTTOKEN/photos/file_0.jpg", askedPath)
+	}
+	data, readErr := os.ReadFile(dest)
+	if readErr != nil || string(data) != "the file bytes" {
+		t.Fatalf("the file at %s was not written from the body the file endpoint served: %v", dest, readErr)
+	}
+}
+
 // assertNothingWrittenAt refuses a file at path: a download that was refused leaves nothing behind, which is what
 // keeps the bridge from offering a half file to the agent.
 func assertNothingWrittenAt(t *testing.T, path string) {
