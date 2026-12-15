@@ -24,6 +24,15 @@ func uploadPhotoBlocks(ctx context.Context, tg telegram.Transport, chatID int64,
 			if next, ok := uploadOnePhotoBlock(ctx, tg, chatID, block); ok {
 				kept = append(kept, next)
 			}
+		case "pre":
+			// A fence tagged diagram is a diagram the reader wrote: the delivery path renders
+			// its text into a picture and rides the file_id, while the live draft keeps the
+			// fence as its preformatted text. Ordinary code keeps its block untouched.
+			if lang, _ := block["language"].(string); strings.EqualFold(lang, "diagram") {
+				kept = append(kept, uploadOneDiagramBlock(ctx, tg, chatID, block))
+			} else {
+				kept = append(kept, block)
+			}
 		case "collage":
 			elems, _ := block["blocks"].([]map[string]any)
 			out := make([]map[string]any, 0, len(elems))
@@ -71,6 +80,29 @@ func uploadOnePhotoBlock(ctx context.Context, tg telegram.Transport, chatID int6
 		_ = tg.DeleteMessage(ctx, chatID, messageID)
 	}
 	return photoBlockWithFileID(block, fileID), true
+}
+
+// uploadOneDiagramBlock renders one diagram block's text into a picture and carries
+// the file_id the bridge uploaded. When the renderer cannot run or the upload fails,
+// the block stands as it came - the preformatted block carrying the diagram text -
+// so the diagram still arrives as text and the rest of the message lands (row 1.4).
+func uploadOneDiagramBlock(ctx context.Context, tg telegram.Transport, chatID int64, block map[string]any) map[string]any {
+	text, _ := block["text"].(string)
+	if strings.TrimSpace(text) == "" {
+		return block
+	}
+	data, err := renderDiagramToPNG(ctx, text)
+	if err != nil {
+		return block
+	}
+	fileID, messageID, err := tg.UploadPhoto(ctx, chatID, data, "diagram.png", "image/png", "", true)
+	if err != nil {
+		return block
+	}
+	if messageID != 0 {
+		_ = tg.DeleteMessage(ctx, chatID, messageID)
+	}
+	return photoBlockWithFileID(block, fileID)
 }
 
 // isVectorImage reports whether the fetched image is a vector source Telegram's

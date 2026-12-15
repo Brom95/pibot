@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T13:36:12Z",
+      "set_by": "the reader",
+      "reason": "«Можем ли мы придумать решение для ASCII диаграм?» - tap B (ASCII -> PNG: the bridge renders the picture itself and carries it through the file_id pipeline) and tap «явный тег» (the ```diagram fence tag, ordinary code stays untouched)"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Можем ли мы придумать решение для ASCII диаграм?» - tap B (ASCII -> PNG: the bridge renders the picture itself and carries it through the file_id pipeline) and tap «явный тег» (the ```diagram fence tag, ordinary code stays untouched)",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T13:36:12Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}
