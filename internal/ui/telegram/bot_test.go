@@ -1659,6 +1659,22 @@ type fakeTransport struct {
 	calls []string
 }
 
+// UploadPhoto and DeleteMessage stand in for the photo-upload seam (row 1.3/1.4): the base records the
+// call and answers a file_id, so a test wires the upload pipeline and reads the file_id back.
+func (f *fakeTransport) UploadPhoto(ctx context.Context, chatID int64, data []byte, filename string, mimeType string, caption string, disableNotification bool) (string, int64, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "uploadPhoto")
+	f.mu.Unlock()
+	return "stub-file-id", 1, nil
+}
+
+func (f *fakeTransport) DeleteMessage(ctx context.Context, chatID int64, messageID int64) error {
+	f.mu.Lock()
+	f.calls = append(f.calls, "deleteMessage")
+	f.mu.Unlock()
+	return nil
+}
+
 type richCapture struct {
 	DraftID      int64
 	canStop      bool

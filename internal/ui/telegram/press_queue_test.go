@@ -117,6 +117,12 @@ func (s *pressQueueTransport) EditMessageTextWithMarkup(ctx context.Context, cha
 func (s *pressQueueTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error {
 	return nil
 }
+
+func (s *pressQueueTransport) UploadPhoto(ctx context.Context, chatID int64, data []byte, filename string, mimeType string, caption string, disableNotification bool) (string, int64, error) {
+	return "stub-file-id", 1, nil
+}
+
+func (s *pressQueueTransport) DeleteMessage(ctx context.Context, chatID int64, messageID int64) error { return nil }
 func (s *pressQueueTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyTo int64) (any, error) {
 	return map[string]any{"message_id": 1}, nil
 }

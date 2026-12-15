@@ -68,6 +68,11 @@ type Transport interface {
 	AnswerCallbackQuery(ctx context.Context, callbackID string) error
 	SetMyCommands(ctx context.Context, scope CommandScope, commands []Command) error
 	SendChatAction(ctx context.Context, chatID int64, action string) error
+	// UploadPhoto uploads image bytes as a photo and answers the file_id the upload produced with the
+	// message_id that carried it (row 1.3). DeleteMessage removes a message, so an upload made only to
+	// earn a file_id can be taken down again (row 1.4).
+	UploadPhoto(ctx context.Context, chatID int64, data []byte, filename string, mimeType string, caption string, disableNotification bool) (string, int64, error)
+	DeleteMessage(ctx context.Context, chatID int64, messageID int64) error
 }
 
 var _ Transport = (*Client)(nil)
@@ -195,8 +200,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 	contentType := "application/json"
 	if len(files) > 0 {
 		var buf bytes.Buffer
-		b := &multipartWriter{buf: &buf, boundary: "pibotBoundary1234"}
-		b.final = true
+		b := &multipartWriter{boundary: "pibotBoundary1234"}
 		keys := make([]string, 0, len(body)+len(files))
 		for k := range body {
 			keys = append(keys, k)
@@ -587,6 +591,13 @@ func (c *Client) UploadPhoto(ctx context.Context, chatID int64, data []byte, fil
 	return fileID, messageID, nil
 }
 
+// DeleteMessage removes a message the bridge sent, so an upload made only to earn
+// a file_id can be taken down again (row 1.4).
+func (c *Client) DeleteMessage(ctx context.Context, chatID int64, messageID int64) error {
+	_, err := c.Call(ctx, "deleteMessage", map[string]any{"chat_id": chatID, "message_id": messageID}, nil)
+	return err
+}
+
 func (c *Client) SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -647,7 +658,5 @@ func (c *Client) GetUpdates(ctx context.Context, offset int64, limit int, timeou
 // callEnvelope, which owns the part layout; the helper methods that once stood beside this struct were
 // dead code no caller reached and are gone with it.
 type multipartWriter struct {
-	buf      *bytes.Buffer
 	boundary string
-	final    bool
 }

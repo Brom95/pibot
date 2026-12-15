@@ -32,6 +32,12 @@ type mockTelegramTransport struct {
 
 func (m *mockTelegramTransport) DeleteWebhook(context.Context, bool) error { return nil }
 
+func (m *mockTelegramTransport) UploadPhoto(_ context.Context, _ int64, _ []byte, _ string, _ string, _ string, _ bool) (string, int64, error) {
+	return "mock-file-id", 1, nil
+}
+
+func (m *mockTelegramTransport) DeleteMessage(_ context.Context, _ int64, _ int64) error { return nil }
+
 func (m *mockTelegramTransport) GetUpdates(context.Context, int64, int, int, []string) ([]tgapi.TelegramUpdate, error) {
 	return nil, nil
 }
