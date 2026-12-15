@@ -1040,7 +1040,7 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 	}
 	b.draftMu.Unlock()
 	for _, t := range targets {
-		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.DraftID, RichMessage(t.Blocks), true); err != nil {
+		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.DraftID, RichDraftMessage(t.Blocks), true); err != nil {
 			log.Printf("bot: draft replay chat %d: %v", t.chatID, err)
 			continue
 		}
@@ -5494,6 +5494,10 @@ func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *Draft, canStop bo
 		// reads the content as it stands and the tail joins it in the push only.
 		blocks = statusLineFor(ctx, b, chatID).Refresh(append(StripStatusLine(ds.Blocks), ds.Growth))
 	}
+	// The draft carries text only: the photo and collage blocks the draft method refuses as
+	// new files are taken out, so the draft is not refused and stalls. The picture rides the
+	// delivered message through the upload pipeline instead.
+	blocks = WithoutMediaBlocks(blocks)
 	h := DraftBlocksContent(blocks)
 	if h == ds.LastDraftHash {
 		// Identical content since last send; skip to avoid duplicate draft delivery.

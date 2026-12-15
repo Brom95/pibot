@@ -235,6 +235,30 @@ func RichMessage(blocks []map[string]any) map[string]any {
 	return map[string]any{"blocks": blocks}
 }
 
+// WithoutMediaBlocks returns the blocks a draft may carry, taking out the photo and
+// collage blocks - the media the draft method refuses. sendRichMessageDraft answers new
+// files with 400 "new files can't be uploaded using the method" (measured 2026-12-15: the
+// refusals filled the morning journal and stalled the live draft), so a photo block in a
+// draft is refused whole. The picture rides the delivered message through the upload
+// pipeline instead, and the draft keeps its text.
+func WithoutMediaBlocks(blocks []map[string]any) []map[string]any {
+	kept := make([]map[string]any, 0, len(blocks))
+	for _, b := range blocks {
+		kind, _ := b["type"].(string)
+		if kind == "photo" || kind == "collage" {
+			continue
+		}
+		kept = append(kept, b)
+	}
+	return kept
+}
+
+// RichDraftMessage builds the draft payload, dropping the media blocks the draft method
+// refuses. The delivered message keeps them through the upload pipeline.
+func RichDraftMessage(blocks []map[string]any) map[string]any {
+	return RichMessage(WithoutMediaBlocks(blocks))
+}
+
 // WorkingMarkerText is the whole of what the bridge's own working marker says. It is one
 // constant because WithoutDraftOnlyBlocks tells the marker apart from thinking content by
 // exactly this text, and a marker whose words moved would quietly start surviving as content.

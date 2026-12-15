@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T13:50:40Z",
+      "set_by": "the reader",
+      "reason": "«Скорее всего в черновик нельзя картинку, сразу кидаем ее так» - tap «текст в черновик, фото в финале»: the draft carries text only, the photo rides the delivered message through the upload pipeline"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Скорее всего в черновик нельзя картинку, сразу кидаем ее так» - tap «текст в черновик, фото в финале»: the draft carries text only, the photo rides the delivered message through the upload pipeline",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T13:50:40Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}
