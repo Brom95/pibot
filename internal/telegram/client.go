@@ -551,6 +551,42 @@ func (c *Client) SendPhotoFromPath(ctx context.Context, chatID int64, path strin
 	return err
 }
 
+// UploadPhoto uploads image bytes to Telegram as a photo and answers the file_id
+// the upload produced with the message_id of the message that carried it. The
+// upload posts the photo, so the caller handles the side effect (row 1.4); the
+// file_id rides in a photo block's media (row 1.3).
+func (c *Client) UploadPhoto(ctx context.Context, chatID int64, data []byte, filename string, mimeType string, caption string, disableNotification bool) (string, int64, error) {
+	files := map[string]map[string]any{
+		"photo": {"filename": filename, "contentType": mimeType, "data": data},
+	}
+	body := map[string]any{"chat_id": chatID, "caption": caption, "disable_notification": disableNotification}
+	result, err := c.Call(ctx, "sendPhoto", body, files)
+	if err != nil {
+		return "", 0, err
+	}
+	msg, ok := result.(map[string]any)
+	if !ok {
+		return "", 0, fmt.Errorf("telegram sendPhoto answered an unexpected shape for the upload: %v", result)
+	}
+	photos, ok := msg["photo"].([]any)
+	if !ok || len(photos) == 0 {
+		return "", 0, fmt.Errorf("telegram sendPhoto answered no photo for the upload")
+	}
+	photo, ok := photos[0].(map[string]any)
+	if !ok {
+		return "", 0, fmt.Errorf("telegram sendPhoto answered an unexpected photo shape")
+	}
+	fileID, _ := photo["file_id"].(string)
+	if fileID == "" {
+		return "", 0, fmt.Errorf("telegram sendPhoto answered no file_id for the upload")
+	}
+	var messageID int64
+	if mid, ok := msg["message_id"].(float64); ok {
+		messageID = int64(mid)
+	}
+	return fileID, messageID, nil
+}
+
 func (c *Client) SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
