@@ -5663,6 +5663,20 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 	if err == nil {
 		return blocks, nil
 	}
+	// An image the transport cannot fetch refuses the whole rich message ("failed to get HTTP URL
+	// content"), and the decoration strip below does not touch it - the image is content the run produced,
+	// not a decoration the bridge laid over it. Give the unfetchable image up so the rest of the answer
+	// reaches the reader (2026-12-15: an article refused whole over one shields.io badge).
+	if isPhotoFetchRefusal(err) {
+		if without := WithoutPhotoBlocks(blocks); len(without) < len(blocks) {
+			log.Printf("bot: rich delivery refused chat %d over an unfetchable image, offering the answer without it: error=%v", chatID, err)
+			err = b.sendRichOnce(ctx, chatID, without, notify, mint, replyTo)
+			blocks = without
+			if err == nil {
+				return blocks, nil
+			}
+		}
+	}
 	// The reply is as much the bridge's own addition to a send as its statusline decoration is, and the
 	// transport refuses a reply to a message id it does not hold ("message to reply not found"). What the
 	// reader is owed is the answer, not the quote, so the second offer goes without the reply and the journal
@@ -5687,6 +5701,31 @@ func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]a
 	// speaks of two offers and must be able to mean it (D4).
 	log.Printf("bot: rich delivery refused chat %d, offering it once more: %v", chatID, err)
 	return blocks, b.sendRichOnce(ctx, chatID, blocks, notify, mint, secondReplyTo)
+}
+
+// isPhotoFetchRefusal reports whether the transport refused a rich message because it could not fetch one
+// of the image addresses the payload carries ("failed to get HTTP URL content"). Such an image refuses the
+// whole message, so the bridge gives the image up and keeps the words (2026-12-15 article loss).
+func isPhotoFetchRefusal(err error) bool {
+	var apiErr *telegram.APIError
+	if errors.As(err, &apiErr) {
+		return strings.Contains(apiErr.Description, "failed to get HTTP URL content")
+	}
+	return false
+}
+
+// WithoutPhotoBlocks returns the payload with its image blocks taken out. Telegram fetches an image at send
+// time and refuses the whole rich message when it cannot reach the address; the image is given up so the
+// rest of the answer still lands.
+func WithoutPhotoBlocks(blocks []map[string]any) []map[string]any {
+	kept := make([]map[string]any, 0, len(blocks))
+	for _, block := range blocks {
+		if kind, _ := block["type"].(string); kind == "photo" {
+			continue
+		}
+		kept = append(kept, block)
+	}
+	return kept
 }
 
 // sendRichOnce is the one transport call a rich message makes, recorded with the outcome it came back as.
