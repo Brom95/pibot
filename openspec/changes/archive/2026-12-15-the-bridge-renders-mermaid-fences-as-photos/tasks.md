@@ -1,0 +1,17 @@
+# Tasks
+
+## The Go renderer and the delivery path
+
+- [x] 1.1 The bridge draws a mermaid flowchart into box-drawing ASCII art in pure Go - a parser for the flowchart subset, a top-down layout that centres a node over the nodes it reaches, and a box-drawing renderer - with no node, no browser and no subprocess drawing the art. Tests: the art carries the node labels, the edge words, the box corners and the arrow head; a chain stacks top down; a decision named bare after {label} keeps its label.
+  Measured 2026-12-15: internal/mermaid (mermaid.go, layout_render.go) draws the flowchart in pure Go. TestARenderDrawsBoxesArrowsAndEdgeWords, TestAChainStacksTopDown, TestADecisionLabelSurvivesASecondMentionWithoutBrackets and TestARenderRefusesASourceWithNoNodes pass; go build and go vet clean.
+- [x] 1.2 A mermaid fence yields a preformatted block carrying the language `mermaid` at render time, so the live draft carries the mermaid source. Test pins the fence's language through NormaliseLanguage and the block's shape; ordinary code fences keep their language untouched.
+  Measured 2026-12-15: TestAMermaidFenceYieldsAPreformattedBlockCarryingTheMermaidLanguage passes - RichBlocksFromMarkdown builds a pre block with language mermaid carrying the source, so the live draft keeps the mermaid text; ordinary code fences keep their language untouched.
+- [x] 1.3 The delivery path converts a mermaid preformatted block through the Go renderer into a photo block riding the file_id the bridge uploaded, with the upload message taken down, the art laid over a font through the python Pillow seam. Test against a fake transport: the file_id rides in the media, the upload and the take-down were called.
+  Measured 2026-12-15: uploadOneMermaidBlock (internal/ui/telegram/image_pipeline.go) wired into uploadPhotoBlocks. TestTheMermaidBlockRidesTheFileIDTheBridgeUploaded passes against a fake transport: the file_id rides in the media, the upload and the take-down were called. Measured live 2026-12-15 (TestLiveMermaidFenceDeliversAsAPhoto, PIBOT_LIVE_CHAT): sendPhoto 200 (12273 bytes), deleteMessage 200, sendRichMessage 200 - the mermaid diagram rode a file_id to the reader's chat.
+- [x] 1.4 When the source cannot be parsed or the renderer cannot run, the block stays a preformatted block carrying the mermaid source and the rest of the message lands. Tests: an unparseable source and a renderer that cannot run each keep the block as text with nothing uploaded.
+  Measured 2026-12-15: TestAMermaidThatCannotBeParsedStaysAPreformattedBlock (a source with no node) and TestAMermaidWhoseRendererCannotRunStaysAPreformattedBlock (PI_DIAGRAM_PYTHON pointing at a nonexistent interpreter) pass: both blocks are kept, the second stays a pre block carrying the source, and no upload was asked for.
+
+## The gate
+
+- [x] 2.1 The full suite, go build and go vet are green - the dependency guard and the layer-boundaries spec name the new leaf and its edge - and the live measurement delivers a mermaid fence as a photo to the reader's chat with the upload taken down (PIBOT_LIVE_CHAT), the numbers standing in this row.
+  Measured 2026-12-15: go build ./... exit 0, go vet ./... exit 0, go test ./... all packages ok. The dependency guard (TestPackageDependencyArrows), the replaceability guard and the spec-table fold (TestTheSpecTableNamesEveryEdgeTheGuardCarries) pass with internal/mermaid signed for. The live measurement delivered the mermaid fence as a photo - sendPhoto 200, deleteMessage 200, sendRichMessage 200.

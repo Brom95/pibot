@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T17:40:00Z",
+      "set_by": "the reader",
+      "reason": "«Перенеси реализацию в go» и tap «Перенести lovely-mermaid в Go» (port the mermaid-to-ASCII-art approach into Go over go-graphviz/DOT), then «Надо добавить поддержку в мост!» (add it to the bridge)"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Перенеси реализацию в go», «Перенести lovely-mermaid в Go» and «Надо добавить поддержку в мост!»",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T17:40:00Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

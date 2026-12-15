@@ -54,6 +54,11 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		// The build stamp of the-boot-report-carries-service-version: a leaf like internal/config -
 		// the version the binary was built from, named by the report and stamped by the build sites.
 		"internal/build": core,
+		// The mermaid renderer of the diagram change: a leaf that turns a flowchart the agent wrote into
+		// box-drawing art. It belongs with the core because it names no layer and reaches no concrete side -
+		// replacing Telegram or pi would not touch it - even though the interface side is the one that reaches
+		// for it to draw a fence.
+		"internal/mermaid": core,
 		// The planning reader of 7.1: a leaf that reads a project's OpenSpec files. It belongs with the core
 		// because the figures it answers belong to no side - the centre reads it through a port, the interface
 		// side renders what the centre answers, and the reader's own status line is drawn from both.

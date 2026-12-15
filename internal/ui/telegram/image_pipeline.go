@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/brom/pibot/internal/mermaid"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -25,11 +26,13 @@ func uploadPhotoBlocks(ctx context.Context, tg telegram.Transport, chatID int64,
 				kept = append(kept, next)
 			}
 		case "pre":
-			// A fence tagged diagram is a diagram the reader wrote: the delivery path renders
-			// its text into a picture and rides the file_id, while the live draft keeps the
-			// fence as its preformatted text. Ordinary code keeps its block untouched.
+			// A fence tagged diagram or mermaid is a picture the reader asked for: the delivery
+			// path renders its text into an image and rides the file_id, while the live draft
+			// keeps the fence as its preformatted text. Ordinary code keeps its block untouched.
 			if lang, _ := block["language"].(string); strings.EqualFold(lang, "diagram") {
 				kept = append(kept, uploadOneDiagramBlock(ctx, tg, chatID, block))
+			} else if strings.EqualFold(lang, "mermaid") {
+				kept = append(kept, uploadOneMermaidBlock(ctx, tg, chatID, block))
 			} else {
 				kept = append(kept, block)
 			}
@@ -92,6 +95,34 @@ func uploadOneDiagramBlock(ctx context.Context, tg telegram.Transport, chatID in
 		return block
 	}
 	data, err := renderDiagramToPNG(ctx, text)
+	if err != nil {
+		return block
+	}
+	fileID, messageID, err := tg.UploadPhoto(ctx, chatID, data, "diagram.png", "image/png", "", true)
+	if err != nil {
+		return block
+	}
+	if messageID != 0 {
+		_ = tg.DeleteMessage(ctx, chatID, messageID)
+	}
+	return photoBlockWithFileID(block, fileID)
+}
+
+// uploadOneMermaidBlock renders a mermaid fence into box-drawing ASCII art in Go, lays
+// that art over a monospace font into a PNG through the same python seam a diagram rides,
+// and carries the file_id the bridge uploaded. When the art cannot be drawn, the PNG cannot
+// be rendered, or the upload fails, the block stands as it came - the preformatted block
+// carrying the mermaid source - so the diagram still arrives as text and the rest lands.
+func uploadOneMermaidBlock(ctx context.Context, tg telegram.Transport, chatID int64, block map[string]any) map[string]any {
+	text, _ := block["text"].(string)
+	if strings.TrimSpace(text) == "" {
+		return block
+	}
+	art, err := mermaid.Render(text)
+	if err != nil || strings.TrimSpace(art) == "" {
+		return block
+	}
+	data, err := renderDiagramToPNG(ctx, art)
 	if err != nil {
 		return block
 	}
