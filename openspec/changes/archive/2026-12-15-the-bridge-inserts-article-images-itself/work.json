@@ -1,0 +1,69 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T10:41:32Z",
+      "set_by": "the reader",
+      "reason": "Открывай"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Открывай",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T10:41:32Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    },
+    {
+      "state": "paused",
+      "reason": "Row 1.1 (the bridge fetches an image over its own HTTP client) is closed: fetchImageData, commit 7afcd79d, test green, build/vet clean. Row 1.3 (upload the raster to a file_id) and row 1.4 (suppress the upload's side effect) are blocked on the reader's choice of how to suppress the sendPhoto side effect - service chat, disable_notification + deleteMessage, or measure in apply and pick by result. Row 1.2 (SVG to PNG conversion) is independent and can proceed when the reader directs. Paused so the harness stops pushing a row whose design decision is the reader's.",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T10:50:39Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a27789-67ac-7277-a572-93d420dbe8c9"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (Row 1.1 (the bridge fetches an image over its own HTTP client) is closed: fetchImageData, commit 7afcd79d, test green, build/vet clean. Row 1.3 (upload the raster to a file_id) and row 1.4 (suppress the upload's side effect) are blocked on the reader's choice of how to suppress the sendPhoto side effect - service chat, disable_notification + deleteMessage, or measure in apply and pick by result. Row 1.2 (SVG to PNG conversion) is independent and can proceed when the reader directs. Paused so the harness stops pushing a row whose design decision is the reader's.) set by agent",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T10:51:54Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a27789-67ac-7277-a572-93d420dbe8c9"
+    },
+    {
+      "state": "active",
+      "reason": "Resuming per the reader: continue the change. Row 1.2 (SVG to PNG) is independent and proceeds next. For rows 1.3/1.4 the upload side effect will be measured in apply (cross-chat file_id reuse and visibility) and the approach picked by result, rather than stalled on a pending choice.",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T10:52:58Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a27789-67ac-7277-a572-93d420dbe8c9"
+    },
+    {
+      "state": "paused",
+      "reason": "5/7 closed (1.1, 1.2, 1.3, 1.5, 2.1) at the unit level - the bridge fetches, rasterizes, uploads to a file_id that rides in the photo block's media, drops the image it cannot reach, and sendRichContent carries it; full suite and vet green. The two open rows (1.4 cross-chat file_id reuse, 2.2 live delivery of an article with images) can only be measured against a live bot and the reader's chat - the unit level is exhausted, so this pauses until that live environment is available.",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T11:27:54Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a27789-67ac-7277-a572-93d420dbe8c9"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (5/7 closed (1.1, 1.2, 1.3, 1.5, 2.1) at the unit level - the bridge fetches, rasterizes, uploads to a file_id that rides in the photo block's media, drops the image it cannot reach, and sendRichContent carries it; full suite and vet green. The two open rows (1.4 cross-chat file_id reuse, 2.2 live delivery of an article with images) can only be measured against a live bot and the reader's chat - the unit level is exhausted, so this pauses until that live environment is available.) set by agent",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T11:28:43Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a27789-67ac-7277-a572-93d420dbe8c9"
+    }
+  ]
+}
