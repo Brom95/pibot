@@ -5629,6 +5629,9 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 	// the split; the bridge never guesses at a refusal (Decision 12 of render-agent-markdown-whole-in-telegram).
 	// The draft path is not split: a draft is one message the reader watches being written, and an answer that
 	// will not fit it is closed and delivered as the split message instead.
+	// The bridge fetches and uploads each photo itself, so the message carries a file_id Telegram need not
+	// fetch, and a photo whose image cannot reach Telegram is dropped here (rows 1.3, 1.4, 1.5).
+	blocks = uploadPhotoBlocks(ctx, b.tg, chatID, blocks)
 	parts := richPayloadParts(blocks)
 	if len(parts) == 1 {
 		return b.offerRich(ctx, chatID, blocks, notify, mint, replyTo)
