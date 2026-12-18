@@ -40,6 +40,11 @@ machine.
   checks GitHub for the latest release and installs it when fresher.
 - **The harness choice.** The daemon runs over `pi` or `omp` - the settings menu offers only the
   harnesses the machine has.
+- **The diagrams the bridge draws itself.** A mermaid fence arrives in the chat as a photo the bridge
+  paints in pure Go - no browser and no node between the source and the picture: flowcharts stand on
+  stair rows with one smooth ribbon per arc and framed subgraphs, and the sequence, class, state, er,
+  gantt and pie families paint their bodies and links in their own kinds. A type the renderer does not
+  paint answers an error, and the fence arrives as its text.
 
 ## A session under pibot
 
@@ -249,6 +254,7 @@ internal/telegram            the Telegram transport client
 internal/ui/telegram         the bridge: screens, controls, command lanes, rich blocks
 internal/manager             the session centre - sessions, chats, the drain
 internal/agent               the harness adapters - pi and omp
+internal/mermaid             the mermaid renderer - parse, layout and paint in pure Go
 internal/contract            the doors between the layers
 internal/config              the settings file and its environment variables
 internal/build               the version stamp the build carries
@@ -263,6 +269,7 @@ The gates the tree runs:
 go build ./...               # the build
 go vet ./...                 # the vet
 go test ./...                # the suite - ok for all packages
+go test -tags images ./...   # the suite with the picture gates - the mermaid fixtures and probes
 npm run typecheck            # tsc over the extension sources
 ```
 
