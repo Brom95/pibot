@@ -34,7 +34,6 @@ func TestAMermaidFenceYieldsAPreformattedBlockCarryingTheMermaidLanguage(t *test
 // block leaves the delivery path carrying a photo whose media is the file_id the bridge
 // uploaded itself, the box drawing art laid over a font and the upload message taken down.
 func TestTheMermaidBlockRidesTheFileIDTheBridgeUploaded(t *testing.T) {
-	t.Setenv("PI_DIAGRAM_PYTHON", "")
 	tg := &fakeTransport{}
 	blocks := []map[string]any{
 		{"type": "paragraph", "text": "the diagram follows"},
@@ -75,10 +74,14 @@ func TestTheMermaidBlockRidesTheFileIDTheBridgeUploaded(t *testing.T) {
 }
 
 // TestAMermaidWhoseRendererCannotRunStaysAPreformattedBlock says the fall back: when the
-// python seam cannot run, the block stands as the preformatted block carrying the mermaid
+// renderer cannot draw, the block stands as the preformatted block carrying the mermaid
 // source - the diagram still arrives as text - and the rest of the message lands.
 func TestAMermaidWhoseRendererCannotRunStaysAPreformattedBlock(t *testing.T) {
-	t.Setenv("PI_DIAGRAM_PYTHON", "/nonexistent/python")
+	orig := diagramFontCandidates
+	diagramFontCandidates = []string{"/nonexistent/font.ttf"}
+	origM := mermaidFontCandidates
+	mermaidFontCandidates = []string{"/nonexistent/font.ttf"}
+	t.Cleanup(func() { diagramFontCandidates = orig; mermaidFontCandidates = origM })
 	tg := &fakeTransport{}
 	blocks := []map[string]any{
 		{"type": "paragraph", "text": "the diagram follows"},
@@ -102,10 +105,9 @@ func TestAMermaidWhoseRendererCannotRunStaysAPreformattedBlock(t *testing.T) {
 }
 
 // TestAMermaidThatCannotBeParsedStaysAPreformattedBlock says the other fall back: a source
-// the Go renderer refuses - one carrying no node - never reaches the python seam, and the
+// the Go renderer refuses - one carrying no node - never reaches the renderer, and the
 // block stands as its text with nothing uploaded.
 func TestAMermaidThatCannotBeParsedStaysAPreformattedBlock(t *testing.T) {
-	t.Setenv("PI_DIAGRAM_PYTHON", "")
 	tg := &fakeTransport{}
 	blocks := []map[string]any{
 		{"type": "paragraph", "text": "the diagram follows"},

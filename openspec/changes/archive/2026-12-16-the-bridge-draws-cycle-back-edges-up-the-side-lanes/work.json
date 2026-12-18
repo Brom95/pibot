@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T05:19:16Z",
+      "set_by": "the reader",
+      "reason": "Как насчет добавить циклы? — Да, обратные рёбра вверх"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Как насчет добавить циклы? — Да, обратные рёбра вверх",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T05:19:16Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

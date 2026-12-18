@@ -1,0 +1,236 @@
+func layoutImage(src string, face *truetype.Font) (*imagePlacement, error) {
+	g, err := parse(src)
+	if err != nil {
+		return nil, err
+	}
+	if len(g.nodes) == 0 {
+		return nil, fmt.Errorf("mermaid: no nodes")
+	}
+
+	meas := gg.NewContext(1, 1)
+	meas.SetFontFace(truetype.NewFace(face, &truetype.Options{Size: imageFontPx, DPI: 72}))
+
+	// shapeW is the box width a node takes: a decision's diamond must be about twice the
+	// label wide so the words fit inside the slanted sides, the rest take the label plus
+	// the pads. shapeH is the box height, doubled for a decision to give the diamond room.
+	shapeW := func(n *node) int {
+		w, _ := meas.MeasureString(n.label)
+		wi := int(math.Ceil(w))
+		if n.kind == decision {
+			return 2*wi + 2*imageHPad
+		}
+		return wi + 2*imageHPad
+	}
+	shapeH := func(n *node) int {
+		_, h := meas.MeasureString(n.label)
+		hi := int(math.Ceil(h))
+		if n.kind == decision {
+			return 2*hi + 2*imageVPad
+		}
+		return hi + 2*imageVPad
+	}
+
+	maxShapeH := 0
+	for _, n := range g.nodes {
+		if h := shapeH(n); h > maxShapeH {
+			maxShapeH = h
+		}
+	}
+	rowPitch := maxShapeH + imageEdgeGap
+
+	common, specs := splitCycles(g)
+
+	// Recursive blocks: every block stands in its own column, children side by side beneath
+	// it, so a block's boxes never share space with another block's. A cycle's leaf stands
+	// as the tree's node it is, with the cycle's frame unfolding beneath it in the leaf's
+	// own column and the leaf's other branches stepping beside the frame.
+	leafFrame := map[string]float64{}
+	leafOf := map[string]int{}
+	for k, s := range specs {
+		leafOf[s.leaf.id] = k
+	}
+
+	// kidsOf lists a node's children in edge order, skipping back edges.
+	kidsOf := func(gg *graph, n *node) []*node {
+		back := backEdges(gg)
+		out := []*node{}
+		for i, e := range gg.edges {
+			if back[i] || e.from != n.id {
+				continue
+			}
+			out = append(out, gg.byID[e.to])
+		}
+		return out
+	}
+
+	// placeSub lays a cycle's subtree in bands beneath its frame's lid: its boxes stack
+	// around the subtree's own centre, compact, with clearances so nothing touches.
+	placeSub := func(sub *graph, x0 float64, yTop float64) (x1 float64) {
+		kids := map[string][]*node{}
+		back := backEdges(sub)
+		for i, e := range sub.edges {
+			if back[i] {
+				continue
+			}
+			kids[e.from] = append(kids[e.from], sub.byID[e.to])
+		}
+		var place func(n *node, x0 float64, yTop float64) float64
+		place = func(n *node, x0 float64, yTop float64) float64 {
+			cs := kids[n.id]
+			if len(cs) == 0 {
+				n.x = int(math.Round(x0 + float64(shapeW(n))/2))
+				n.y = int(math.Round(yTop))
+				return x0 + float64(shapeW(n))
+			}
+			cx := x0
+			for _, c := range cs {
+				cx = place(c, cx, yTop+float64(rowPitch)) + imageColGap
+			}
+			x1 := cx - imageColGap
+			n.x = int(math.Round((x0 + x1) / 2))
+			n.y = int(math.Round(yTop))
+			return x1
+		}
+		return place(subRoot(sub), x0, yTop)
+	}
+
+	// frameWidth measures a subtree's block once in scratch coordinates.
+	frameWidth := func(sub *graph) float64 {
+		x1 := placeSub(sub, 0, 0)
+		minX := math.MaxFloat64
+		for _, n := range sub.nodes {
+			if float64(n.x)-float64(shapeW(n))/2 < minX {
+				minX = float64(n.x) - float64(shapeW(n))/2
+			}
+		}
+		return x1 - minX + 2*cyclePanelPad + 2*cycleClear
+	}
+	for _, s := range specs {
+		leafFrame[s.leaf.id] = frameWidth(s.sub)
+	}
+
+	// placeBlock lays a tree block: the leaf's block holds its frame with the leaf's other
+	// branches stepping beside it; every other block holds its children side by side.
+	var placeBlock func(n *node, x0 float64, yTop float64) (float64, float64)
+	placeBlock = func(n *node, x0 float64, yTop float64) (float64, float64) {
+		n.y = int(math.Round(yTop))
+		if k, ok := leafOf[n.id]; ok {
+			fw := leafFrame[n.id]
+			n.x = int(math.Round(x0 + fw/2))
+			subY := yTop + float64(rowPitch) + cycleSubGap
+			subX1 := placeSub(specs[k].sub, x0+cyclePanelPad+cycleClear, subY)
+			kx := x0 + fw + imageColGap
+			for _, c := range kidsOf(common, n) {
+				kx = placeBlock(c, kx, yTop+float64(rowPitch)) + imageColGap
+			}
+			x1 := x0 + fw
+			if kx-imageColGap > x1 {
+				x1 = kx - imageColGap
+			}
+			return x1, subY
+		}
+		cs := kidsOf(common, n)
+		if len(cs) == 0 {
+			n.x = int(math.Round(x0 + float64(shapeW(n))/2))
+			return x0 + float64(shapeW(n)), yTop
+		}
+		cx := x0
+		for _, c := range cs {
+			cx = placeBlock(c, cx, yTop+float64(rowPitch)) + imageColGap
+		}
+		x1 := cx - imageColGap
+		if x0+float64(shapeW(n)) > x1 {
+			x1 = x0 + float64(shapeW(n))
+		}
+		n.x = int(math.Round((x0 + x1) / 2))
+		return x1, yTop
+	}
+
+	minX, maxX, maxY := math.MaxFloat64, -math.MaxFloat64, 0.0
+	root := commonRoot(common)
+	rootX1, _ := placeBlock(root, float64(imageMargin), float64(imageMargin))
+	maxX = rootX1
+	for _, n := range common.nodes {
+		if float64(n.x)-float64(shapeW(n))/2 < minX {
+			minX = float64(n.x) - float64(shapeW(n))/2
+		}
+		if float64(n.x)+float64(shapeW(n))/2 > maxX {
+			maxX = float64(n.x) + float64(shapeW(n))/2
+		}
+		if float64(n.y)+shapeH(n) > maxY {
+			maxY = float64(n.y) + shapeH(n)
+		}
+	}
+
+	// the picture's left edge sits at the margin, and the whole picture - tree and frames -
+	// shifts together so nothing stands off the canvas
+	offX := float64(imageMargin) - minX
+	for _, n := range common.nodes {
+		n.x += int(math.Round(offX))
+	}
+	subs := make([]cycleSubGeom, len(specs))
+	for k, s := range specs {
+		for _, n := range s.sub.nodes {
+			n.x += int(math.Round(offX))
+		}
+		sMinX, sMaxX, sMaxY := math.MaxFloat64, -math.MaxFloat64, -math.MaxFloat64
+		for _, n := range s.sub.nodes {
+			if float64(n.x)-float64(shapeW(n))/2 < sMinX {
+				sMinX = float64(n.x) - float64(shapeW(n))/2
+			}
+			if float64(n.x)+float64(shapeW(n))/2 > sMaxX {
+				sMaxX = float64(n.x) + float64(shapeW(n))/2
+			}
+			if float64(n.y)+shapeH(n) > sMaxY {
+				sMaxY = float64(n.y) + shapeH(n)
+			}
+		}
+		subs[k] = cycleSubGeom{minX: sMinX, maxX: sMaxX, minY: sMinY(s.sub, shapeH), maxY: sMaxY}
+		if right := sMaxX + cycleLaneGap; right > maxX {
+			maxX = right
+		}
+		wordW, _ := meas.MeasureString(s.label)
+		if right := sMaxX + cycleLaneGap + 10 + float64(int(math.Ceil(wordW))) + 6; right > maxX {
+			maxX = right
+		}
+		if bottom := sMaxY + cyclePanelPad + cycleCaptionH; bottom > maxY {
+			maxY = bottom
+		}
+	}
+	leafSet := map[string]bool{}
+	for _, s := range specs {
+		leafSet[s.leaf.id] = true
+	}
+	return &imagePlacement{
+		common: common, specs: specs, subs: subs, leafSet: leafSet,
+		offX: 0, offY: 0, minX: float64(imageMargin), maxX: maxX, maxY: maxY,
+		shapeW: shapeW, shapeH: shapeH,
+	}, nil
+}
+
+func sMinY(sub *graph, shapeH func(*node) int) float64 {
+	m := math.MaxFloat64
+	for _, n := range sub.nodes {
+		if float64(n.y) < m {
+			m = float64(n.y)
+		}
+	}
+	return m
+}
+
+func commonRoot(gg *graph) *node {
+	in := map[string]bool{}
+	for _, e := range gg.edges {
+		in[e.to] = true
+	}
+	for _, n := range gg.nodes {
+		if !in[n.id] {
+			return n
+		}
+	}
+	return gg.nodes[0]
+}
+
+func subRoot(gg *graph) *node {
+	return commonRoot(gg)
+}

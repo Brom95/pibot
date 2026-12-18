@@ -35,7 +35,6 @@ func TestADiagramFenceYieldsAPreformattedBlockCarryingTheDiagramLanguage(t *test
 // leaves the delivery path carrying a photo whose media is the file_id the bridge
 // uploaded itself, the rendered picture uploaded and the upload message taken down.
 func TestTheDiagramBlockRidesTheFileIDTheBridgeUploaded(t *testing.T) {
-	t.Setenv("PI_DIAGRAM_PYTHON", "")
 	tg := &fakeTransport{}
 	blocks := []map[string]any{
 		{"type": "paragraph", "text": "the diagram follows"},
@@ -79,7 +78,9 @@ func TestTheDiagramBlockRidesTheFileIDTheBridgeUploaded(t *testing.T) {
 // renderer cannot run, the block stays the preformatted block carrying the diagram
 // text - the diagram still arrives as text - and the rest of the message lands.
 func TestADiagramWhoseRendererCannotRunStaysAPreformattedBlock(t *testing.T) {
-	t.Setenv("PI_DIAGRAM_PYTHON", "/nonexistent/python")
+	orig := diagramFontCandidates
+	diagramFontCandidates = []string{"/nonexistent/font.ttf"}
+	t.Cleanup(func() { diagramFontCandidates = orig })
 	tg := &fakeTransport{}
 	blocks := []map[string]any{
 		{"type": "paragraph", "text": "the diagram follows"},
@@ -107,7 +108,7 @@ func TestADiagramWhoseRendererCannotRunStaysAPreformattedBlock(t *testing.T) {
 }
 
 // TestRenderDiagramToPNGAnswersAPictureWhoseWidthFollowsTheWidestLine measures the
-// renderer seam of row 1.1 against the real interpreter: the bytes are a PNG, and the
+// renderer of row 1.1 in Go: the bytes are a PNG, and the
 // picture's width follows the widest line of the diagram.
 func TestRenderDiagramToPNGAnswersAPictureWhoseWidthFollowsTheWidestLine(t *testing.T) {
 	narrow := []byte("+--+\n|  |\n+--+\n")

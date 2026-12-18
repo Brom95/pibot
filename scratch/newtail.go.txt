@@ -1,0 +1,133 @@
+	leafSet := map[string]bool{}
+	for _, s := range specs {
+		leafSet[s.leaf.id] = true
+	}
+
+	// Provisional frame footprints, taken before the frames are placed: each frame's half
+	// width and the band it will stand in, so the tree can step aside from where each
+	// frame is going to stand while the leaves still hold their placed columns.
+	fw := make([]float64, len(specs))
+	fTop := make([]float64, len(specs))
+	fBot := make([]float64, len(specs))
+	for k, s := range specs {
+		a, b, _ := boundsOf(s.sub, shapeH)
+		lo, hi := math.MaxFloat64, -math.MaxFloat64
+		for _, n := range s.sub.nodes {
+			if float64(n.y) < lo {
+				lo = float64(n.y)
+			}
+			if float64(n.y)+float64(shapeH(n)) > hi {
+				hi = float64(n.y) + float64(shapeH(n))
+			}
+		}
+		fw[k] = (b-a)/2 + cyclePanelPad
+		fTop[k] = float64(s.leaf.y) + offY + float64(metrics.rowPitch) + cycleSubGap - cyclePanelPad
+		fBot[k] = fTop[k] + (hi-lo) + 2*cyclePanelPad + cycleCaptionH
+	}
+
+	// everything stands at a distance from everything: a box that still touches a frame -
+	// leaf or branch - steps sideways clear of it, with its whole descent in the tree
+	moved := true
+	for pass := 0; pass < 4 && moved; pass++ {
+		moved = false
+		for k := range specs {
+			lx := float64(specs[k].leaf.x)
+			left, right := lx-fw[k], lx+fw[k]
+			top, bottom := fTop[k], fBot[k]
+			for _, n := range common.nodes {
+				nl := float64(n.x) - float64(n.width)/2
+				nr := float64(n.x) + float64(n.width)/2
+				nt := float64(n.y) + offY
+				nb := nt + float64(shapeH(n))
+				if nr <= left || nl >= right || nb <= top || nt >= bottom {
+					continue
+				}
+				dx := left - 24 - nr
+				if nl-24-right < -dx {
+					dx = nl - 24 - right
+				}
+				stack := []*node{n}
+				seen := map[string]bool{n.id: true}
+				for len(stack) > 0 {
+					cur := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					cur.x += int(math.Round(dx))
+					for _, e := range common.edges {
+						if seen[e.to] {
+							continue
+						}
+						seen[e.to] = true
+						stack = append(stack, common.byID[e.to])
+					}
+				}
+				moved = true
+			}
+		}
+	}
+
+	// Each subtree stands beneath its cycle box, centred on it, in the picture's own
+	// coordinates: shifted so the frame's centre line rides the cycle box's centre and the
+	// frame's lid clears the cycle box's band.
+	subs := make([]cycleSubGeom, len(specs))
+	subOys := make([]float64, len(specs))
+	for k, s := range specs {
+		tMinX, tMaxX, _ := boundsOf(s.sub, shapeH)
+		tMinY := math.MaxFloat64
+		for _, n := range s.sub.nodes {
+			if float64(n.y) < tMinY {
+				tMinY = float64(n.y)
+			}
+		}
+		dx := float64(s.leaf.x) - (tMinX+tMaxX)/2
+		dy := float64(s.leaf.y) + offY + float64(metrics.rowPitch) + cycleSubGap - tMinY
+		if low := float64(s.leaf.y) + offY + float64(shapeH(s.leaf)) + cyclePanelPad + 20 - tMinY; low > dy {
+			dy = low
+		}
+		for _, n := range s.sub.nodes {
+			n.x += int(math.Round(dx))
+			n.y += int(math.Round(dy))
+		}
+		sMinX, sMaxX, sMaxY := boundsOf(s.sub, shapeH)
+		sMinY := math.MaxFloat64
+		for _, n := range s.sub.nodes {
+			if float64(n.y) < sMinY {
+				sMinY = float64(n.y)
+			}
+		}
+		subOys[k] = float64(s.leaf.y) + offY + float64(metrics.rowPitch) + cycleSubGap
+		subs[k] = cycleSubGeom{minX: sMinX, maxX: sMaxX, minY: sMinY, maxY: sMaxY}
+	}
+
+	// the step aside can move the tree past the bounds taken before it, so the bounds are
+	// taken again with the frames and their words in view, and the whole picture - tree and
+	// cycles together - is set back onto the margin when a branch stepped off it
+	recompute := func() {
+		minX, maxX, maxY = boundsOf(common, shapeH)
+		maxY += offY // the tree paints a margin below its layout coordinates, the cycles already carry it
+		for k := range specs {
+			if right := subs[k].maxX + cycleLaneGap; right > maxX {
+				maxX = right
+			}
+			wordW, _ := meas.MeasureString(specs[k].label)
+			if right := subs[k].maxX + cycleLaneGap + 10 + float64(int(math.Ceil(wordW))) + 6; right > maxX {
+				maxX = right
+			}
+			if bottom := subs[k].maxY + cyclePanelPad + cycleCaptionH; bottom > maxY {
+				maxY = bottom
+			}
+		}
+	}
+	recompute()
+	if delta := float64(imageMargin) - minX; delta != 0 {
+		for _, n := range common.nodes {
+			n.x += int(math.Round(delta))
+		}
+		for k := range specs {
+			for _, n := range specs[k].sub.nodes {
+				n.x += int(math.Round(delta))
+			}
+			subs[k].minX += delta
+			subs[k].maxX += delta
+		}
+		recompute()
+	}

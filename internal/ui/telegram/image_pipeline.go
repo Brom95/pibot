@@ -98,6 +98,13 @@ func uploadOneDiagramBlock(ctx context.Context, tg telegram.Transport, chatID in
 	if err != nil {
 		return block
 	}
+	// A diagram drawn at the size its bands need can pass Telegram's photo rule of 10000
+	// for width plus height; the scale brings it back inside so the picture, not the
+	// fence's text, is what arrives.
+	data, err = fitDiagramPhoto(data)
+	if err != nil {
+		return block
+	}
 	fileID, messageID, err := tg.UploadPhoto(ctx, chatID, data, "diagram.png", "image/png", "", true)
 	if err != nil {
 		return block
@@ -108,21 +115,27 @@ func uploadOneDiagramBlock(ctx context.Context, tg telegram.Transport, chatID in
 	return photoBlockWithFileID(block, fileID)
 }
 
-// uploadOneMermaidBlock renders a mermaid fence into box-drawing ASCII art in Go, lays
-// that art over a monospace font into a PNG through the same python seam a diagram rides,
-// and carries the file_id the bridge uploaded. When the art cannot be drawn, the PNG cannot
-// be rendered, or the upload fails, the block stands as it came - the preformatted block
+// uploadOneMermaidBlock draws a mermaid fence straight into a PNG in Go - the layout and
+// the shapes come from the mermaid package, the picture from the font the bridge carries -
+// and carries the file_id the bridge uploaded. When the font is missing, the picture cannot
+// be drawn, or the upload fails, the block stands as it came - the preformatted block
 // carrying the mermaid source - so the diagram still arrives as text and the rest lands.
 func uploadOneMermaidBlock(ctx context.Context, tg telegram.Transport, chatID int64, block map[string]any) map[string]any {
 	text, _ := block["text"].(string)
 	if strings.TrimSpace(text) == "" {
 		return block
 	}
-	art, err := mermaid.Render(text)
-	if err != nil || strings.TrimSpace(art) == "" {
+	tf, err := mermaidDiagramFont()
+	if err != nil {
 		return block
 	}
-	data, err := renderDiagramToPNG(ctx, art)
+	data, err := mermaid.RenderImage(text, tf)
+	if err != nil {
+		return block
+	}
+	// The mermaid picture carries the same scale-to-fit: a fence drawn wide enough to
+	// break the photo rule arrives as a scaled photo instead of as its source text.
+	data, err = fitDiagramPhoto(data)
 	if err != nil {
 		return block
 	}

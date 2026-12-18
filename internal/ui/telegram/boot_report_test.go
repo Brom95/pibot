@@ -25,7 +25,6 @@ func TestTheBootReportCarriesTheVersionTheWorkingDirAndTheProject(t *testing.T) 
 	}
 }
 
-
 func TestAChatBoundToNoProjectIsToldNoneAndNoPathIsOffered(t *testing.T) {
 	got := serviceStatusText("1.3.0", "/srv/pibot", "")
 	if !strings.Contains(got, "Project: none") {

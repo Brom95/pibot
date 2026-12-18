@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T05:09:46Z",
+      "set_by": "the reader",
+      "reason": "Мост не отрендарил диаграмму, а прислал ее как есть"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Мост не отрендарил диаграмму, а прислал ее как есть",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T05:09:46Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

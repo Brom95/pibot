@@ -1,0 +1,42 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T17:22:01Z",
+      "set_by": "the reader",
+      "reason": "the reader's own words started this work: \"Заведи это в change и работай до завершения\" (open this as a change and work it to completion)"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: the reader's own words started this work: \"Заведи это в change и работай до завершения\" (open this as a change and work it to completion)",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T17:22:01Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "paused",
+      "reason": "row 2.1 verifies on the reader's word after the newest picture: the npm-near dependencies and love pictures stand in the record (scratch/deps/pibot-deps.png, scratch/cyclefix/love-cycles.png) and were handed to his chat on this turn; the run waits for his eye - his next word either closes the row or names a flaw for a new measured row",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T17:39:08Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the closing of row 2.1",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T18:15:56Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    }
+  ]
+}

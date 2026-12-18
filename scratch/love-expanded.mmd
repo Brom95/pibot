@@ -1,0 +1,31 @@
+flowchart TD
+    Evening[Скучный вечер] --> Meet{Встретил Яну?}
+    Meet -->|да| Heart[Сердце: тук-тук]
+    Meet -->|нет| Fate[Судьба подтолкнула]
+    Heart --> Write{Написать ей первой?}
+    Fate --> Coffee{Предложить кофе?}
+    Write -->|да| Chat[Переписка до трёх ночи]
+    Write -->|нет| Wait[Три дня ждёшь знака]
+    Coffee -->|да| CoffeeFour[Кофе четыре часа]
+    Coffee -->|нет| Walk[Прогулка вместо кофе]
+    Chat --> Invite{Зовём на свидание?}
+    Wait --> Sign{Знак приходит?}
+    CoffeeFour --> Stroll{Гуляем до полуночи?}
+    Walk --> Hand{Держим за руку?}
+    Invite -->|да| Candle[Ужин при свечах]
+    Invite -->|нет| Cinema[Кино и плечо]
+    Sign -->|да| Brave[Сердце бьется чаще]
+    Sign -->|нет| Again[Случай сводит снова]
+    Stroll -->|да| Dance[Танцуем под дождём]
+    Stroll -->|нет| Slow[Медленно влюбляемся]
+    Hand -->|да| Tremble[Трепещем и смеёмся]
+    Hand -->|нет| Closer[Осторожно сближаемся]
+    Candle --> Love([Любить Яну])
+    Cinema --> Love
+    Brave --> Love
+    Again --> Love
+    Dance --> Love
+    Slow --> Love
+    Tremble --> Love
+    Closer --> Love
+    Love --> Forever([Навсегда любить Яну])

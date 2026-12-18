@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T17:00:00Z",
+      "set_by": "the reader",
+      "reason": "чистый (слово читателя, 2026-12-15)"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: чистый (слово читателя, 2026-12-15)",
+      "at": "2026-12-15",
+      "set_at": "2026-12-15T17:00:00Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

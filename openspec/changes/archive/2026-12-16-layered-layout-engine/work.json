@@ -1,0 +1,34 @@
+{
+  "goal": null,
+  "tasks": {
+    "4.4": {
+      "files": [
+        "internal/mermaid/layered_order.go",
+        "internal/mermaid/render_pipeline.go"
+      ],
+      "notes": [
+        "chunkRows packs rows by measured width before coordinates; coordinates then move boxes freely, so the cap must hold after coordinates too"
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T13:10:30Z",
+      "set_by": "the reader",
+      "reason": "Приступай"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Приступай",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T13:10:30Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    }
+  ]
+}

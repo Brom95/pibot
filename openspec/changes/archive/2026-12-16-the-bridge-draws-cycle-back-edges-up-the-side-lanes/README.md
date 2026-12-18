@@ -1,0 +1,3 @@
+# the-bridge-draws-cycle-back-edges-up-the-side-lanes
+
+A mermaid source with a cycle breaks the layout today: Kahn cannot settle the cycle's nodes, they collapse onto one band, boxes overlap and nodes vanish from the picture - measured on A -> B -> C -> B. A cycle must contain at least one edge that rises, so the engine carries back edges: DFS finds them, levels and columns ignore them (the rest is a DAG), and each back edge is drawn as an upward connector on its own lane outside the boxes - out of the child's top into a gap row, across the gap rows where no box stands, up the lane right of every box, and into the parent's side in the parent's own band, where the cell beside the box is always empty. Both the ASCII renderer and the image renderer carry it.

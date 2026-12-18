@@ -1,0 +1,32 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.2": {
+      "files": [],
+      "notes": [
+        "chip-router tools landed: channel-track order by target place cut crossings from 27 to 24, the rip-up reroute pass weighs each fan arm against the whole picture",
+        "the gap from 24 to 11 sits in the ui/telegram terminal weave; the next attempt is an ordering-phase weigh that sees the stair geometry"
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T18:49:18Z",
+      "set_by": "the reader",
+      "reason": "the reader chose it by tap: \"Да, заводите change\" when asked whether to open a change for the stair rows with a full corridor rebuild"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: the reader chose it by tap: \"Да, заводите change\" when asked whether to open a change for the stair rows with a full corridor rebuild",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T18:49:18Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

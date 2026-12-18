@@ -5,6 +5,20 @@ Notable changes to pibot, newest first. This project adheres to semantic version
 capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
 
+## [1.6.0] - 2026-12-18
+
+### Added
+
+- **The Go bridge paints every family the npm renderer named.** Flowcharts stand on wide stair
+  rows with one smooth ribbon per arc and framed subgraphs; sequence diagrams carry participants,
+  lifelines, arrow heads and notes; the class, state and er families paint their bodies and links
+  in their own kinds; gantt bars ride the axis in proportion and pie slices divide the circle by
+  their shares - in both the ascii art and the PNG. A type the renderer does not paint answers an
+  error and the fence arrives as text.
+- **The mermaid fence rides a photo through the finished path.** The bridge paints the fence
+  itself, uploads the picture to a file_id and takes the upload message down; the live measurements
+  stand in the test chat, and the reader's word closes the dependencies picture.
+
 ## [1.5.1] - 2026-12-14
 
 ### Fixed

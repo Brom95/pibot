@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T13:33:55Z",
+      "set_by": "the reader",
+      "reason": "«Заведи это в change и работай до завершения» — 2026-12-17, слово читателя после мерок оригинального движка"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Заведи это в change и работай до завершения» — 2026-12-17, слово читателя после мерок оригинального движка",
+      "at": "2026-12-17",
+      "set_at": "2026-12-17T13:33:55Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    }
+  ]
+}

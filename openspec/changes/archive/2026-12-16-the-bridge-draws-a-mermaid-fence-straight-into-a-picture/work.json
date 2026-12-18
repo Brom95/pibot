@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T02:04:04Z",
+      "set_by": "the reader",
+      "reason": "прямой путь; гуляем, делай максимально круто и канонично"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: прямой путь; гуляем, делай максимально круто и канонично",
+      "at": "2026-12-16",
+      "set_at": "2026-12-16T02:04:04Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "the Go renderer is internal/mermaid (parse, layered layout, paint); the bridge path is internal/ui/telegram/image_pipeline.go uploadOneMermaidBlock; the npm renderer itself was searched for and stands nowhere on this machine - the inventory starts from the mermaid.js syntax the agent writes"
+      ]
+    },
+    "1.2": {
+      "files": [],
+      "notes": [
+        "ports land in internal/mermaid; every ported type keeps the gates green on the fixtures it gains"
+      ]
+    },
+    "1.3": {
+      "files": [],
+      "notes": [
+        "internal/ui/telegram/image_pipeline.go: the fence path paints through internal/mermaid and sends the photo; the text fallback stands when the paint fails"
+      ]
+    },
+    "1.4": {
+      "files": [],
+      "notes": [
+        "the row closes on the reader's word about a picture the finished path produced"
+      ]
+    },
+    "1.5": {
+      "files": [],
+      "notes": [
+        "the port lands in internal/mermaid as its own layout and paint; the gate fixture joins the suite the subgraph fixture joined"
+      ]
+    },
+    "1.6": {
+      "files": [],
+      "notes": [
+        "classDiagram, stateDiagram-v2 and erDiagram each gain a fixture; the family paints bodies and links in its own kind"
+      ]
+    },
+    "1.7": {
+      "files": [],
+      "notes": [
+        "the last families the inventory named: gantt bars and pie slices"
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T07:09:29Z",
+      "set_by": "the reader",
+      "reason": "так, давай ПОЛНОСТЬЮ перенесем npm рендер диаграмм в наш мост на go... Только вместо рендера в браузер у нас будет рендер в изображение"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: так, давай ПОЛНОСТЬЮ перенесем npm рендер диаграмм в наш мост на go... Только вместо рендера в браузер у нас будет рендер в изображение",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T07:09:29Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    },
+    {
+      "state": "active",
+      "reason": "reader opened this change himself: ПОЛНОСТЬЮ перенести npm рендер диаграмм в мост на Go, рендер в изображение; row 1.1 inventory begins",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T07:10:12Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    }
+  ]
+}

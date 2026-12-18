@@ -1,0 +1,25 @@
+flowchart TD
+ main["pibot · main"] --> app["app"]
+ main --> config["config"]
+ app --> agent["agent"]
+ app --> agentPi["agent/pi"]
+ app --> config
+ app --> contract["contract"]
+ app --> manager["manager"]
+ app --> openspec["openspec"]
+ app --> telegram["telegram"]
+ app --> uiTg["ui/telegram"]
+ agent --> contract
+ agentPi --> agent
+ agentPi --> contract
+ manager --> agent
+ manager --> contract
+ manager --> ui["ui"]
+ ui --> contract
+ uiTg --> agent
+ uiTg --> build["build"]
+ uiTg --> contract
+ uiTg --> manager
+ uiTg --> mermaid["mermaid"]
+ uiTg --> telegram
+ uiTg --> ui

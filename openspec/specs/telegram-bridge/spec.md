@@ -3474,27 +3474,25 @@ carry.
 
 ### Requirement: A mermaid fence renders as a photo at delivery
 
-The bridge SHALL turn the source of a code fence whose language is `mermaid` into
-box-drawing ASCII art in pure Go, lay that art over a monospace font into a PNG, and
-carry that picture through the photo pipeline so the delivered message carries a photo
-block with the file_id the bridge uploaded and the upload message taken down. When the
-source cannot be parsed or the renderer cannot run, the block SHALL stay a
-preformatted block so the diagram still arrives as text.
+The bridge SHALL draw a `mermaid` fence's source straight into a PNG in Go and deliver it as a photo block with the file_id the bridge uploaded, the upload message taken down. Each node SHALL be drawn in the form its source wrote — a stadium for `([…])`, a rectangle for `[…]`, a decision rhombus for `{…}`. When the source cannot be parsed or the picture cannot be drawn, the block SHALL stay a preformatted block carrying the mermaid source.
 
 #### Scenario: A mermaid fence delivers as a photo
 
 - **GIVEN** a rich answer carrying a fence tagged `mermaid` with a flowchart source
 - **WHEN** the message is delivered
-- **THEN** the delivered message carries a photo block whose media is the file_id the
-  bridge uploaded, and the upload message is taken down
+- **THEN** the delivered message carries a photo block whose media is the file_id the bridge uploaded, and the upload message is taken down
 
-#### Scenario: The source cannot be parsed or the renderer cannot run
+#### Scenario: A decision node draws as a rhombus
 
-- **GIVEN** a mermaid fence whose source carries no node, or a machine without the
-  renderer's interpreter, Pillow, or monospace font
-- **WHEN** the message is delivered
-- **THEN** the block stays a preformatted block carrying the mermaid source and the
-  rest of the message lands
+- **GIVEN** a mermaid fence with a `{…}` decision node
+- **WHEN** the source is drawn into the picture
+- **THEN** the node stands as a rhombus carrying its words, not as a rectangle
+
+#### Scenario: A stadium node carries its words without brackets
+
+- **GIVEN** a mermaid fence with a `([…])` stadium node
+- **WHEN** the source is drawn into the picture
+- **THEN** the node stands as a stadium carrying its words, the brackets not shown
 
 #### Scenario: Ordinary code is untouched
 
@@ -3502,26 +3500,51 @@ preformatted block so the diagram still arrives as text.
 - **WHEN** the message is delivered
 - **THEN** the block stays a preformatted block and no renderer runs
 
+#### Scenario: An edge carries its label in the dash form
+
+- **GIVEN** a mermaid fence whose edge is written `-- label -->` rather than `-->|label|`
+- **WHEN** the source is drawn into the picture
+- **THEN** the picture carries the label and the edge between the two nodes it joins, not a spurious node named after the label
+
+#### Scenario: A merge spreads its siblings
+
+- **GIVEN** a mermaid fence where two nodes both point at a third
+- **WHEN** the source is drawn into the picture
+- **THEN** the two siblings stand in separate columns and the merge target sits under them, not collapsed into one column
+
+#### Scenario: A node with several children keeps its edge words apart
+
+- **GIVEN** a mermaid fence where one node points at three or more children
+- **WHEN** the source is drawn into the picture
+- **THEN** every child's edge word stands in the picture on one row beside the arrows, none lost to an overlap
+
+#### Scenario: Connectors off one band ride separate lanes so they do not merge
+
+- **GIVEN** a mermaid fence where several connectors leave one band for different nodes whose columns sit far from their parents', so their horizontal jogs would run onto one line
+- **WHEN** the source is drawn into the picture
+- **THEN** each connector's jog rides its own row, the arrows stand apart and none merges into a single line, while connectors reaching the same node still fall onto one row as a bus
+
+#### Scenario: The source cannot be parsed or the renderer cannot run
+
+- **GIVEN** a mermaid fence whose source carries no node, or a machine without the monospace font
+- **WHEN** the message is delivered
+- **THEN** the block stays a preformatted block carrying the mermaid source and the rest of the message lands
+
 ### Requirement: The mermaid drawing stands in pure Go
 
-The bridge SHALL draw the box-drawing art of a mermaid fence in Go, with no node
-process, no browser and no subprocess producing the art, so the flowchart becomes a
-picture without the bridge owing a JavaScript runtime. The python seam SHALL lay the
-finished art over a font only, as it does for a `diagram` fence.
+The bridge SHALL draw a mermaid fence straight into a PNG in Go, with no python seam, no node process, no browser and no subprocess producing the picture, so the flowchart becomes a picture without the bridge owing a JavaScript runtime or a python interpreter. The mermaid fence SHALL NOT pass through box-drawing ASCII art on its way to the picture.
 
 #### Scenario: The art is drawn without a JavaScript runtime
 
-- **GIVEN** a mermaid fence on a machine carrying no node and no browser
+- **GIVEN** a mermaid fence on a machine carrying no python interpreter and no node
 - **WHEN** the message is delivered
-- **THEN** the flowchart is still drawn into box-drawing art and laid into the picture,
-  because the drawing stands in Go
+- **THEN** the flowchart is still drawn straight into the picture, because the drawing stands in Go
 
 #### Scenario: The python seam lays the finished art, it does not draw the flowchart
 
-- **GIVEN** the mermaid source and the python renderer seam
+- **GIVEN** the mermaid source and the renderer
 - **WHEN** the picture is produced
-- **THEN** the seam receives the box-drawing art the Go renderer drew and lays it over a
-  font, and the flowchart is parsed and laid out in Go alone
+- **THEN** the flowchart is laid out and drawn in Go alone, with no python seam and no box-drawing ASCII art stage between the source and the picture
 
 ### Requirement: The live draft carries text and drops the photos it cannot carry
 
@@ -3541,3 +3564,73 @@ through the upload pipeline instead.
 - **GIVEN** a run whose answer carries a photo
 - **WHEN** the run's answer is delivered
 - **THEN** the delivered message carries the photo as a file_id the bridge uploaded
+
+### Requirement: The width of the mermaid picture follows the diagram
+
+The bridge SHALL let the width of the mermaid picture follow the size of the diagram rather than a fixed column count: the box-drawing grid is as wide as the diagram's widest box and edge word, and the PNG the python seam lays is as wide as the art's widest line. The picture is delivered as an image and is not bound to a terminal's columns, so when a diagram does not fit the columns a narrower picture carries, the picture widens instead of wrapping or cutting, and a narrow diagram stays narrow.
+
+#### Scenario: A diagram wider than another widens the picture
+
+- **GIVEN** a mermaid fence whose layout spreads wider than a narrower diagram's
+- **WHEN** the source is rendered into the picture
+- **THEN** the picture is wider, carrying every box and word at their natural columns, with nothing wrapped or cut to a narrower width
+
+#### Scenario: A narrow diagram stays narrow
+
+- **GIVEN** a mermaid fence whose layout fits few columns
+- **WHEN** the source is rendered into the picture
+- **THEN** the picture's width follows its widest line and does not pad out to a fixed column count
+
+### Requirement: The mermaid layout centres its blocks around a central axis
+
+The bridge SHALL lay a mermaid diagram around a central axis: the root block sits over the mass of the graph and the branches balance around it, instead of the graph cascading to the left edge. The blocks of every band spread to either side of the band's hub, and a merge target sits under the nodes that point at it.
+
+#### Scenario: The root sits over the mass, not the left edge
+
+- **GIVEN** a mermaid fence whose root sits above a branching graph
+- **WHEN** the source is drawn into the picture
+- **THEN** the root block stands over the centre of the graph's mass, not pinned to the left edge
+
+#### Scenario: The branches balance around the root
+
+- **GIVEN** a mermaid fence whose root branches into several arms
+- **WHEN** the source is drawn into the picture
+- **THEN** the arms spread to either side of the root and the blocks stay apart
+
+#### Scenario: A single sink does not drag the whole graph left
+
+- **GIVEN** a mermaid fence where every path converges on one sink node
+- **WHEN** the source is drawn into the picture
+- **THEN** the graph still stands around a central axis and the sink sits under the nodes that point at it, not at the left edge
+
+### Requirement: A diagram over the photo dimension rule is scaled to fit
+
+The bridge SHALL scale a rendered diagram down, keeping its ratio, before upload when the picture's width and height sum past Telegram's photo rule of 10000, so a large diagram still arrives as a photo. A picture within the rule passes through untouched.
+
+#### Scenario: A wide diagram arrives as a photo
+
+- **GIVEN** a mermaid fence drawn into a picture whose width and height sum past 10000
+- **WHEN** the bridge uploads the picture
+- **THEN** the picture is scaled down until the sum fits and it arrives as a photo, not as the fence's text
+
+#### Scenario: A picture within the rule is untouched
+
+- **GIVEN** a rendered diagram whose width and height sum within 10000
+- **WHEN** the bridge uploads the picture
+- **THEN** the picture passes through as it was drawn
+
+### Requirement: The bridge draws each cycle's loop up the right margin
+
+The bridge SHALL draw each cycle as the reader sketched it: a framed group carrying the caption of the cycle's word SHALL stand around the box that closes the cycle, in the tree's own place, and the loop SHALL leave that box through the gap row above, run right to a lane at the picture's right margin, rise the lane to the parent's band and enter the parent's right side with the head pointing left, in both the ASCII art and the drawn picture. No box SHALL stand twice.
+
+#### Scenario: The loop enters the parent's side
+
+- **GIVEN** a laid out cycle with a back edge from a child to its parent
+- **WHEN** the picture is drawn
+- **THEN** a framed caption group stands around the child's box in the tree and the loop's head points left into the parent's right side
+
+#### Scenario: A diagram without cycles is unchanged
+
+- **GIVEN** a mermaid source whose paths form no cycle
+- **WHEN** the source is laid out and drawn
+- **THEN** the picture carries no group, lane or head and stands as the DAG layout drew it

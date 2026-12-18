@@ -1,0 +1,3 @@
+# the-bridge-groups-each-cycle-in-its-own-panel
+
+A rising connector never reads as a cycle when the span it climbs crosses wide bands: the return column pins to the picture's edge and the loop becomes a huge L along it - measured on the love diagram, where the fate cycle's span reaches the widest leaf band. The bridge now groups each cycle in its own panel in a column right of the tree: a bordered group carrying the caption «цикл: <word>», the parent box above the child box and an upward arrow closing the loop between them. The tree itself carries no rising connector: a cycle is a grouping beside the tree, not a line across it.

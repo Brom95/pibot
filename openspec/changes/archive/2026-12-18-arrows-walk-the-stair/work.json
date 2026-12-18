@@ -1,0 +1,95 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "nested center channels were tried through the rip-up side-column candidates and the corridor columns: on this graph they add crossings (21 to 27 measured), the planarity requirement for a single fan is already met by target-order shelves, so the guard rules from the archived stair change stand and the degree term rides on top of them",
+        "degree-based levels alone cost forty-two crossings, with the stair guards they hold the picture at ten - verified by TestProbeCross twice in one run"
+      ]
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T03:33:00Z",
+      "set_by": "the reader",
+      "reason": "the reader's word: лесёнка должна уменьшать пересечения, а не увеличивать; пробуем лесёнку с разными алгоритмами рисования стрелок"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "paused",
+      "reason": "row 3.1 waits on the reader's marked-up photo: he tapped \"Обведу на картинке\" to show which arrows he sees crossing blocks; the run resumes when the photo arrives",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T04:22:34Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (row 3.1 waits on the reader's marked-up photo: he tapped \"Обведу на картинке\" to show which arrows he sees crossing blocks; the run resumes when the photo arrives) set by agent",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T04:33:03Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "paused",
+      "reason": "row 3.1 waits on the reader: the current picture (deps-lift.png, hash e0fcc99c, ten crossings, pixel-proven zero lines inside blocks) and zooms were sent; his last marked photo was of an older render; the run resumes when he confirms the new picture or marks the exact spot on it",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T05:22:23Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (row 3.1 waits on the reader: the current picture (deps-lift.png, hash e0fcc99c, ten crossings, pixel-proven zero lines inside blocks) and zooms were sent; his last marked photo was of an older render; the run resumes when he confirms the new picture or marks the exact spot on it) set by agent",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T05:25:15Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "paused",
+      "reason": "row 3.1 waits on the reader's word: he marked an older render twice (old file is 4730x2080, the current one 4208x2560); the overlay with crosses at his circle spots and the was/now comparison were sent; on the current file pixel scans show no line inside any block and ten crossings hold; the run resumes when he confirms deps-lift.png or marks a spot on it",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T05:31:21Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (row 3.1 waits on the reader's word: he marked an older render twice (old file is 4730x2080, the current one 4208x2560); the overlay with crosses at his circle spots and the was/now comparison were sent; on the current file pixel scans show no line inside any block and ten crossings hold; the run resumes when he confirms deps-lift.png or marks a spot on it) set by agent",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T06:32:58Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "paused",
+      "reason": "row 3.1 waits on the reader's remarks: deps-arcs.png (uniform smooth arrows, wide rows sized against the row count, big stair step, five gates green, 17 crossings, 41 hugs - the fewest yet) was sent; he tapped \"Есть замечания\" without words yet; the run resumes when his remarks arrive",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T07:05:23Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    },
+    {
+      "state": "active",
+      "reason": "returned to active by the reader's word: the record held paused (row 3.1 waits on the reader's remarks: deps-arcs.png (uniform smooth arrows, wide rows sized against the row count, big stair step, five gates green, 17 crossings, 41 hugs - the fewest yet) was sent; he tapped \"Есть замечания\" without words yet; the run resumes when his remarks arrive) set by agent",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T07:06:37Z",
+      "set_by": "agent",
+      "left_row": "",
+      "holder": "01a279c9-2be1-7293-8b05-13c526a34327"
+    }
+  ]
+}

@@ -40,15 +40,54 @@ type edge struct {
 }
 
 type graph struct {
-	nodes []*node
-	byID  map[string]*node
-	edges []edge
-	dir   string
+	nodes    []*node
+	byID     map[string]*node
+	edges    []edge
+	dir      string
+	clusters []cluster
+}
+
+// cluster is one subgraph: the identity the source names, the title the reader reads and
+// the members the box wraps. Members join by the identities their statements name.
+type cluster struct {
+	id      string
+	title   string
+	members []string
 }
 
 // Render converts a mermaid flowchart into box-drawing ASCII art. It answers an error
 // when the source carries no nodes or names an edge that points at nothing.
 func Render(src string) (string, error) {
+	if isSequenceHeader(src) {
+		g, err := parseSequence(src)
+		if err != nil {
+			return "", err
+		}
+		layoutSeqASCII(g)
+		return renderSeqASCII(g), nil
+	}
+	if isFamilyHeader(src) {
+		g, err := parseFamily(src)
+		if err != nil {
+			return "", err
+		}
+		layoutFamilyASCII(g)
+		return renderFamilyASCII(g), nil
+	}
+	if isGanttHeader(src) {
+		g, err := parseGantt(src)
+		if err != nil {
+			return "", err
+		}
+		return renderGanttASCII(g), nil
+	}
+	if isPieHeader(src) {
+		g, err := parsePie(src)
+		if err != nil {
+			return "", err
+		}
+		return renderPieASCII(g), nil
+	}
 	g, err := parse(src)
 	if err != nil {
 		return "", err
@@ -106,26 +145,95 @@ func directionOf(line string) string {
 	return "TD"
 }
 
+// unsupportedTypes names the diagram families the npm renderer draws that the Go
+// renderer does not: a source that opens with one of them is answered with an error,
+// so the bridge falls back to the text fence instead of painting fake node boxes.
+var unsupportedTypes = []string{
+	"journey", "gitgraph", "mindmap", "timeline", "quadrantchart",
+	"requirementdiagram", "c4", "xychart", "sankey", "block", "packet",
+	"radar", "kanban", "architecture-beta", "info",
+}
+
 // parse reads the whole source into a graph: every line is either a directive, a
 // statement of node and edge tokens, or blank.
 func parse(src string) (*graph, error) {
 	g := &graph{byID: map[string]*node{}, dir: "TD"}
+	var stack []int
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(stripComment(raw))
 		if line == "" {
 			continue
 		}
 		lower := strings.ToLower(line)
+		for _, kind := range unsupportedTypes {
+			if strings.HasPrefix(lower, kind) {
+				return nil, fmt.Errorf("unsupported diagram type %q: the Go renderer paints flowcharts only", line)
+			}
+		}
 		if strings.HasPrefix(lower, "flowchart") || strings.HasPrefix(lower, "graph ") {
 			g.dir = directionOf(line)
+			continue
+		}
+		if strings.HasPrefix(lower, "subgraph") {
+			id, title := subgraphHeader(line)
+			g.clusters = append(g.clusters, cluster{id: id, title: title})
+			stack = append(stack, len(g.clusters)-1)
+			continue
+		}
+		if lower == "end" {
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
 			continue
 		}
 		if isDirective(line) {
 			continue
 		}
-		parseStatement(g, line)
+		ids := parseStatement(g, line)
+		if len(stack) > 0 {
+			c := &g.clusters[stack[len(stack)-1]]
+			for _, id := range ids {
+				seen := false
+				for _, m := range c.members {
+					if m == id {
+						seen = true
+						break
+					}
+				}
+				if !seen {
+					c.members = append(c.members, id)
+				}
+			}
+		}
 	}
 	return g, nil
+}
+
+// subgraphHeader reads the header a subgraph line carries: the identity first or the
+// title in brackets, and the title in the rest of the line.
+func subgraphHeader(line string) (id, title string) {
+	rest := strings.TrimSpace(line[len("subgraph"):])
+	if rest == "" {
+		return "", ""
+	}
+	if i := strings.IndexAny(rest, "([{"); i >= 0 {
+		id = strings.TrimSpace(rest[:i])
+		open := rest[i]
+		close := map[byte]byte{'}': '}', ']': ']', ')': ')'}[open]
+		_ = close
+		if j := strings.IndexAny(rest[i+1:], "]})"); j >= 0 {
+			title = rest[i+1 : i+1+j]
+			if id == "" {
+				id = title
+			}
+			return id, title
+		}
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 1 {
+		return fields[0], fields[0]
+	}
+	return fields[0], strings.Join(fields[1:], " ")
 }
 
 // item is one token of a statement: a node, or the edge between two nodes.
@@ -135,8 +243,9 @@ type item struct {
 	isEdge    bool
 }
 
-// parseStatement reads one line of node and edge tokens and wires them together.
-func parseStatement(g *graph, line string) {
+// parseStatement reads one line of node and edge tokens and wires them together. It
+// answers the identities the line names, so a subgraph can claim them as its members.
+func parseStatement(g *graph, line string) []string {
 	var items []item
 	i := 0
 	for i < len(line) {
@@ -175,16 +284,25 @@ func parseStatement(g *graph, line string) {
 			k++
 		}
 	}
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		if !it.isEdge {
+			ids = append(ids, it.node.id)
+		}
+	}
+	return ids
 }
 
-// ensureNode finds or creates the node an identity names, keeping the newest label
-// and shape the source gave it.
+// ensureNode finds or creates the node an identity names. A reference that carries
+// brackets sets the label and the shape; a bare reference keeps whatever the node
+// already carried, so a node first named with {braces} stays a decision when a later
+// line points at it by identity alone.
 func ensureNode(g *graph, id, label string, kind nodeKind) *node {
 	if n, ok := g.byID[id]; ok {
 		if label != "" {
 			n.label = label
+			n.kind = kind
 		}
-		n.kind = kind
 		return n
 	}
 	n := &node{id: id, label: label, kind: kind, order: len(g.nodes)}
@@ -224,7 +342,13 @@ func readNode(s string, i int) (id, label string, kind nodeKind, next int, ok bo
 	}
 	if j < len(s) && s[j] == '(' {
 		if end := strings.Index(s[j+1:], ")"); end >= 0 {
-			return id, strings.TrimSpace(s[j+1 : j+1+end]), round, j + 1 + end + 1, true
+			label := strings.TrimSpace(s[j+1 : j+1+end])
+			// a stadium writes ([text]): the parens wrap [text], so the words inside the
+			// brackets are the label, not the brackets themselves.
+			if len(label) >= 2 && label[0] == '[' && label[len(label)-1] == ']' {
+				label = label[1 : len(label)-1]
+			}
+			return id, label, round, j + 1 + end + 1, true
 		}
 	}
 	// No brackets: the source gave this node no new label, so the label stays empty and
@@ -255,6 +379,21 @@ func readEdge(s string, i int) (label string, arrow bool, next int, ok bool) {
 				}
 			}
 			return "", o.arrow, next, true
+		}
+	}
+	// The -- text --> and -- text --- forms carry the label between the dashes: the text
+	// after "--" up to the closing operator is the label, and the closing operator decides
+	// whether the edge is an arrow. The ops loop above did not match these because the
+	// label sits between the dashes, not after the operator.
+	if strings.HasPrefix(s[i:], "--") && !strings.HasPrefix(s[i:], "-->") && !strings.HasPrefix(s[i:], "---") {
+		rest := s[i+2:]
+		for _, o := range []struct {
+			close string
+			arrow bool
+		}{{"-->", true}, {"---", false}} {
+			if idx := strings.Index(rest, o.close); idx >= 0 {
+				return strings.TrimSpace(rest[:idx]), o.arrow, i + 2 + idx + len(o.close), true
+			}
 		}
 	}
 	return "", false, i, false

@@ -1,0 +1,12 @@
+# Tasks
+
+- [x] 1. The mermaid package draws a fence straight into a PNG in Go, with no ASCII stage.
+  Measured 2026-12-15: `RenderImage` in internal/mermaid/image_render.go lays out the graph and draws it with gg over the bridge font — stadium, rectangle and decision rhombus shapes, orthogonal connectors with arrowheads, edge labels — at the layout's extent. go build ./... exit 0; the scratch render of scratch/love-diagram.mmd draws Choice as a rhombus and Start and Love as stadiums.
+- [x] 2. The bridge draws a mermaid fence straight into a PNG and rides the file_id.
+  Measured 2026-12-15: `uploadOneMermaidBlock` in image_pipeline.go calls `mermaid.RenderImage(text, tf)` in place of `mermaid.Render` then `renderDiagramToPNG`; TestTheDiagramBlockRidesTheFileIDTheBridgeUploaded passes against a fake transport. go test ./internal/ui/telegram/ green.
+- [x] 3. The parser keeps a node's shape and reads a stadium's words without brackets.
+  Measured 2026-12-15: `ensureNode` in mermaid.go updates a node's kind only when the reference carries brackets, so `Choice{…}` stays a decision when a later line names it bare; `readNode` strips the brackets of `([…])`. The scratch render shows Choice kind decision and Start and Love kind round with labels carrying no brackets.
+- [x] 4. The behaviour is pinned in the telegram-bridge spec.
+  Measured 2026-12-15: this change modifies "A mermaid fence renders as a photo at delivery" and "The mermaid drawing stands in pure Go" in specs/telegram-bridge/spec.md to the direct path, and pins the connector lanes in the new scenario "Connectors off one band ride separate lanes so they do not merge"; openspec validate passes for the change.
+- [x] 5. The connectors off one band ride separate lanes so they do not merge into a single arrow.
+  Measured 2026-12-15: `laneMidYs` in internal/mermaid/image_render.go gives every connector whose jog reaches a different node its own row, stepped through the band and cut so no row leaves it, while connectors reaching the same node keep one row as a bus. The reader's picture showed «Знак», «Кофе» and «Прогулка» merged into one line; the scan of the rendered PNG now finds those three jogs on four distinct rows (1393, 1417, 1441, 1465) and the merge onto «Любить Яну» on one bus row. TestConnectorsToDifferentNodesRideSeparateLanesSoTheyDoNotMerge and TestAMergeOntoOneNodeKeepsASingleBusRow pass, the suite green.
