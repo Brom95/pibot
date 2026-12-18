@@ -9,6 +9,12 @@ attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`)
 
 ### Added
 
+- **The Go bridge draws a mermaid fence straight into a PNG.** No ASCII stage between the source
+  and the picture: the layout, the shapes and the arrowheads come from the Go renderer and the
+  picture from the font the bridge carries.
+- **The connectors ride their own lanes.** Ribbons leaving one band part into channels of their
+  own so the arrows do not merge, and the columns stand top-down around a central axis: the root
+  over the mass and the fans symmetric.
 - **The Go bridge paints every family the npm renderer named.** Flowcharts stand on wide stair
   rows with one smooth ribbon per arc and framed subgraphs; sequence diagrams carry participants,
   lifelines, arrow heads and notes; the class, state and er families paint their bodies and links
