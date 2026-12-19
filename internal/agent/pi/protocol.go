@@ -274,7 +274,7 @@ func ToolCallArguments(raw string) string {
 // a line of its own (`edits[1].newText =`, and the text under it), because the JSON that carried such a
 // value cannot be read by a person: inside a JSON string every line break of the agent's program arrives
 // as the two characters `\` and `n` (measured in chat 123456789 on 2026-11-10, on the `edit` call the
-// reader answered about: «падают экранирования, так не читаемо»). The walk leaves nothing out - every
+// reader answered about: «the escaping falls in, it is unreadable like this»). The walk leaves nothing out - every
 // leaf of the value gets its own named line, and an empty object or list says it is empty rather than
 // vanishing. Items of a list are counted from 1, which is how a reader counts them, in the order the
 // call carried them.
@@ -511,8 +511,8 @@ const ClosingAsk = "You finished the run without a final message for the reader.
 // RebootNotice is what the agent of a session is told at the start of the bridge, unconditionally, for
 // every conversation the centre remembers with a working session. It is not about a cut run - that is
 // RestartNotice, which the bridge carries in front of the next reader prompt when its own records say a
-// restart cut one - and it is the sentence the Master asked for on 2026-11-03 («При старте менеджера
-// ВСЕГДА поднимается экземпляр последней рабочей сессии и в чат с ней всегда отправляется "You were
+// restart cut one - and it is the sentence the Master asked for on 2026-11-03 («at the manager's start
+// an instance of the last working session is ALWAYS raised and its chat always receives "You were
 // rebooted. Now you can continue your work if you needed"»): the new process says who it is and hands the
 // choice of continuing back to the agent, which is the only party that knows whether the work was left
 // unfinished. Nothing of it is written to the chat.
@@ -546,7 +546,7 @@ const RestartNotice = agent.HarnessPromptTag + " The bridge restarted your proce
 // every conversation was woken, and here one agent host ended itself while the bridge kept serving, so the
 // waking is one conversation's and the ask that caused it is the reader's own tap. The measured act of
 // 2026-11-14 20:42:05 shows what happens without it: the run had settled, the host ended, and the
-// conversation sat silent for 2 min 45 s until the reader wrote «с моей точки зрения ты просто завис».
+// conversation sat silent for 2 min 45 s until the reader wrote «from my point of view you simply froze».
 //
 // It is a prompt rather than a notice carried onto another message, because there is no other message: at a
 // self-restart the conversation's work is what is unfinished, and the reader is not going to type "continue".

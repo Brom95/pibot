@@ -6,9 +6,9 @@ package telegram
 // against the live answer - 17 commands reported, 6 offered, 11 held out and carried by the screen.
 //
 // Row 4.1 of every-menu-redrawn-in-its-message took the pairing apart on the Master's word of 2026-11-14. He had
-// seen what those controls had become («а через что я смогу их вызвать? Почему он не может быть просто по
-// названию команды? Мне это не нравится»), and asked what should replace the door, he said «Их тоже в список
-// команд Telegram». So the list now carries the agent's whole answer for a chat that has a project, this screen
+// seen what those controls had become («and through what will I be able to invoke them? Why can't it be simply by
+// the command name? I don't like this»), and asked what should replace the door, he said «put them into the list
+// of Telegram commands». So the list now carries the agent's whole answer for a chat that has a project, this screen
 // carries none of it, and what is left to prove here is the seam: a message drawn before this change still shows
 // its own command buttons, and a press on one of them still has to reach the agent in the agent's own spelling.
 

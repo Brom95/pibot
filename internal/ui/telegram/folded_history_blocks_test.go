@@ -2,8 +2,8 @@ package telegram
 
 // The copy of the run's working text that enters the chat's history arrives folded.
 //
-// The reader ruled this shape on 2026-11-03: «Стриминг оставь как есть, но в истории должны оставаться все
-// мысли и инструменты. Их можно присылать 30 секундными сообщениями со свернутыми блоками.» The live view stays
+// The reader ruled this shape on 2026-11-03: «leave the streaming as it is, but all thoughts and
+// tools must remain in the history; they can be sent as 30-second messages with folded blocks.» The live view stays
 // open; the copy that stays in the scrollback is folded. What was missing is that the fold was written only on
 // the 30-second window paths, and this chat does not run those: measured in the journal for the day to
 // 2026-11-19 there are 2419 records of a boundary delivering what a draft carried («draft closed chat …

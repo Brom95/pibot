@@ -1,5 +1,5 @@
 // Row 1.1 of the-directory-picker-walks-deeper-and-names-where-it-is. The reader's word of 2026-11-20:
-// «нет возможности уйти глубоко. На уровне вложенности два предлагается только создание сессии».
+// «there is no way to go deep; at nesting level two only session creation is offered».
 // Today HandleNavAction case "dir" (internal/ui/telegram/bot.go) resolves a directory key, registers that
 // directory as the chat's project and draws its session list, so the picker is one press deep and the screen it
 // lands on offers a new session and nothing else. The row asks for the press to walk: the picker is drawn over

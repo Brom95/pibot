@@ -8,9 +8,9 @@ import (
 )
 
 // The Master ruled on 2026-11-03, after measuring what my own row-12.3 fix had taken
-// away from him: "Стриминг оставь как есть, но в истории должны оставаться все мысли и
-// инструменты. Их можно присылать 30 секундными сообщениями со свернутыми блоками.
-// Стрим можно оставить как есть и просто не финализировать его."
+// away from him: "leave the streaming as it is, but all thoughts and
+// tools must remain in the history; they can be sent as 30-second messages with folded blocks.
+// the stream can stay as it is and simply not be finalized."
 //
 // So the live draft stream stays exactly as row 12.1 left it - one message that grows,
 // working text open inside it - and the ~30-second window carries the durable copy the
@@ -89,7 +89,7 @@ func TestWorkingTextDumpArrivesWhileTheDraftStreamIsLiveAndStaysCollapsed(t *tes
 }
 
 // TestRunThatCarriedNoAnswerDoesNotCloseWithWorkingBlocks is the bug the Master reported
-// on 2026-11-03: "Чтение этого скила почему-то уходит у тебя как финал рана, это баг."
+// on 2026-11-03: "reading this skill goes as the run's finale for some reason, it is a bug."
 // A run that ends with stop reason end_turn and no answer text is classified as a normal
 // ending, so no closing content is delivered - and the leftover window dump of working
 // blocks, a read of a skill file in that case, is the last thing the reader sees. He read

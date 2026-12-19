@@ -437,7 +437,7 @@ func (s SessionStore) ClearUnheld(ctx context.Context, dir string, held []agent.
 // costs, not on what a record can hold: measured 2026-11-06 over the 80 records of the live store, the
 // longest record is 33,928,520 bytes and the longest single entry inside one is 378,027 bytes, so scanning
 // a whole record at every start is exactly what row 8.5 of carry-agent-questions-to-the-interface forbids
-// («остановки и рестарты не должны стать медленнее»), while a window this size reaches past the largest entry
+// («stops and restarts must not become slower»), while a window this size reaches past the largest entry
 // the store was seen to hold by an order of magnitude. A tail this window holds no turn in is answered as
 // owing nothing, which is the direction that cannot ask an agent the same thing twice.
 const recordTailWindow = 4 << 20

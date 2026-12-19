@@ -3,7 +3,7 @@ package telegram
 // The half of the 2026-11-16 reading that the centre cannot state for itself. The bridge puts the run on the
 // record before the prompt leaves (run_record_bridge_test.go), so a message whose prompt reaches no host owns
 // a record that nothing will ever close by reporting an end. The journal of that afternoon shows what the
-// machine did with that shape: `telegram update id=988563169 ... text="Ты написал: ..."` at 16:30:59, with no
+// machine did with that shape: `telegram update id=988563169 ... text="you wrote: ..."` at 16:30:59, with no
 // line of any kind after it, and the drain asked at 16:32:36 counting "1 run(s) in flight" - the record this
 // very message had opened, standing for 1 min 37 s over a process that had been gone since 16:29:31. The
 // reader's chat was left without an answer and without a refusal, which is what these two rows exist to

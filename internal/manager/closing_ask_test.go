@@ -109,8 +109,8 @@ func waitRunClosing(t *testing.T, out chan contract.Event, want bool, what strin
 	}
 }
 
-// TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses is row 12.6 as the Master asked it: «почему
-// бы … менеджеру просто не отправлять агенту \"you are finished without response\"». A run that ended the
+// TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses is row 12.6 as the Master asked it: «why
+// the manager simply not send the agent \"you are finished without response\"». A run that ended the
 // way a finished run ends with no answer text is asked once for the answer it did not write, and the
 // closing line is held back until the ask has had its chance.
 func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {

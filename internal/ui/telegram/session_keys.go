@@ -15,9 +15,9 @@ type SessionKey struct {
 
 // SessionKeys is the mapping between a session file and the short key a press carries. It
 // lives in the transport module because the reason it exists is a transport fact, the Master
-// ruled it so on 2026-11-03: «короткие/длинные ключи разве не особенность именно
-// транспортного уровня и конкретно телеграма? Значит в его модуле этот функционал и должен
-// жить». A Telegram callback_data holds at most CallbackDataMaxBytes, a session file path is
+// ruled it so on 2026-11-03: «aren't short/long keys a feature of
+// the transport level specifically and of telegram in particular? Then in its module this functionality must
+// live». A Telegram callback_data holds at most CallbackDataMaxBytes, a session file path is
 // a long absolute path, and putting the path in the press would neither fit nor be safe: a
 // reader could edit a filesystem path in transit. So the interface is given a short key and
 // the press resolves back to the session and its project.

@@ -135,7 +135,7 @@ func TestTheStoreSaysItHoldsNoSuchRecord(t *testing.T) {
 }
 
 // TestTheStoreReadsTheTailOfARecordTooBigToScan is the cost rule the Master set for this read
-// («остановки и рестарты не должны стать медленнее») written as a test. The store holds records of tens of
+// («stops and restarts must not become slower») written as a test. The store holds records of tens of
 // megabytes — measured 2026-11-06, the largest is 33,928,520 bytes with a single entry of 378,027 — so the
 // read is a bounded tail, not a walk: this record's entries together run past the window the read takes, and
 // the answer still comes from the end of it.

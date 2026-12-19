@@ -10,8 +10,8 @@ import (
 )
 
 // harnessCallText is a tool call the harness wrote as assistant text rather than as a
-// tool-call event: the shape the Master has reported over and over ("Это toll_call а не
-// завершение рана"), and the shape the live daemon delivered on 2026-11-03 at 13:59:22 -
+// tool-call event: the shape the Master has reported over and over ("this is a toll_call, not
+// the end of a run"), and the shape the live daemon delivered on 2026-11-03 at 13:59:22 -
 // message 16986 carried the markup as a 💬 paragraph and a footer reading "✅ idle ·
 // 28% ctx", so an action in the middle of a run arrived as a finalisation.
 const harnessCallText = `<tool_call>

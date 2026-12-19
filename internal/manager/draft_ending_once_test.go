@@ -3,10 +3,10 @@ package manager
 // Row 5.9 of work-resumes-on-the-readers-word: the ending a run published is the only ending that draft gets.
 //
 // Measured live in this project's journal on 2026-11-17, in the conversation of the reader who then wrote
-// "Я не вижу твоих ответов с 13:18". The answer of one settled run was published with its words, and the ending of
+// "I do not see your answers since 13:18". The answer of one settled run was published with its words, and the ending of
 // the process that had carried it published a second ending for the same draft, empty:
 //
-//	13:26:05 emit run_end chat=123456789 draft="3" text="Этот процесс сейчас завершится по моей просьбе…" [2410 runes]
+//	13:26:05 emit run_end chat=123456789 draft="3" text="this process will end now at my request…" [2410 runes]
 //	13:26:06 onProcessExit chat=123456789 detached=false status="idle" draft="3"
 //	13:26:06 chat=123456789 exited its process while idle with draft "3" still on it: the draft mark comes off, its ending is published, …
 //	13:26:06 emit run_end chat=123456789 draft="3" text="" stop="" kind=""

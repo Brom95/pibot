@@ -35,7 +35,7 @@ const MARK_OFF = "\u2610 ";
 
 // The control that turns the marks into an answer. Until he taps it, a tap on an option only moves a mark - which
 // is the whole difference from the one-yes/no-per-option queue this replaces, where every option was a question
-// of its own and the reader answered "я не могу ответить на вопросы" (2026-11-13).
+// of its own and the reader answered "I cannot answer the questions" (2026-11-13).
 const DONE_LABEL = "Done - send these";
 
 // What the chat is told when he taps the done control with nothing kept. It belongs to the question's own prompt,

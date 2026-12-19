@@ -3,7 +3,7 @@
 The change closed 7 of 7 rows and was archived as `2026-11-25-a-long-answer-is-translated-in-chunks-or-says-so`;
 the spec sync added 2 requirements to `telegram-bridge` and modified 2. Commits `83ab92c` (change opened, with
 proposal/design/specs written from the explore measurements), `c001020` (the code, its tests, and the two build-log
-defects this run found), `c68f530` (the archive). The archive was driven on the reader's word «Делай», after he
+defects this run found), `c68f530` (the archive). The archive was driven on the reader's word «do it», after he
 first rewrote the design mid-work: «for long responses, and for any response, we remove the time-response limit…
 by default there are no restrictions. If there is a timeout and you didn't stay within it, then you submit the
 report as it is.» That word changed a default the change had already implemented, and the row that owned it (3.1)
@@ -99,8 +99,8 @@ settled, instead of being run inside the turn it would have killed. The readings
 - `pibot.service` state: artifact `/home/brom/.local/bin/pibot` written 19:04:16Z, revision `10a1173`,
   `tree modified=false`, process started 19:04:35Z - the running bridge is the committed bridge.
 - `marker "translateBudgeted"` in the artifact on disk: **3 occurrences** (0 before the deploy).
-- Reader to agent, live: raw Telegram text «Как закончишь тут, убедись, что все работает и разбирай бэклог,
-  пока не дойдешь до дна» at 21:53:53, `stage=dispatch` at 21:53:55 carrying its English translation.
+- Reader to agent, live: raw Telegram text «when you finish here, make sure everything works and work through the backlog,
+  until you reach the bottom» at 21:53:53, `stage=dispatch` at 21:53:55 carrying its English translation.
 - The last `translator answer->reader not applied (... context deadline exceeded ...)` line in the journal is
   21:59:41 - the older artifact with the older settings file, which still held `timeoutMs 15000`. The settings
   now hold no deadline and the deployed client no longer substitutes one.

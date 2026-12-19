@@ -47,7 +47,7 @@ func writeFile(t *testing.T, path, content string) {
 
 // TestALinkOutOfTheProjectIsNotOfferedAsSendable: a file link out of the project carries no sendable control and
 // is named in the journal, because the send would refuse it. A directory link out of the project is offered as a
-// navigable control - the reader's tap «По любым ссылкам» of 2026-12-09 lets navigation work through links leading
+// navigable control - the reader's tap «through any links» of 2026-12-09 lets navigation work through links leading
 // outside the project, while the ban on sending files out of the project stays.
 func TestALinkOutOfTheProjectIsNotOfferedAsSendable(t *testing.T) {
 	project, _ := linkFixture(t)
@@ -78,7 +78,7 @@ func TestALinkOutOfTheProjectIsNotOfferedAsSendable(t *testing.T) {
 	}
 
 	// The directory link out of the project is offered as a navigable control: pressing it walks into where the link
-	// leads, which the reader's tap «По любым ссылкам» asks for. It is navigable, not sendable - the send of a file
+	// leads, which the reader's tap «through any links» asks for. It is navigable, not sendable - the send of a file
 	// out of the project is still refused.
 	data, ok := controlForEntry(t, rows, b, filepath.Join(project, "outlink"))
 	if !ok {

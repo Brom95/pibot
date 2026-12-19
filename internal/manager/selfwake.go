@@ -3,8 +3,8 @@ package manager
 // The self-restart the reader asks for with a tap ends the agent host of one conversation and nothing else:
 // the bridge keeps serving, its unit is not restarted, every other chat keeps its process. What the act leaves
 // behind is a conversation whose work is unfinished and a reader who is not going to type "continue" - the
-// measured act of 2026-11-14 20:42:05 left that chat silent for 2 min 45 s, until its reader wrote «с моей
-// точки зрения ты просто завис» at 20:44:50. So the exit of a host that ended that way owes its conversation
+// measured act of 2026-11-14 20:42:05 left that chat silent for 2 min 45 s, until its reader wrote «from my
+// point of view you simply froze» at 20:44:50. So the exit of a host that ended that way owes its conversation
 // two facts: one line in the chat saying the host ended, and a wake-up that starts a run of its own from the
 // ask the marker carries.
 //

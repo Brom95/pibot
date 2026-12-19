@@ -1,5 +1,5 @@
 // Row 1.3 of the-directory-picker-walks-deeper-and-names-where-it-is. The reader's word of 2026-11-20:
-// «нигде не видно текущую директорию».
+// «the current directory is nowhere visible».
 // The body of a directory screen today says what the screen is for and nothing about where it stands:
 // selectDirText is "Select or create project directory:" (bot.go), Sentence(FileListing) is "Files in this
 // project:" (wording.go), and the projects screen says "Select project:" (bot.go). The page range a paginated

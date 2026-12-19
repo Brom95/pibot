@@ -94,7 +94,7 @@ test("a header the asking side left out carries no empty brackets", () => {
 
 // --- the shape of a question that allows several answers (change one-question-several-answers, rows 2.1-2.4):
 // one control per option carrying its mark, one done control, and the marks kept between taps. The yes/no queue
-// this replaces is the shape the reader answered with "я не могу ответить на вопросы" on 2026-11-13.
+// this replaces is the shape the reader answered with "I cannot answer the questions" on 2026-11-13.
 
 test("a question that allows several answers carries a mark on every option and one done control (2.1)", () => {
 	const q = question({ multiSelect: true });

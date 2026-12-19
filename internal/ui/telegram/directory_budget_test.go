@@ -1,5 +1,5 @@
 // Row 1.2 of the-directory-picker-walks-deeper-and-names-where-it-is. The reader's word of 2026-11-20:
-// «размер страницы в пагинации слишком маленький, можно ли увеличить?».
+// «the page size in the pagination is too small, can it be increased?>.
 // Today a directory screen is measured against the same ten rows a menu is: the picker spends four of them on
 // its own controls and paginates at 4 directories once the list runs over (bot.go's dirBrowserOwnRows against
 // pagination.go's DirectoryPageSizes), the file listing paginates at 7 or 8, and the projects screen ignores the

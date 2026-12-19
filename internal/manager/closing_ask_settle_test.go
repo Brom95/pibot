@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Row 12.13 of layered-module-architecture, reported by the Master on 2026-11-03 («Менеджер должен был не
-// дать закончить ран этим сообщением, а отправить сообщение в сессию. Этого почему-то не произошло»).
+// Row 12.13 of layered-module-architecture, reported by the Master on 2026-11-03 («the manager should not have let the run end with
+// this message but sent a message into the session; for some reason that did not happen»).
 // Measured live on the daemon the same evening: at 22:31:55 agent_end and agent_settled arrived in the
 // same second, the closing ask was issued on its own goroutine, and agent_settled closed the held ending
 // before the ask had reached the session — the reader had «🏁 The run ended without writing an answer» at

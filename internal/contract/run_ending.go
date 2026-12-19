@@ -46,7 +46,7 @@ const (
 	// Measured on this machine: three sessions of one chat - 07:07:05, 09:29:03 and 10:59:57 UTC on 2026-11-17 -
 	// closed with a run still in flight, each on the cause of a process that exited while a run was open, and in
 	// every case the reader was left with a line that announced only the fact of the exit; at 10:58:44 he wrote
-	// «закрывайся» because nothing had told him what had happened to the run. The same shape sits at 2026-11-14
+	// «wrap up» because nothing had told him what had happened to the run. The same shape sits at 2026-11-14
 	// 19:27:54, where the draft of a gone process replayed every 30 s for 4 min 3 s, and at 2026-11-17 13:26:06,
 	// where the closing published stop="" kind="" over a run that had written 2 410 runes a second earlier.
 	//

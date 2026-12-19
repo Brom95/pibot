@@ -1067,9 +1067,9 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 		t.Fatalf("expected agent command deploy with description, got %q", got)
 	}
 	// A skill reaches the list like any other command the agent reports (every-menu-redrawn-in-its-message row
-	// 4.5, the Master's word 2026-11-14, after he had seen what replaced the old door: «а через что я смогу их
-	// вызвать? Почему он не может быть просто по названию команды? Мне это не нравится»). What he complained of
-	// on 2026-11-06 - «команды со смайлами вместо описания» - was 49 entries with no description of their own;
+	// 4.5, the Master's word 2026-11-14, after he had seen what replaced the old door: «and through what will I be able to
+	// invoke them? Why can't it be simply by the command name? I don't like this»). What he complained of
+	// on 2026-11-06 - «commands with smileys instead of descriptions» - was 49 entries with no description of their own;
 	// the entry today carries what the agent says about the command, cut to the length Telegram accepts.
 	if _, offered := found["skill_code_review"]; !offered {
 		t.Fatal("a command the agent reported for this chat is missing from the offer")
@@ -1179,7 +1179,7 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 // TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands is row 4.1 again, on the shape
 // this test grew up with: the raw keyboard map, an agent that reports a command whose definition lives under
 // the project path. Before 2026-11-14 the answer was a button per command; the reader said what was wrong with
-// that («Мне это не нравится»), and the screen carries none today.
+// that («I don't like this»), and the screen carries none today.
 func TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands(t *testing.T) {
 	agentStub34 := &stubAgent{agentCommands: []agent.CommandSpec{
 		{Name: "deploy", Description: "Deploy the service", Kind: "extension",
@@ -3295,9 +3295,9 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 // TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands.
 
 // TestTheSessionsScreenCarriesNoAgentCommandControl is row 4.1 of every-menu-redrawn-in-its-message, the
-// Master's word of 2026-11-14: «а через что я смогу их вызвать? Почему он не может быть просто по названию
-// команды? Мне это не нравится» - and asked what should replace the door the sessions screen was, «Их тоже в
-// список команд Telegram». The screen is the sessions and their navigation now. A keyboard drawn before this
+// Master's word of 2026-11-14: «and through what will I be able to invoke them? Why can't it be simply by the command
+// name? I don't like this» - and asked what should replace the door the sessions screen was, «put them into
+// the Telegram command list too». The screen is the sessions and their navigation now. A keyboard drawn before this
 // change keeps its own command controls and they still route, which is what
 // TestHandleCallbackQueryAgentCommandRoutesToAgent holds.
 func TestTheSessionsScreenCarriesNoAgentCommandControl(t *testing.T) {

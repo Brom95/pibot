@@ -3,7 +3,7 @@
 The change closed 4 of 4 rows and was archived as
 `2026-11-25-a-blocked-wake-up-names-the-process-it-could-not-read`; the spec sync modified 1 requirement of
 `agent-host-restart`. Commits `4e1b3ae` (code and tests) and `0fae83e` (the backlog record). The archive was
-driven on the reader's word «выбери следующий по приоритету открытый change и работай над ним» — no separate
+driven on the reader's word «pick the next open change by priority and work on it» — no separate
 named word was asked for the archive step itself.
 
 ## Friction, quoted from the run

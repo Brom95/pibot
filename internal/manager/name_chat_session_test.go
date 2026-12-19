@@ -10,8 +10,8 @@ import (
 )
 
 // TestNamingAChatSessionIsRefusedWhenThereIsNothingToName is the centre half of row 13.4 of
-// layered-module-architecture (the Master picked agent-given session names with a reader door: «Дать имена
-// сессиям, которые назовёт агент»). The rule the centre already holds is what this protects: a session is
+// layered-module-architecture (the Master picked agent-given session names with a reader door: «give names to
+// the sessions, which the agent names»). The rule the centre already holds is what this protects: a session is
 // named through the agent live in it - Manager.NameSession refuses a record no live conversation holds - and
 // a chat with nothing bound to it has nothing to name. The happy path cannot be unit-tested here for an
 // honest reason: naming goes over a live pi process, and a unit test has no live pi. It is verified on the

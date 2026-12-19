@@ -267,7 +267,7 @@ answer already carries (friction 8), checked by the five-search probe (0 of 5 an
 
 ## What this analysis run changed on the live machine
 
-At the reader's word of 2026-11-21 («установи обновлённую версию моста») the standing rebuild was run —
+At the reader's word of 2026-11-21 («install the updated version of the bridge») the standing rebuild was run —
 `go build` into a sibling file and a rename onto /home/brom/.local/bin/pibot, so the running binary is not written
 under itself. The same `service_journal { action: state }` reading then printed:
 

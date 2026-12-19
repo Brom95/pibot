@@ -11,7 +11,7 @@ import (
 // CommandSpecs (internal/agent/pi/commands.go) reads name, description, source, and sourceInfo with origin,
 // scope and path out of pi's own get_commands answer, and the centre carries those values up rather than
 // throwing the provenance away - which is the distinction the Master asked about when he said the command
-// list is «забито непонятно чем».
+// list is «filled with who knows what».
 func TestAgentCommandsCarryWhereEachOneCameFrom(t *testing.T) {
 	answered := []agent.CommandSpec{
 		{Name: "opsx-propose", Description: "propose a change", Kind: "prompt", Origin: "top-level", Scope: "project", SourcePath: "/srv/pibot/prompts/opsx-propose.md"},

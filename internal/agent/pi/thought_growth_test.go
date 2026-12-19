@@ -8,8 +8,8 @@ import (
 )
 
 // TestAGrowingThoughtReachesTheCentreBeforeItsBlockCloses is the reader's request of 2026-12-08 in its
-// plainest form: «Длинная генерация мыслей долго не доезжает до стрима на боте. Пока блок не закончится,
-// пользователь не видит ничего. Пусть в стремящийся блок все доезжает быстро, можно в сыром виде».
+// plainest form: «a long generation of thoughts reaches the stream on the bot slowly; until the block ends
+// the user sees nothing; let everything reach the growing block fast, raw form is fine».
 //
 // A thought that outlasts the chat's delivery window used to be invisible until its end marker arrived:
 // deltas inside an unfinished block answered no notices at all (report.go), and the finished block is the

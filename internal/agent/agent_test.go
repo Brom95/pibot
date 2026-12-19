@@ -398,8 +398,8 @@ var portShape = map[string][]string{
 	"RestartDoor":    {"RequestRestart"},
 	"Reporter":       {"Report"},
 	// HarnessLauncher, RunNotices and ParkedQuestions arrive with row 14.5 of
-	// layered-module-architecture, under Decision 16: «Менеджер отвечает за управление, а адаптер за
-	// запуск одного конкретного харнеса». Raising a live agent, being told what it said while it worked,
+	// layered-module-architecture, under Decision 16: «the manager answers for control, and the adapter for
+	// raising one concrete harness». Raising a live agent, being told what it said while it worked,
 	// and asking how many of its questions stand open in front of a reader are three capabilities, and
 	// they are declared apart from one another because a centre wants them at three different moments:
 	// once when it opens a conversation, continuously while a run goes, and once before it ends a turn.

@@ -45,7 +45,7 @@ func TestTheUndeclaredDeathGetsASentenceThatNamesTheDeath(t *testing.T) {
 		}
 	}
 	// Nothing in it may read as a run that finished: that is the mistake the old empty cause let the reader
-	// make at 10:58:44 on 2026-11-17, when he wrote «закрывайся» instead of sending his message again.
+	// make at 10:58:44 on 2026-11-17, when he wrote «wrap up» instead of sending his message again.
 	for _, wrong := range []string{"finished", "completed", "done"} {
 		if strings.Contains(said, wrong) {
 			t.Fatalf("the sentence of an undeclared death reads as a finished run (%q names %q)", Sentence(RunDiedWithoutStatement), wrong)

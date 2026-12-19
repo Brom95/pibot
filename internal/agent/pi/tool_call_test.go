@@ -62,7 +62,7 @@ func TestToolCallCarriesAnArgumentNoAdapterRecognises(t *testing.T) {
 }
 
 // TestToolCallCarriesTheProgramInsideANestedArgument is the call the reader answered about on 2026-11-10
-// («падают экранирования, так не читаемо»): an `edit` carries its edits as a list of objects, and every
+// («the escaping falls in, it is unreadable like this»): an `edit` carries its edits as a list of objects, and every
 // line break of the program inside one arrives in JSON as the two characters `\` and `n`. The reader is
 // given the program with its own line breaks, each part of the call named on a line of its own.
 func TestToolCallCarriesTheProgramInsideANestedArgument(t *testing.T) {

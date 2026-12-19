@@ -105,7 +105,7 @@ func (m *Manager) WarmAgentCommands(ctx context.Context, chatID int64) error {
 		log.Printf("pibot: the command warm for chat=%d found no agent session in %s and cached nothing", chatID, dir)
 		return fmt.Errorf("the command warm for chat %d found no agent session in %s", chatID, dir)
 	}
-	// Row 12.12, the Master own shape (почему бы не сделать это уведомление частью прогрева): the sentence that
+	// Row 12.12, the Master own shape (why not make this notice part of the warm): the sentence that
 	// tells an agent its process was restarted rides the warm that already raised that session, instead of
 	// running beside it as a second visitor. Measured on 2026-11-03 in the live journal: two loops over the same
 	// remembered chats collided on one freshly started process - startLocked and command warm at 17:08:45 from

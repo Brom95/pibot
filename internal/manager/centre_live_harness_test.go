@@ -18,7 +18,7 @@ import (
 // layered-module-architecture asks for, and it is the row's own gate.
 //
 // The rule it holds the centre to is Decision 16 of design.md, the Master's word of 2026-11-11:
-// «Менеджер отвечает за управление, а адаптер за запуск одного конкретного харнеса». The manager
+// «the manager answers for control, and the adapter for raising one concrete harness». The manager
 // controls; the adapter launches one specific harness. So the package that holds the control may
 // ask for what a harness can do in the generalized agent's words, and may not hold a harness, name
 // one, or read the event map one speaks.

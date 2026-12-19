@@ -1,6 +1,6 @@
 // Rows 1.1 and 1.2 of the-new-project-directory-selection-starts-at-working-dir. The reader's words of
-// 2026-12-10: «Выбор директории нового проекта должен стартовать с working directory pibot-а», and his word
-// on the fate of the setting: «Привязываем к workingDir».
+// 2026-12-10: «the directory choice of a new project must start from the pibot's working directory», and his word
+// on the fate of the setting: «we bind it to the workingDir».
 // The selection stands over the working directory the bridge works in: the project list names it as the root
 // new projects are browsed from, the picker the Add project press opens stands over it, and the new-directory
 // handlers and the redraw root leave it the same way.

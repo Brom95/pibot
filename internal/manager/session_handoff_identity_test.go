@@ -3,8 +3,8 @@ package manager
 // Row 2.4 of the-self-restart-wake-up-opens-its-session. Measured live on 2026-11-20
 // (openspec/changes/the-self-restart-wake-up-opens-its-session/research-session-identity-2026-11-20.md): the
 // answered hand-off of 14:34:50Z left the conversation bound to the record that carried the order
-// (2026-11-20T08-05-26-028Z_01a1f7fd-...jsonl) while the reader was told «Прогон приказал продолжить эту
-// работу в новой сессии». Which record a successor reads is a fact the centre measures; saying it wrongly is
+// (2026-11-20T08-05-26-028Z_01a1f7fd-...jsonl) while the reader was told «the run ordered to continue this
+// work in a new session». Which record a successor reads is a fact the centre measures; saying it wrongly is
 // not a wording choice, so the fact is now named and the two answers get two sentences.
 
 import (

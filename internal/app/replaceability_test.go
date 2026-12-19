@@ -10,11 +10,11 @@ import (
 )
 
 // TestTheCoreSpeaksOnlyGeneralizedEntities is the check rows 14.1-14.3 of layered-module-architecture ask
-// for. The Master named both the constraint and the shape (2026-11-03 evening). The constraint: «мы не можем
-// строить архитектуру ни с привязкой к телеграму, ни с привязкой к pi. сейчас все построенно на них, но это
-// может быть изменено в любой момент». The shape: «у нас есть ядро из трех элементов, обобщенный ui, обобщенный
-// агент и менеджер. менеджер общается только с обобщенными сущностями. конкретный ui перекладывает себя на язык
-// обобщенного ui, а конкретный агент на язык обобщенного агента».
+// for. The Master named both the constraint and the shape (2026-11-03 evening). The constraint: «we cannot
+// build the architecture with a binding to telegram or with a binding to pi; everything is built on them now, but this
+// can change at any moment». The shape: «we have a core of three elements: a generalized ui, a generalized
+// agent and a manager; the manager talks only with the generalized entities; a concrete ui translates itself into the language of
+// the generalized ui, and a concrete agent into the language of the generalized agent».
 //
 // So every package under internal/ belongs to one of four groups, and the table below is that claim made
 // checkable: the core (generalized agent, generalized UI, the manager, the shared vocabulary it explains, and

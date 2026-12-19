@@ -8,7 +8,7 @@ import (
 )
 
 // Row 13.6 of layered-module-architecture. The Master's standing rule (2026-11-03) is the plain path:
-// «используй обычную пересборку бинарника и прямой перезапуск сервиса. все эти хаки тебе не нужны»,
+// «use the plain rebuild of the binary and a direct restart of the service; all these hacks are not needed for you»,
 // and AGENTS.md writes it as go build -o ~/.local/bin/pibot . then systemctl --user restart
 // pibot.service. The agent routine has followed it since; the daemon's own /restart door did not - it
 // started a unit running ./install.sh --non-interactive, which put the installer's token and settings

@@ -10,7 +10,7 @@ import (
 )
 
 // TestAGrowingThoughtIsCarriedToTheBusAtTheTransportSPace is the centre's half of the reader's request
-// of 2026-12-08 («Пусть в стремящийся блок все доезжает быстро, можно в сыром виде»): the growth of an
+// of 2026-12-08 («let everything reach the growing block fast, raw form is fine»): the growth of an
 // open thought crosses to the output bus as its own event — never as a RunBlock, which is the finished
 // unit of output the buffer, the batch and the delivery account all read — at a pace the transport
 // survives, and a chat that reads reasoning at the off level is shown no growth of it at all.

@@ -9,8 +9,8 @@ import (
 
 // What a live agent is, and what the centre may ask of one.
 //
-// Row 14.5 of layered-module-architecture, under Decision 16 (the Master, 2026-11-11): «Менеджер
-// отвечает за управление, а адаптер за запуск одного конкретного харнеса». The manager controls; the
+// Row 14.5 of layered-module-architecture, under Decision 16 (the Master, 2026-11-11): «the manager
+// answers for control, and the adapter for raising one concrete harness». The manager controls; the
 // adapter launches one specific harness. So the raising, holding and releasing of a live agent
 // belongs to the concrete agent side, and the centre holds no harness of its own — it holds this
 // package's ports and addresses a conversation through them.

@@ -1,4 +1,4 @@
-// The reader's word of 2026-12-09: «позволять переходы по символическим ссылкам», and on the scope question his tap «По любым ссылкам»:
+// The reader's word of 2026-12-09: «allow navigation through symbolic links», and on the scope question his tap «through any links»:
 // navigation works through links leading outside the project as well, and the ban on sending files outside the project stays in place.
 package telegram
 
@@ -79,7 +79,7 @@ func TestALinkToADirectoryIsANavigableDirectoryControl(t *testing.T) {
 	}
 }
 
-// TestNavigationThroughALinkThatLeadsOutsideTheProject: the reader's tap «По любым ссылкам». A link leading outside the project navigates on
+// TestNavigationThroughALinkThatLeadsOutsideTheProject: the reader's tap «through any links». A link leading outside the project navigates on
 // both screens; a link leading above the chat's project carries no control on the file screen and the journal names it; a link that resolves
 // to nothing is skipped and named in the journal; the listing outside the project offers no file control, because the send would refuse it.
 func TestNavigationThroughALinkThatLeadsOutsideTheProject(t *testing.T) {

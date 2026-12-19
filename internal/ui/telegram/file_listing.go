@@ -42,7 +42,7 @@ func (b *Bot) SendFileListing(ctx context.Context, chatID int64, dir string, cb 
 // bridge issued for it, the way a directory control does - so a press lands on the directory whose listing the
 // reader is walking, and a directory no listing ever showed is refused rather than read.
 //
-// The screen offers what its press will honour (the reader's tap «По любым ссылкам», 2026-12-09): offeredEntry
+// The screen offers what its press will honour (the reader's tap «through any links», 2026-12-09): offeredEntry
 // states the rule each kind is held to, and every entry the screen skips is named in the journal.
 func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string, page int, cb *telegram.TelegramCallbackQuery) error {
 	// A directory this chat never had is not a directory that failed to read. Row 2.3 of
@@ -134,7 +134,7 @@ func (b *Bot) SendFileListingPage(ctx context.Context, chatID int64, dir string,
 }
 
 // offeredEntry answers whether the file screen offers this entry as a control - what its press will honour, the
-// reader's tap «По любым ссылкам» of 2026-12-09. A directory entry is offered unless pressing it would be
+// reader's tap «through any links» of 2026-12-09. A directory entry is offered unless pressing it would be
 // refused: a link that leads above the project the chat works in is refused on press (HandleNavAction case
 // "files"), so it is not offered. A file entry is offered only where the send will be honoured, the file standing
 // inside the project the pressing chat works in - the same predicate the send itself checks - so a file the send
@@ -171,7 +171,7 @@ func offeredEntry(dir, root, resolvedRoot string, e directoryEntry) bool {
 // A link is classified by where it resolves: a directory target is a directory entry and a file target is a file
 // entry, because entry.IsDir() is false for every symlink - a link to a directory used to arrive among the files
 // and could never be navigated. The walk carries no containment; each screen offers what its press will honour
-// (SendFileListingPage and SendDirBrowserPage), and the reader's tap «По любым ссылкам» of 2026-12-09 lets a link
+// (SendFileListingPage and SendDirBrowserPage), and the reader's tap «through any links» of 2026-12-09 lets a link
 // lead outside the project and be navigated. A link that resolves to nothing is skipped and named in the journal,
 // because no control can honour it.
 func directoryEntries(dir string) ([]directoryEntry, error) {

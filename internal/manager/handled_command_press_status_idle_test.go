@@ -3,8 +3,8 @@ package manager
 // Row 3.2 of `a-handled-prompt-never-opens-a-run` asked for a tap: a control whose command the agent handles
 // without a run leaves `/status` answering idle, and the message the reader writes right after it reaches the
 // agent. The assertion it wants is not about a tap - it is about what the centre says about the chat after an
-// answer of `disposition: handled` - so the rule the Master set on 2026-11-07 («критерий вида „нажать
-// контрол, замерить журнал“ - плохой критерий; строке меняют Verify на тест») moves its Verify here, and the
+// answer of `disposition: handled` - so the rule the Master set on 2026-11-07 («a criterion of the kind "press
+// control, measure the log" is a bad criterion; a line has its Verify changed into a test») moves its Verify here, and the
 // live reading the row recorded stays supplementary evidence rather than the criterion.
 //
 // `TestAHandledPromptNeverOpensARun` already holds the middle of that chain: the parked tap, its handoff, the

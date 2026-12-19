@@ -13,7 +13,7 @@ import (
 )
 
 // These tests hold the launcher with two harnesses at once and no pi process anywhere, which is D4 of
-// design.md («Тест держит два харнеса сразу») and the reason the raising is reached through one seam
+// design.md («the test holds two harnesses at once») and the reason the raising is reached through one seam
 // rather than through a process: what is measured is which process this side raised for which
 // conversation, what it said about the turn it read, and what it answered when a conversation had no
 // process at all. None of that is knowable through a real pi, and none of it should need one.

@@ -25,8 +25,8 @@ func richMenuMessage(text string) map[string]any {
 //
 //   - The reader pressed a control. The callback query names the message that control was drawn on, and that
 //     message is rewritten. He asked for another state of the screen he is already looking at; putting a second
-//     copy of it in front of him is what he said the bridge must stop doing (Master, 2026-11-14: «меню должны
-//     редактировать то сообщение, с которого их вызвали»). Nothing is remembered to make this work — the press
+//     copy of it in front of him is what he said the bridge must stop doing (Master, 2026-11-14: «the menus must
+//     edit the message that raised them»). Nothing is remembered to make this work — the press
 //     carries the id — so it survives a daemon restart, and it works on an older copy of a screen the chat has
 //     been holding since before this change.
 //   - He typed his way to the screen, or the bridge is answering /start. There is no message of his to rewrite,

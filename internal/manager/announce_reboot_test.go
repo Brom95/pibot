@@ -10,7 +10,7 @@ import (
 )
 
 // TestTheStartupWarmTellsEveryRememberedSessionItWarmed is the rule the Master gave on 2026-11-03
-// («Уведомлять сессию нужно независимо от того, закончен ран или нет») put inside the one loop that already
+// («the session must be notified regardless of whether the run is finished or not») put inside the one loop that already
 // raises a remembered session: the startup command warm. Measured the same day in the live journal, the two
 // loops over the same chats collided - startLocked 17:08:45 and command warm 17:08:45 from the bridge warm
 // loop, reboot announced 17:08:46 from a separate announcement goroutine, and onProcessExit for the same

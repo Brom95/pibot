@@ -1130,7 +1130,7 @@ func TestSendPromptReplacesAClientThatAnswersNoMore(t *testing.T) {
 // be an automatic context compaction, and a deadline that passes during one belongs to the
 // caller, not to the client. Reading it as a wedged client replaced a healthy process, a
 // compaction that was cut appends nothing to the session, and the fresh process started the
-// same summarization from the beginning — measured in chat 123456789 as five «Контекст сжат»
+// same summarization from the beginning — measured in chat 123456789 as five «Context compacted»
 // reports with no answer among them, and four summarizations thrown away.
 func TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp(t *testing.T) {
 	m := NewManager("", nil, "", 2)

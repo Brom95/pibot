@@ -17,8 +17,8 @@ import (
 // The live half of this adapter: raising one pi process for one conversation, saying the words that
 // process reads, and translating what it says back into the core's notices.
 //
-// Decision 16 of design.md, the Master's word of 2026-11-11: «Менеджер отвечает за управление, а
-// адаптер за запуск одного конкретного харнеса». Before this file the centre did the raising itself —
+// Decision 16 of design.md, the Master's word of 2026-11-11: «the manager answers for control, and the
+// adapter raises one concrete harness». Before this file the centre did the raising itself —
 // `internal/pi` spawned the process, held it as `Session.Client`, probed it, replaced it when it
 // stopped answering, subscribed to its events and read those events as `map[string]any` of pi's own
 // field names. Row 14.5 of layered-module-architecture is the row that moves it, and

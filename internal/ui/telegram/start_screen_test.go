@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// The reader named the start screen's three debts on 2026-12-09: «Из меню /start нужно спрятать
-// пункты stop и reboot в подменю management. Путь текст подсказки к стартовому меню лучше заменить
-// на информацию о текущем проекте. Кнопку Last working session убрать». These tests are the row-1
+// The reader named the start screen's three debts on 2026-12-09: «from the /start menu the
+// stop and reboot items must be hidden into a management submenu; the hint text of the start menu is better replaced
+// with information about the current project; the Last working session button is to be removed». These tests are the row-1
 // proof of that: the text names the project, the emergency controls hide in the management submenu,
 // and the last-session button is gone while its route stays.
 

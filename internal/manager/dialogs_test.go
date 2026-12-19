@@ -562,7 +562,7 @@ func waitOpenCount(t *testing.T, l *DialogLedger, conv contract.ConversationID, 
 
 // TestABridgeReleaseClosesTheQuestionItReleased is row 2.7 of one-question-several-answers, and the row
 // is written from a fact measured on 2026-11-14 rather than imagined: a run the reader stopped kept its
-// question open in the centre, and the next thing he typed - "пожалуйста, запиши в правила" - was taken
+// question open in the centre, and the next thing he typed - "please, write it into the rules" - was taken
 // as an answer to a question no run was waiting behind. Releasing the asking side has to close the
 // question too, on the identity the question arrived on, and a tap arriving later must answer nothing.
 func TestABridgeReleaseClosesTheQuestionItReleased(t *testing.T) {

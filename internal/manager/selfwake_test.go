@@ -4,7 +4,7 @@ package manager
 // conversation two things - one line in the chat at the moment it ends, and a wake-up that starts a run of its
 // own from the ask the marker carries. The live act this is written against is 2026-11-14 20:42:05: the run had
 // settled, the ask had been accepted sixteen minutes earlier, the host ended, and the conversation held nothing
-// at all until its reader wrote «с моей точки зрения ты просто завис» at 20:44:50 - 2 min 45 s of a chat that
+// at all until its reader wrote «from my point of view you simply froze» at 20:44:50 - 2 min 45 s of a chat that
 // looked like a hung agent (openspec/changes/the-agent-restarts-its-own-host/research-self-wake-silence-2026-11-14.md).
 //
 // The marker is the only thing both sides can read, so these tests write exactly the file the extension writes -

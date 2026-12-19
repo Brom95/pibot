@@ -1,7 +1,7 @@
 package telegram
 
 // The reader's first item of 2026-11-19: an answer must reach the chat as a reply to the message of his that it
-// answers. Asked which message that is, he answered in his own words: «то, что успело дойти до тебя» — the newest
+// answers. Asked which message that is, he answered in his own words: «what managed to reach you» — the newest
 // of his messages that reached this bridge. Telegram carries the reply as reply_parameters, a sibling of
 // rich_message in the request body and not a key inside it
 // (reference/telegram/core_telegram_org_bots_api_methods_sendrichmessage.md), so the fake transport records it as

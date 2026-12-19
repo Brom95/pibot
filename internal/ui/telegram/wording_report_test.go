@@ -85,7 +85,7 @@ func TestACompactionIsWordedInTheTenseOfItsStage(t *testing.T) {
 
 // TestTheAgentsOwnReasonWordStopsAtThisInterface says why the reason value is not shown for the three
 // kinds that carry it as a stage label. The message the Master read on 2026-11-07, three times over,
-// was «⏳ Контекст сжат: threshold» — and «threshold» is how the agent names to itself the rule that
+// was «⏳ Context compacted: threshold» — and «threshold» is how the agent names to itself the rule that
 // fired, not a reason anyone can act on. The value keeps travelling in the payload for an interface
 // that can use it; this one declines to read the agent's private vocabulary aloud to its reader.
 func TestTheAgentsOwnReasonWordStopsAtThisInterface(t *testing.T) {

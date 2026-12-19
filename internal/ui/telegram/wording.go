@@ -452,7 +452,7 @@ var sentences = map[Code]string{
 	CutRunUnknownCause:    "⚠️ The bridge stopped trying to continue this run on its own. The reason it can name: %s.",
 	RunInterrupted:        "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
 	// Both halves are said: what went away, and what it never said. The old empty cause read to the reader as an
-	// ordinary finish, and at 10:58:44 on 2026-11-17 he wrote «закрывайся» instead of sending his message
+	// ordinary finish, and at 10:58:44 on 2026-11-17 he wrote «wrap up» instead of sending his message
 	// again. The sentence names the host he can ask for, because that is the thing he can act on.
 	RunDiedWithoutStatement: "⚠️ The agent process died without saying how its run ended. This run has no final message: send another message and the bridge raises a fresh process.",
 	// No count of asks, and no claim that one was made: measured 2026-11-09, the sentence landed on a run that had
@@ -618,7 +618,7 @@ var sentences = map[Code]string{
 	// owed line sent the reader to the journal for two facts the message could carry itself (the journal line
 	// beside it names them literally), so the control now rides the value the centre hands this line; and the
 	// claim that the agent goes on working without waiting for a message was answered by the reader's own two
-	// messages of 2026-11-20 - «ты перезапустился, но не запустил себя сам» -
+	// messages of 2026-11-20 - «you restarted, but did not start yourself up» -
 	// so each line states the fact it was emitted for and names the control this bridge really answers.
 	ReportSelfRestartEnded:        "🔁 The host of this session ended at your ask. Your next message is read by the fresh process; if it did not come up, /reboot brings the service back.",
 	ReportSelfRestartWakeUp:       "🔁 I came back up by myself: the bridge woke me with your ask. /stop - interrupt this run.",
@@ -640,8 +640,8 @@ var sentences = map[Code]string{
 	StopRunAnswerKept:        "What you already saw in the draft has become a message.",
 	StopRunQuestionsReleased: "The agent was waiting for your answer to " + CountSlot + "; it is not waiting for it now.",
 	// The line of a finished tool call is its icon and the time the agent measured - no word of either,
-	// at the reader's word on 2026-11-10 («убери ... словесный статус. Иконки и времени вполне
-	// достаточно»). Two forms each, because a step the agent gave no timing for must not be shown an icon
+	// at the reader's word on 2026-11-10 («remove the ... verbal status; icons and time are quite
+	// enough»). Two forms each, because a step the agent gave no timing for must not be shown an icon
 	// with an empty place after it.
 	ToolStepDone:           "✅ " + IntervalSlot,
 	ToolStepDoneNoTiming:   "✅",

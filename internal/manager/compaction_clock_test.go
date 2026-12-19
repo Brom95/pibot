@@ -12,7 +12,7 @@ import (
 
 // What this file proves is that one compaction is a thing with two ends, and that the bridge knows
 // which end it is at. The incident it is written against is measured in chat 123456789 on 2026-11-07:
-// the reader was told «⏳ Контекст сжат: threshold» three times over, no answer followed any of the
+// the reader was told «⏳ Context compacted: threshold» three times over, no answer followed any of the
 // three, and the reason was that the bridge reported the past tense of an operation still running and
 // replaced the process that was running it. Every test here is stated in the two events pi really
 // sends — `compaction_start` with a reason, `compaction_end` with `aborted`, `errorMessage` or
@@ -300,7 +300,7 @@ func TestARunEndAndAGoneProcessBothClearTheClock(t *testing.T) {
 // TestTheFollowUpOfOneCompactionDoesNotStumbleOntoTheNext guards the clock against pi's own retry
 // pattern, where a compaction can be announced again while the first is still on the record, and against
 // the ordering where a timer fired just as its clock was being cleared. An armed clock is left running —
-// a reader told «уже 4 мин» is not reset by the retry that follows — and a stale timer never touches the
+// a reader told «already 4 min» is not reset by the retry that follows — and a stale timer never touches the
 // clock of a compaction armed after it, because that clock belongs to the newer operation.
 func TestTheFollowUpOfOneCompactionDoesNotStumbleOntoTheNext(t *testing.T) {
 	m, _, s := compactionRunningSession(t, 88)

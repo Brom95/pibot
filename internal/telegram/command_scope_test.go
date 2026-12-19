@@ -15,8 +15,8 @@ package telegram
 // in a wider-but-narrower-than-default scope therefore shadows the default one, and the reader keeps seeing
 // the shadow no matter what the bridge registered last.
 //
-// This is the mechanism behind what the reader reported on 2026-11-06 («мой список команд сессии забит
-// непонятными командами со смайлами вместо описания») and repeated on 2026-11-08 after the offer rule was
+// This is the mechanism behind what the reader reported on 2026-11-06 («my session command list is filled
+// with unfamiliar commands with smileys instead of descriptions») and repeated on 2026-11-08 after the offer rule was
 // built and verified against the journal: `command-menu-carries-this-project` wrote its curated offer to the
 // default scope, which his chat never reads. The emoji list was not written by this codebase - `c00`, the
 // emoji walls and `all_private_chats` appear nowhere in the tree or its history - but a menu that is

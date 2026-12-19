@@ -10,7 +10,7 @@ import (
 )
 
 // Row 2.1 of the-chat-chooses-15-or-30-second-delivery-windows: the reader chose a third row in the
-// delivery submenu on 2026-12-03 (his tap: «Третья опция в меню доставки»), so the control that already
+// delivery submenu on 2026-12-03 (his tap: «the third option in the delivery menu»), so the control that already
 // offers each block and 30-second windows must offer 15-second windows too, and it must mark the one the
 // chat holds. The submenu's rows come from the same list the delivery path reads (manager.Cadences), so
 // a window added in the centre appears here rather than being remembered twice.

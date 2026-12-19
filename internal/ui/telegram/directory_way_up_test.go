@@ -1,5 +1,5 @@
 // Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is. The reader's word of 2026-11-20:
-// «не везде есть кнопка возврата на директорию выше».
+// «the way-up button is not present everywhere».
 // The picker carries the way up today, including at the filesystem root, where filepath.Dir("/") is "/": the
 // control answers the directory the reader is already on. The projects screen carries no way up at all, so a
 // reader who reached it from a deeper directory has no row to walk back with.

@@ -272,7 +272,7 @@ func holdsWithin(t *testing.T, ceiling time.Duration, cond func() bool) bool {
 
 // TestAnEmergencyAskEscalatesTheHeldRestartOfItsOwnChat is the reader's sequence of 2026-11-14, read out of
 // the journal: /restart at 19:34:00 (held behind the run his message had started), /reboot at 19:34:11, and
-// the answer he got was "Перезапуск уже идёт — второй раз я его не начинаю". The new process came up at
+// the answer he got was "the restart is already running — I will not start it a second time". The new process came up at
 // 19:35:24, 84 s after the first request, with the emergency control adding nothing to that wait: the request
 // it refused to honour was itself the only thing that could not reach the door, because a held restart fires
 // at a run's ending and that run had none.

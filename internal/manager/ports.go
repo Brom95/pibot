@@ -45,8 +45,8 @@ import (
 
 // SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, what a finished one holds, and which completed ones
 // may be deleted. The short key a session press carries is not here: mapping a session file to the key a button can carry is a Telegram fact, and it lives in the Telegram
-// interface module (internal/ui/telegram), which is where the Master put it on 2026-11-03 - «короткие/длинные ключи разве не особенность именно транспортного уровня и конкретно
-// телеграма? Значит в его модуле этот функционал и должен жить».
+// interface module (internal/ui/telegram), which is where the Master put it on 2026-11-03 - «aren't short/long keys a feature of the transport level specifically and of telegram
+// in particular? Then in its module this functionality must live».
 // What sits behind each member, after row 3.4: which sessions exist, what they are named and what a
 // finished one holds is the agent store's reading (internal/agent/pi SessionStore, proven by its own
 // tests there). What a session listing adds - which session a live conversation is on - and which

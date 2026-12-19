@@ -2,7 +2,7 @@ package telegram
 
 // Row 8.4 of the-agent-restarts-its-own-host: the two lines of a self-restart are this package's sentences, and
 // the age of the window is a value the interface lays into one of them. The reader chose the visible half of the
-// act («одна строка с причиной: с возрастом окна и тем, кто его попросил»), and a sentence that says how long ago
+// act («one line with the reason: with the age of the window and who asked for it»), and a sentence that says how long ago
 // an ask was accepted is a different sentence from one that says only that the agent woke - which is why the
 // wake-up concept has two codes here and the bridge spells neither.
 

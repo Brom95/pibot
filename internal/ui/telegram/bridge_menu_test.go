@@ -442,8 +442,8 @@ func piCommandsForMenuTest() []agent.CommandSpec {
 // command set above: this bridge own commands, and the agent commands the offer rule lets through - the
 // commands this project ships, spelled the way the transport can spell them. It used to list every name
 // the agent reported, foreign packages and skills included; the offer rule of
-// command-menu-carries-this-project holds those back on purpose (Master 2026-11-06: «команда должна быть
-// простой и короткой, максимум, одна команда и аргумент»), and a command that is no longer offered is
+// command-menu-carries-this-project holds those back on purpose (Master 2026-11-06: «a command must be
+// simple and short, at most one command and an argument»), and a command that is no longer offered is
 // absent from the menu, not renamed.
 func liveMenuCommandNames() []string {
 	return []string{

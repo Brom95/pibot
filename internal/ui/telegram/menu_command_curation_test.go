@@ -15,9 +15,9 @@ import (
 
 // What fills the reader's /-menu was measured twice against the live pi in this repo: on 2026-11-03, the day
 // Telegram refused the menu for the length of 49 agent descriptions, and on 2026-11-06, after the reader said
-// both times what was wrong with it (Master 2026-11-06: «мой список команд сессии забит непонятными командами
-// со смайлами вместо описания», «команда должна быть простой и короткой, максимум, одна команда и аргумент,
-// хороший пример это команды openspec»). testdata/live_pi_commands_2026-11-06.json is the raw get_commands
+// both times what was wrong with it (Master 2026-11-06: «my session command list is filled
+// with unfamiliar commands with smileys instead of descriptions», «a command must be simple and short, at most one command and an argument,
+// a good example is the openspec commands»). testdata/live_pi_commands_2026-11-06.json is the raw get_commands
 // answer captured that day: 34 commands - 18 extension commands carried by packages installed under ~/.pi
 // (sourceInfo origin "package", scope "user"), 2 commands the agent owns, whose sourceInfo names the source id
 // "builtin" where a path would stand, 8 model-facing skills (source word "skill"), 6 prompt templates this
@@ -26,8 +26,8 @@ import (
 // What the contract about those rows is today changed on 2026-11-14 (every-menu-redrawn-in-its-message, row
 // 4.5). The rule used to be ownership - the list carried exactly the commands whose definition resolves inside
 // the project the chat is bound to - because everything else had a door of its own on the sessions screen. That
-// screen no longer carries command controls, and asked what should replace the door, the Master said «Их тоже
-// в список команд Telegram». So the offer is what the agent reports for this chat, and the captures above stay
+// screen no longer carries command controls, and asked what should replace the door, the Master said «put them into
+// the Telegram command list too». So the offer is what the agent reports for this chat, and the captures above stay
 // in this file as the measured field values of the answer the rules were written against.
 //
 // The goal pair is gone from the machine (pibot-wraps-the-global-pi deleted pi-extensions/), and the capture is

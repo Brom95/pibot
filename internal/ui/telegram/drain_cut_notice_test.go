@@ -7,7 +7,7 @@ import (
 )
 
 // TestARunTheDrainEndedAtShutdownIsToldToItsAgentAtTheNextStart is the half the Master named on
-// 2026-11-03 («каждый раз, когда ран завершен некорректно»): a run the drain ended because the restart
+// 2026-11-03 («every time a run ends incorrectly»): a run the drain ended because the restart
 // was already under way is closed in the record, so no start after it finds an open run to mark. The
 // bridge has to leave the reason where the next process can read it, and turn it back into a notice for
 // the agent of that session - once, because a note nobody consumes would tell the same cut at every

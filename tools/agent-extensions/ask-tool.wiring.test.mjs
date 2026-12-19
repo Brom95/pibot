@@ -94,7 +94,7 @@ test("a typed row answered with nothing is his refusal, not a dead interface", a
 
 // --- a question that allows several answers is one question the reader toggles (change
 // one-question-several-answers, rows 2.1-2.6). The yes/no queue this replaces is what the reader answered with
-// "вопрос дошел криво, я не могу ответить на вопросы" on 2026-11-13 - several questions where one was asked.
+// "the question arrived crooked, I cannot answer the questions" on 2026-11-13 - several questions where one was asked.
 
 const TOGGLED = [question({ multiSelect: true, options: [{ label: "The centre", description: "one place to read" }, { label: "An extension", description: "the asking side owns the shape" }, { label: "The archive", description: "it is already decided there" }] })];
 

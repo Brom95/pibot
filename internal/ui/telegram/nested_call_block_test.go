@@ -266,7 +266,7 @@ func scriptBlockOf(t *testing.T, blocks []map[string]any) map[string]any {
 }
 
 // TestACallMadeInsideACallOpensNoMessage is the reader's sentence in full: the calls a script makes are
-// inserted into the script block "а не приходить отдельными сообщениями". A block that goes inside another
+// inserted into the script block "and not arrive as separate messages". A block that goes inside another
 // block is not a message, so it opens no boundary even when the boundary floor has passed since the draft's
 // message opened - which is the ordinary case for a script that runs longer than a second.
 func TestACallMadeInsideACallOpensNoMessage(t *testing.T) {

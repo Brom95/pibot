@@ -7,7 +7,7 @@ import (
 )
 
 // TestAConversationWhoseRunARestartCutIsDrivenItsNotice is row 12.8 as the Master asked it on 2026-11-03:
-// «достаточно просто отправлять в последнюю сессию сообщение при каждом пробуждении» - when the bridge
+// «it is enough simply to send a message into the last session at every waking» - when the bridge
 // reports that a restart cut this conversation's run, the centre does not only hold the fact until the
 // reader writes again: it wakes the chat's own session and puts the notice in front of the agent.
 func TestAConversationWhoseRunARestartCutIsDrivenItsNotice(t *testing.T) {

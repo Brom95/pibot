@@ -30,8 +30,8 @@ import (
 // service environment, so nothing has to guess.
 const restartEnvVar = "PIBOT_RESTART_PROJECT_DIR"
 
-// The plain rebuild the standing rule names (row 13.6, the Master's «используй обычную пересборку
-// бинарника и прямой перезапуск сервиса», 2026-11-03; AGENTS.md writes the same two commands). The
+// The plain rebuild the standing rule names (row 13.6, the Master's «use the plain rebuild of
+// the binary and a direct restart of the service», 2026-11-03; AGENTS.md writes the same two commands). The
 // service unit is a fact the installer wrote into the deployment. The artifact a rebuild writes is
 // read from the running process instead, which is what installedArtifactPath is for.
 const serviceUnit = "pibot.service"

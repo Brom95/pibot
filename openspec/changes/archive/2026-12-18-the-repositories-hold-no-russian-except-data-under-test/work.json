@@ -1,0 +1,50 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/repositorylanguage/"
+      ],
+      "notes": []
+    },
+    "1.2": {
+      "files": [
+        "internal/repositorylanguage/"
+      ],
+      "notes": []
+    },
+    "2.1": {
+      "files": [
+        "internal/",
+        "tools/"
+      ],
+      "notes": []
+    },
+    "2.2": {
+      "files": [
+        "analyses/"
+      ],
+      "notes": []
+    }
+  },
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T09:10:00Z",
+      "set_by": "the reader",
+      "reason": "Сделай отдельный change в обоих проектах, что нужно убрать русский язык из репозитория - охват: оба репозитория полностью"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: Сделай отдельный change в обоих проектах, что нужно убрать русский язык из репозитория - охват: оба репозитория полностью",
+      "at": "2026-12-18",
+      "set_at": "2026-12-18T09:10:00Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": ""
+    }
+  ]
+}

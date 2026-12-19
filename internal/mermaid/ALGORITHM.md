@@ -1,74 +1,75 @@
-# Алгоритм процедурной генерации слоёной схемы
+# The layered-diagram generation algorithm
 
-Заметка фиксирует фазы, инварианты и гейты пайплайна `internal/mermaid`. Она пишется
-после сверки с моделью Сугиямы (Wikipedia «Layered graph drawing», igraph, dagre, ELK):
-ряд на слой — всегда один, ширина холста обходится масштабом растра, а не делением рядов.
+The note records the phases, invariants and gates of the `internal/mermaid` pipeline. It was written
+after a check against Sugiyama's model (Wikipedia "Layered graph drawing", igraph, dagre, ELK):
+one rank per layer — always one; the canvas width is carried by the raster scale, not by dividing ranks.
 
-## Фазы
+## Phases
 
-1. **Разбор.** Узлы, рёбра и подписи из источника; обратные рёбра находятся обходом в
-   глубину и разворачиваются. Инвариант: слоёный граф — DAG, обратные рёбра помечены.
-2. **Слои.** Самый длинный путь от корня (обход Канна): layer(v) = max(layer(p)+1).
-   Инварианты: каждое ребро ниспадает не меньше чем на ряд; ряд на слой ровно один —
-   ряды по ширине не делятся и координаты под лимит не сжимаются.
-3. **Порядок в рядах.** Прогонки барицентра по слоям (три прохода) по модели пересечений
-   пар слоёв, затем `settleCrossings` по истинному геометрическому счёту: перестановки
-   боксов в ряду и сделка между рядами. Цель лексикографическая: пересечения ведут, пары
-   ближе `roomNear` (ширина штриха) разбивают ничьи — сближение лент отклоняется до счёта.
-4. **Координаты.** Ряды по высоте самого высокого бокса плюс зазор; x бокса у медианы
-   соседей сверху и снизу с нижней границей зазора; `centerRows` тянет всё к центру
-   листа. Ширина холста свободная; растр под правило фото (ширина+высота ≤ 10000 px)
-   масштабируется существующим fit-шагом, а гейт держит порог читаемости: сумма размахов
-   ≤ 8333 при двукратном рисунке.
-5. **Маршруты.** Прямые рёбра соседних рядов — пологие дуги между слотами граней боксов;
-   рёбра через несколько рядов — каналы со стойками внутри отрезка «исток→цель» и с
-   exclusivity зазоров ряда (стойка ближе `roomNear` к занятому зазору отклоняется);
-   обратные рёбра — коридоры вне боксов; подписи на фиксированном расстоянии от истока.
-6. **Гейты и самопроверка.** `fixture_gate`: наложения боксов, кривые сквозь боксы, зазоры
-   ниже объявленных, подписи на боксах, порог читаемости; края холста пусты (ни один штрих
-   на кромке); перед отправкой: гейт, пакет тестов, точный тест пересечений отрезков по
-   всем парам маршрутов, проба пар ближе `roomNear`, проверка смены md5 холста и осмотр
-   зоны правки в масштабе 1:1.
+1. **Parse.** Nodes, edges and labels from the source; back edges are found by a depth-first
+   walk and reversed. Invariant: the layered graph is a DAG, back edges are marked.
+2. **Layers.** The longest path from the root (Kahn's traversal): layer(v) = max(layer(p)+1).
+   Invariants: every edge drops by at least one rank; one rank per layer exactly —
+   ranks are never divided by width and coordinates are never squeezed to the limit.
+3. **Order within ranks.** Barycentre sweeps over the layers (three passes) on the crossing
+   model of layer pairs, then `settleCrossings` on the true geometric score: permutations of
+   boxes within a rank and a trade between ranks. The objective is lexicographic: crossings lead,
+   pairs closer than `roomNear` (the stroke width) break ties — a ribbon approach is rejected
+   at the score.
+4. **Coordinates.** Ranks sit by the height of the tallest box plus a gap; a box's x sits at the
+   median of its upper and lower neighbours with the gap as the lower bound; `centerRows` pulls
+   everything to the centre of the sheet. The canvas width is free; the raster under the photo
+   rule (width+height ≤ 10000 px) is scaled by the existing fit step, and the gate holds the
+   legibility threshold: the sum of spreads ≤ 8333 at the doubled drawing.
+5. **Routes.** Straight edges of adjacent ranks — shallow arcs between the face slots of the
+   boxes; edges across several ranks — channels with posts inside the source→target segment and
+   with the rank's gap exclusivity (a post closer than `roomNear` to a taken gap is deflected);
+   back edges — corridors outside the boxes; labels at a fixed distance from the source.
+6. **Gates and self-check.** `fixture_gate`: box overlaps, curves through boxes, gaps below the
+   declared ones, labels on boxes, the legibility threshold; the canvas edges are empty (not one
+   stroke on the rim); before sending: the gate, the test bundle, the exact segment-crossing test
+   over all route pairs, a probe of pairs closer than `roomNear`, a check that the canvas md5
+   changed, and an inspection of the edit zone at 1:1 scale.
 
-## О планарности и обещании «без пересечений»
+## On planarity and the "without crossings" promise
 
-Схема любви нарисована без пересечений: ноль пересечений кривых по точному тесту и ноль
-кривых сквозь боксы по гейту — вместе это вложение планарного графа, собственная картина пайплайна доказывает планарность этой схемы. Но обещание «без пересечений для
-вводных данных» невозможно: графы с подразделением K5 или K3,3 имеют пересечения в любом
-рисунке, и никакой алгоритм их не уберёт. Обещание пайплайна: ноль там, где граф
-планарен, и минимум там, где нет, — гейт меряет это на фикстурах. Чтение в O(n) и
-построение графа — это слои и порядок: слои O(n), но порядок с минимумом пересечений
-NP-hard в общем случае, а планарный рисунок с боксами и лентами требует фаз выше;
-один проход O(n) — это именно наивный рендер, с которого начиналась старая картинка
-с выгибами и слияниями.
+The love graph is drawn without crossings: zero curve crossings by the exact test and zero curves
+through boxes by the gate — together that is an embedding of a planar graph; the pipeline's own
+picture proves the planarity of this graph. But the promise "without crossings for the input data"
+is impossible: graphs with a K5 or K3,3 subdivision have crossings in every drawing, and no
+algorithm will remove them. The pipeline's promise: zero where the graph is planar, and the minimum
+where it is not — the gate measures this on the fixtures. Reading in O(n) and building the graph
+means layers and order: layers are O(n), but the order with the minimum crossings is NP-hard in
+the general case, and a planar drawing with boxes and ribbons demands the phases above; one O(n)
+pass is exactly the naive render the old picture with its bends and merges started from.
 
-## Свойство к источнику и правило забора
+## The source-property and the fence rule
 
-Одна и та же история, записанная двумя руками, даёт две разные картинки: фикстура
-(байты файла) меряется в ноль пересечений, а забор, набранный по памяти в сообщении,
-— в шестнадцать: другие подписи меняют ширины, другой порядок деклараций меняет
-исходную раскладку, и поиск порядка на этом спотыкается. Поэтому забор в сообщении
-копируется байт-в-байт из фикстуры, а пробник рендерит байты самого сообщения перед
-отправкой: расходятся — сообщение не уходит, а забор правится. Чувствительность
-поиска к формулировке источника названа слабостью алгоритма и целью следующего
-цикла: раскладка должна быть инвариантна к безобидным записям одной и той же схемы.
+The same story written by two hands gives two different pictures: the fixture (the file's bytes)
+measures at zero crossings, while a fence typed from memory in a message — at sixteen: different
+labels change the widths, a different declaration order changes the original layout, and the order
+search stumbles on it. So the fence in a message is copied byte-for-byte from the fixture, and the
+probe renders the bytes of the message itself before sending: if they diverge, the message does not
+go and the fence is fixed. The search's sensitivity to the source's wording is named a weakness of
+the algorithm and the goal of the next cycle: the layout must be invariant to harmless records of
+the same graph.
 
-## Открытые вопросы
+## Open questions
 
-- Подключение обратных рёбер: лицо бокса выбирается по выполнимости (сторона с пустым
-  рядом → колонна с пустыми рядами над/под → свободная полоса). Для ряда из нашей схемы
-  бокса Again ни одно лицо не выполнимо: колонны занимают Sign и Confess, стороны —
-  боксы ряда; нужен вставочный окрестностный поиск в settle (бокс переставляется в любую
-  позицию ряда, а не только обменом соседями).
-- Сделка «пересечения против слияний» для обратных коридоров: горизонталь в свободной
-  полосе добавляет пересечения дугам этой полосы, горизонталь по линии ряда сливается с
-  нисходящими стрелками; выбор ещё не решён измерением на фикстурах.
-- Вывод анализа выполнимости (цикл после `bfc39979`): подключение по сторонам двумя
-  коридорами (горизонталь сердечной линии по пустой стороне ряда, коридоры вне боксов,
-  связка в верхней свободной полосе) гейтово безопасно по построению. Но у Again в нашей
-  схеме нет ни пустой стороны, ни ясной колонны, и вставочная окрестность туда его не
-  доводит: промежуточные позиции проигрывают лексикографической цели, и поиск стоит.
-  Значит для этого графа обратное ребро неизбежно меняет место: горизонталь по свободной
-  полосе покупает пересечения дугам полосы, горизонталь по линии ряда покупает слияния
-  нисходящим стрелкам. Коммиченное состояние держит ноль пересечений — цель reader'а —
-  а слияния остаются на столе, пока он не назовёт пару, которую видит пересечением.
+- Connecting back edges: a box's face is chosen by feasibility (a side with an empty rank → a
+  column with empty ranks above/below → a free band). For the rank of our graph the Again box has
+  no feasible face: the columns are taken by Sign and Confess, the sides by the rank's boxes; an
+  inserted neighbourhood search in settle is needed (a box is moved to any rank position, not only
+  swapped with a neighbour).
+- The "crossings against merges" trade for back corridors: a horizontal in the free band adds
+  crossings to that band's arcs, a horizontal along the rank line merges with the descending
+  arrows; the choice is not yet decided by measurement on the fixtures.
+- The feasibility-analysis conclusion (the cycle after `bfc39979`): connecting by the sides with
+  two corridors (a horizontal of the heart line along the rank's empty side, corridors outside the
+  boxes, a link in the upper free band) is gate-safe by construction. But Again in our graph has
+  neither an empty side nor a clear column, and the inserted neighbourhood does not reach him
+  there: the intermediate positions lose against the lexicographic objective, and the search stalls.
+  So for this graph the back edge inevitably changes place: a horizontal in the free band buys
+  crossings for that band's arcs, a horizontal along the rank line buys merges for the descending
+  arrows. The committed state holds zero crossings — the reader's goal — and the merges stay on the
+  table until he names the pair he sees as a crossing.

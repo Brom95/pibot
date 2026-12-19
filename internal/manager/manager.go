@@ -94,7 +94,7 @@ type Manager struct {
 	sendSteerFn func(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error)
 	// The live agent is the concrete agent side's, and this centre reaches it through the ports
 	// internal/agent declares - row 16.2 of layered-module-architecture under Decision 16, the Master's
-	// «Менеджер отвечает за управление, а адаптер за запуск одного конкретного харнеса». One launcher
+	// «the manager answers for control, and the adapter for raising one concrete harness». One launcher
 	// value answers all seven; the centre holds the ports and addresses a conversation through them, and
 	// holds no harness of its own.
 	harness      agent.HarnessLauncher
@@ -2502,8 +2502,8 @@ const closingAskGraceDefault = 30 * time.Second
 
 // closingAskChainLimit is how many runs in a row may be asked for the answer they did not write. That the
 // ask belongs to one run is the rule the delta states; the live case the Master reported (2026-11-03,
-// «Менеджер должен был не дать закончить ран этим сообщением, а отправить сообщение в сессию. Этого
-// почему-то не произошло») was a run that got no ask at all: at 22:43:09 a run the earlier closing ask had
+// «the manager should not have let the run end with this message but sent a message into the session; for some reason
+// that did not happen») was a run that got no ask at all: at 22:43:09 a run the earlier closing ask had
 // itself opened ended with no answer words, and the budget spent by that earlier ask — reset only by a
 // prompt the reader sent — refused it. The limit is the anti-loop guard the ask needs, counted over runs
 // instead of over the reader last prompt.
@@ -3179,8 +3179,8 @@ func (m *Manager) NoteCutRun(chatID int64, reason string) {
 	go m.driveRestartNotice(chatID)
 }
 
-// AnnounceReboots is the unconditional notice the Master asked for on 2026-11-03 - «Уведомлять сессию
-// нужно независимо от того, закончен ран или нет», and before that: at the start of the manager the last
+// AnnounceReboots is the unconditional notice the Master asked for on 2026-11-03 - «the session must be notified
+// regardless of whether the run is finished», and before that: at the start of the manager the last
 // working session is brought up and always told. Every conversation this centre remembers with a working
 // directory is woken and told, whatever its run records say, because the fact the notice carries is not a
 // fact about run records: pi does not keep the turn a restart cut (docs/message-types.md), so nothing
@@ -3223,8 +3223,8 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 		return
 	}
 	// Row 8.5 of carry-agent-questions-to-the-interface, in the shape the Master gave on 2026-11-06
-	// («при просыпании проверять историю и смотреть, не осталось ли не отправленного репорта … остановки и
-	// рестарты не должны стать медленнее»): the record the agent keeps about its own session says how its
+	// («at the waking check the history and see whether an unsent report is left … stops and
+	// restarts must not become slower»): the record the agent keeps about its own session says how its
 	// last turn ended, and that fact outlives the process that wrote it. A turn the record shows closing
 	// without the report its reader was owed is asked for that report, in the sentence the wording module
 	// says that ending calls for; every other session hears the reboot sentence it heard before. The read

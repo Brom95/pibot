@@ -12,9 +12,9 @@ import (
 )
 
 // The Master asked on 2026-11-03 what happens to a reader who walks back into a chat in the
-// middle of a long run: «Стрим будет перезапускаться время от времени, чтобы я мог
-// подключиться к нему? Если выйти из чата и зайти снова, то ты не увидишь стрим, пока он не
-// будет создан снова. Раны у тебя долгие, так что я могу не видеть стрима довольно долго». He
+// middle of a long run: «will the stream be restarted from time to time, so that I could
+// attach to it? If I leave the chat and come back, you will not see the stream until it is
+// created again; your runs are long, so I may not see the stream for quite a while». He
 // chose the timer path when I offered the alternatives.
 //
 // The mechanism behind his observation: a run draft is a Bot API draft (sendRichMessageDraft,

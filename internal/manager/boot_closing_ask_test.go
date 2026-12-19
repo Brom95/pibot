@@ -135,7 +135,7 @@ func TestAReportThatArrivedIsNotAskedForByTheNextStart(t *testing.T) {
 
 // TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken keeps the read an improvement rather than a
 // requirement: no reading of the agent's records was wired into this centre at all, and the wake-up the Master
-// ordered on 2026-11-03 («Уведомлять сессию нужно независимо от того, закончен ран или нет») still happens,
+// ordered on 2026-11-03 («the session must be notified regardless of whether the run is finished or not») still happens,
 // with the refusal said out loud instead of answered with a guess.
 func TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken(t *testing.T) {
 	logs := captureLog(t)
@@ -154,7 +154,7 @@ func TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken(t *testing.T) 
 }
 
 // TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone is the cost the Master ruled out
-// («остановки и рестарты не должны стать медленнее»): the read is one bounded tail of one file, made on the
+// («stops and restarts must not become slower»): the read is one bounded tail of one file, made on the
 // path that was going to raise the session anyway, and the way a session is closed reads no record at all.
 func TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone(t *testing.T) {
 	dir := t.TempDir()

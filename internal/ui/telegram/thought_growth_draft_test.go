@@ -10,8 +10,8 @@ import (
 )
 
 // TestAGrowthOfAThoughtShowsInDraftAndOwesNothingToHistory is the bridge half of the reader's request of
-// 2026-12-08 («Пусть в стремящийся блок все доезжает быстро, можно в сыром виде, а оформление и все
-// прочее будет в блоках, что уходят в историю»): the growth of an open thought shows in the live draft
+// 2026-12-08 («let everything reach the growing block fast, raw form is fine, and the styling and all
+// the rest will be in the blocks that go into the history»): the growth of an open thought shows in the live draft
 // while the block is still being written, minted at the thinking tag's own point so the thought reads
 // under its 🧠 marker and open, as the ruling of 2026-11-03 keeps working text in the stream; and the
 // growth owes the history nothing - it enters no accumulator and mints no delivery ordinal, so the

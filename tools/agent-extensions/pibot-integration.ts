@@ -281,7 +281,7 @@ export async function ask(deps: AskDeps, ctx: any, questions: any, signal?: Abor
 		}
 
 		// Several answers allowed: one question he toggles, never a yes/no per option - that queue is the shape
-		// the reader answered with "я не могу ответить на вопросы" on 2026-11-13, several questions where one was
+		// the reader answered with "I cannot answer the questions" on 2026-11-13, several questions where one was
 		// asked (change one-question-several-answers).
 		if (question.multiSelect) {
 			const one = await askSeveralAnswers({ deps, dialogs, question, position, total, signal });

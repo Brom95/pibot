@@ -183,7 +183,7 @@ type Bot struct {
 
 	// readerMessages holds, for each chat, the Telegram id of the newest reader message this bridge
 	// forwarded toward the agent. That id is what the answer of the chat arrives as a reply to, because the
-	// reader's rule of 2026-11-19 names «то, что успело дойти до тебя» — the newest of his messages that
+	// reader's rule of 2026-11-19 names «what managed to reach you» — the newest of his messages that
 	// reached this bridge. Guarded by readerMu rather than draftMu, so no delivery path has to order a draft
 	// lock against the answer it is about to send.
 	readerMessages map[int64]int64
@@ -548,7 +548,7 @@ func telegramCommandName(name string) string { return CommandName(name, botMenuR
 // inside the project root the chat works in was offered, and every skill, every registry install and every
 // agent own command was held back - because those commands had a door of their own on the sessions screen.
 // That door is gone (change every-menu-redrawn-in-its-message, row 4.1), and the Master named the replacement
-// the same day he was shown what removing it would cost: «Их тоже в список команд Telegram». Measured before
+// the same day he was shown what removing it would cost: «put them into the Telegram command list too». Measured before
 // that choice, on the live capture read 2026-11-06 11:44:02: 17 agent commands reported for this project, 6
 // offered, 11 held out - and the 11 were the reader's own skills and installed commands, reachable only by a
 // press on the sessions screen.
@@ -736,8 +736,8 @@ func New(cfg *Settings, tg telegram.Transport, store SettingsStore, runs *manage
 	}
 	// The wake-up notice for every conversation this centre remembers travels inside the startup command warm
 	// (internal/pi warm_commands.go), which is the loop that already raises that session: the Master asked for
-	// the notice twice on 2026-11-03 («Уведомлять сессию нужно независимо от того, закончен ран или нет») and
-	// then proposed making it part of the warm («Почему бы не сделать это уведомление частью прогрева?»).
+	// the notice twice on 2026-11-03 («the session must be notified regardless of whether the run is finished or not») and
+	// then proposed making it part of the warm («why not make this notice part of the warm?»).
 	// A separate announcement goroutine beside the warm was measured colliding with it on one freshly started
 	// process (rows 12.11-12.12), and the sentence stays the centre own because the bridge may not speak
 	// agent-facing words - TestPackageDependencyArrows refused an import of internal/agent/pi here twice.
@@ -976,8 +976,8 @@ func (b *Bot) keepTypingAlive(ctx context.Context) {
 // longer than the window. A run draft is a chat-composer draft rather than a chat message, so
 // a reader who leaves the chat and comes back has nothing on screen until a draft is sent
 // again: the Master ruled on 2026-11-03 that the bridge re-sends it on a timer so he can
-// attach to a long run («Стрим будет перезапускаться время от времени, чтобы я мог
-// подключиться к нему?»). saveDraft would refuse the identical content, so the replay clears
+// attach to a long run («will the stream be restarted from time to time, so that I could
+// attach to it?»). saveDraft would refuse the identical content, so the replay clears
 // the hash guard it compares against and sends the current content as it stands.
 func (b *Bot) replayLiveDrafts(ctx context.Context) {
 	type replayTarget struct {
@@ -2261,8 +2261,8 @@ func (b *Bot) StartScreenKeyboard(chatID int64) map[string]any {
 // the current project on selection.
 func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, page int, cb *telegram.TelegramCallbackQuery) error {
 	// Row 1.1 of the-new-project-directory-selection-starts-at-working-dir: the root new projects are browsed
-	// from is the working directory the bridge works in - the reader's word of 2026-12-10: «Выбор директории
-	// нового проекта должен стартовать с working directory pibot-а». The retired project-root setting stands in
+	// from is the working directory the bridge works in - the reader's word of 2026-12-10: «the directory choice of
+	// a new project must start from the pibot's working directory». The retired project-root setting stands in
 	// the resolution nowhere.
 	if root == "" {
 		root = b.cfg.WorkingDir
@@ -2293,8 +2293,8 @@ const dirBrowserOwnRows = 4
 
 // directoryHereLine names, on the screen itself, the directory a directory screen lists: the folder mark its
 // buttons already carry, and the full path. Row 1.3 of
-// the-directory-picker-walks-deeper-and-names-where-it-is, on the reader's word of 2026-11-20 «нигде не видно
-// текущую директорию»: a page range like "1-24 of 40" counts entries of a directory the body never named, and a
+// the-directory-picker-walks-deeper-and-names-where-it-is, on the reader's word of 2026-11-20 «the current directory is nowhere
+// visible»: a page range like "1-24 of 40" counts entries of a directory the body never named, and a
 // walk that shows no position is a walk the reader cannot place. The path needs no wording of its own - it reads
 // the same in any chat language.
 func directoryHereLine(dir string) string {
@@ -2318,7 +2318,7 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb 
 // now pages instead of putting sixteen controls on a keyboard that carries ten.
 func (b *Bot) SendDirBrowserPage(ctx context.Context, chatID int64, root string, page int, cb *telegram.TelegramCallbackQuery) error {
 	// Row 1.1 of the-new-project-directory-selection-starts-at-working-dir: the picker stands over the working
-	// directory the bridge works in when no root is named - the reader's word of 2026-12-10: «Привязываем к
+	// directory the bridge works in when no root is named - the reader's word of 2026-12-10: «we bind it to
 	// workingDir». The retired project-root setting stands in the resolution nowhere.
 	if root == "" {
 		root = b.cfg.WorkingDir
@@ -2414,8 +2414,8 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
 	}
 	rows = append(rows, Row{Button{Text: Sentence(ProjectAdd), CallbackData: AddActionCallback(b.dirKeys().KeyFor(root)), StylePrimary: true}})
 	if parent != root {
-		// Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is, the reader's «не везде есть кнопка
-		// возврата на директорию выше»: the projects screen browses a directory and carried no way out of it. Its
+		// Row 1.4 of the-directory-picker-walks-deeper-and-names-where-it-is, the reader's «the way-up button is not
+		// present everywhere»: the projects screen browses a directory and carried no way out of it. Its
 		// way up draws the picker over the parent of the root it browses from, which is the screen that can keep
 		// walking.
 		rows = append(rows, Row{Button{Text: Sentence(DirUp), CallbackData: UpDirActionCallback(b.dirKeys().KeyFor(parent)), StylePrimary: true}})
@@ -2432,7 +2432,7 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []Row {
 // directory and registers it for the chat.
 func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery, parent string) error {
 	// Row 1.2 of the-new-project-directory-selection-starts-at-working-dir: a folder made with no parent named
-	// is made under the working directory the bridge works in - the reader's word of 2026-12-10: «Привязываем к
+	// is made under the working directory the bridge works in - the reader's word of 2026-12-10: «we bind it to
 	// workingDir».
 	if parent == "" {
 		parent = b.cfg.WorkingDir
@@ -2465,7 +2465,7 @@ func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.Telegram
 // new directory under the given parent once they reply.
 func (b *Bot) HandleCreateNewDirCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery, parent string) error {
 	// Row 1.2 of the-new-project-directory-selection-starts-at-working-dir: a directory asked for with no parent
-	// named waits for its name under the working directory - the reader's word of 2026-12-10: «Привязываем к
+	// named waits for its name under the working directory - the reader's word of 2026-12-10: «we bind it to
 	// workingDir».
 	if parent == "" {
 		parent = b.cfg.WorkingDir
@@ -2742,7 +2742,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		// The reader's tap «По любым ссылкам» of 2026-12-09 lets a press walk a link that leads outside the project;
+		// The reader's tap «through any links» of 2026-12-09 lets a press walk a link that leads outside the project;
 		// the one directory boundary that stays is the project's own above: a key another screen issued for a
 		// directory above this chat's project is refused here, so a listing never reaches above a directory the chat
 		// never chose. The file screen offers no control for a directory above the project (offeredEntry), so this
@@ -4105,8 +4105,8 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 		switch element {
 		case "state":
 			if visible {
-				// The icon alone. The reader asked for the word to go on 2026-11-10 («убери ... из статуса
-				// словесный статус. Иконки и времени вполне достаточно»): this line sits under every
+				// The icon alone. The reader asked for the word to go on 2026-11-10 («remove the verbal status from the status
+				// as well; icons and time are quite enough»): this line sits under every
 				// message of a run, so a state it spells out is a state read twice. The /status answer
 				// keeps its words - a command the reader asked by name answers in words. The settings
 				// may name a custom emoji for the state: the cue then travels as that sticker, carrying
@@ -4395,8 +4395,8 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	case "thinking":
 		return b.handleThinkingCommand(ctx, msg.Chat.ID, args)
 	case "name":
-		// Row 13.4, the reader door of the naming rule the Master picked («Дать имена сессиям, которые назовёт
-		// агент»). A session button is built by sessionLabel as a time plus the first message of that session cut
+		// Row 13.4, the reader door of the naming rule the Master picked («give names to the sessions, which the agent
+		// names»). A session button is built by sessionLabel as a time plus the first message of that session cut
 		// to 44 characters, and a first message in this project is so often harness text (the measured journal
 		// window carried 🏁 27 times and 🧠 20 times) that the reader reads emoji instead of a session. A name is
 		// what fixes it: the record already carries one (session_info entries, read back by parseSessionMeta), the
@@ -4844,8 +4844,8 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 			// reporting it as a tool-call event. It is working text, never an answer: as
 			// prose it reached the reader as a 💬 paragraph of tags with a status footer,
 			// which read as the run finalising in the middle of a run - the defect the
-			// Master reported repeatedly, last on 2026-11-03 ("Снова tool_call как
-			// файналищация", wire message 16986). It is shown as an action instead.
+			// Master reported repeatedly, last on 2026-11-03 ("again a tool_call as
+			// finalization", wire message 16986). It is shown as an action instead.
 			stream, ok = harnessCallActionBlock(answerText), true
 		default:
 			if stripped, named := harnessCallStrip(answerText); named {
@@ -5143,8 +5143,8 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		// A run that ended the way a finished run ends and carried no answer at all
 		// still has to close with words of its own. Without this line the last thing the
 		// reader saw was the leftover window dump of working blocks - a tool action read
-		// as the run's finale, the bug the Master reported on 2026-11-03: "Чтение этого
-		// скила почему-то уходит у тебя как финал рана, это баг".
+		// as the run's finale, the bug the Master reported on 2026-11-03: "reading this
+		// skill goes as the run's finale for some reason, it is a bug".
 		//
 		// centreHoldsAQuestion holds this line back while the reader is being asked something they
 		// still owe an answer to, because that line says a run left nothing to read and the reader is

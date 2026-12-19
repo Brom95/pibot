@@ -4,12 +4,12 @@ The change closed 9 of 9 rows and was archived as `2026-11-25-the-readers-side-o
 the spec sync added 5 requirements to `telegram-bridge`. Commits `ee945ad` (the service, its installer, its
 client, prose-and-questions guard), `d708436` (the bridge wiring: both directions, no retry, one journal line),
 `5cab76a` (the direction question recorded), and the deploy commit that follows this analysis. The archive was
-driven on the reader's word «Если все так, как ты говоришь, то можно архивировать» — asked after the live check,
+driven on the reader's word «if it is all as you say, then it can be archived» — asked after the live check,
 not before it: the reader held the archive until the feature was seen working on his own messages.
 
 ## What the live check answered
 
-- **Reader to agent, live.** Telegram raw text «Если все так, как тв говоришь, то можно архивировать» at 21:01:13,
+- **Reader to agent, live.** Telegram raw text «if it is all as you say, then it can be archived» at 21:01:13,
   `stage=dispatch detail="If everything is as you say, then it can be archived."` one second later. The session
   that answered was working on the translation, not on the reader's text.
 - **Answer to reader, live and honest about its limit.** 20:58:52 `bot: chat 123456789: pibot: translator

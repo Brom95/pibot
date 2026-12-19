@@ -6,8 +6,8 @@ import (
 )
 
 // TestRebootNoticeNamesTheNewProcessAndHandsTheChoiceBack records the sentence the Master asked for on
-// 2026-11-03 for the wake-up of the last working session («При старте менеджера ВСЕГДА поднимается
-// экземпляр последней рабочей сессии и в чат с ней всегда отправляется "You were rebooted. Now you can
+// 2026-11-03 for the wake-up of the last working session («at the manager's start an instance of the last working session is ALWAYS
+// raised and its chat always receives "You were rebooted. Now you can
 // continue your work if you needed"»). It says who is speaking (a new process of the bridge is reading
 // this session), it puts the decision about unfinished work where the knowledge is, and it is not the
 // cut-run sentence: RestartNotice speaks of a run the bridge knows was cut, and at the start of the bridge
@@ -25,7 +25,7 @@ func TestRebootNoticeNamesTheNewProcessAndHandsTheChoiceBack(t *testing.T) {
 }
 
 // TestRebootNoticeSendsTheWokenRunToTheReadingFirst records the reader's word of 2026-11-12, given when asked
-// whether to add a line to the notice: «Да, добавь одну строку». The failure the sentence bans is the one a woken
+// whether to add a line to the notice: «yes, add one line». The failure the sentence bans is the one a woken
 // run commits most: re-deriving what a commit and a closed task already prove, and re-doing a step that has both.
 // The reading itself is not named - the machine's rules file names it, and the bridge stays project-agnostic.
 func TestRebootNoticeSendsTheWokenRunToTheReadingFirst(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 // picked together with agent-given names. The button of a session is built by sessionLabel as a time plus
 // the first message of that session cut to 44 characters, and in this project the first message is so often
 // harness text (the measured journal window carried 🏁 27 times and 🧠 20 times) that the reader reads emoji
-// instead of a session - which is what he reported as «все меню inline команд забито непонятно чем со
-// смайлами». A name is what fixes that: the session record already carries one (session_info entries, read
+// instead of a session - which is what he reported as «all the inline command menus are filled with who-knows-what with
+// smileys». A name is what fixes that: the session record already carries one (session_info entries, read
 // by parseSessionMeta), the label already prefers it, and what was missing was the reader door that puts a
 // name on the session the chat works in. Red first, honestly recorded: this test was compile-red against the
 // tree that had no such door (no Bot.naming port, no NameChatSession in the centre).

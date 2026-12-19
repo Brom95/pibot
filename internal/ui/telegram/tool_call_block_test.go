@@ -441,7 +441,7 @@ func TestCallLineSetsTheStateApartFromTheName(t *testing.T) {
 }
 
 // TestCallBlockCarriesTheToolTextExactlyAsTheToolSaidIt is the reader's second correction of the same
-// day («в вывод инструментов падают экранирования, так не читаемо»): the MarkdownV2 escaping this
+// day («the escaping falls into the tool output, it is unreadable like this»): the MarkdownV2 escaping this
 // interface applies to prose was being applied to the call's own text before it went into a preformatted
 // block, where nothing reads it back - so the reader saw the backslashes themselves.
 //
@@ -499,8 +499,8 @@ func nestedTexts(t *testing.T, blk map[string]any) []string {
 	return texts
 }
 
-// TestCallLineCarriesNoWordOfItsState is the reader's second correction of the same day: «убери и из
-// статуса, и из tool словесный статус. Иконки и времени вполне достаточно». The state used to be spelled
+// TestCallLineCarriesNoWordOfItsState is the reader's second correction of the same day: «remove the verbal status from
+// the status and from the tool as well; icons and time are quite enough». The state used to be spelled
 // out twice over - the icon said it and the Russian word under it said it again - and on a line the
 // reader scans dozens of times a run, the word is the half he skips.
 func TestCallLineCarriesNoWordOfItsState(t *testing.T) {

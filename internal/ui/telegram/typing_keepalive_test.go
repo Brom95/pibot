@@ -3,8 +3,8 @@ package telegram
 // The typing indicator belongs to the run, not to the first block of it.
 //
 // The capability telegram-typing-status used to state the opposite: the indicator was cleared once the
-// first stream block reached the chat. The reader asked for the reverse on 2026-11-10 («ставить статус
-// typing, пока агент находится в статусе working»), and the transport agrees that the old rule left the
+// first stream block reached the chat. The reader asked for the reverse on 2026-11-10 («set the
+// typing status while the agent is in the working status»), and the transport agrees that the old rule left the
 // chat looking idle in the middle of the work: a Telegram chat action lapses after about five seconds,
 // so the single report sent when a run began had stopped showing long before the call the reader was
 // waiting on came back (openspec change show-tool-calls-whole-while-they-run).

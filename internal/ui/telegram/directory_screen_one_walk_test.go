@@ -291,8 +291,8 @@ func TestFileScreenBelowItsProjectRootPaysForItsOwnRow(t *testing.T) {
 	}
 }
 
-// TestDirectoryScreensAnswerOneAlphabeticalList is the order the reader asked for on 2026-12-09: «В списке выбора файла/директории они должны
-// быть отсортированы по алфавиту». The entries of one directory come in one alphabetical list, directories and files together, and the order
+// TestDirectoryScreensAnswerOneAlphabeticalList is the order the reader asked for on 2026-12-09: «in the file/directory selection list they must
+// be sorted alphabetically». The entries of one directory come in one alphabetical list, directories and files together, and the order
 // reads names the way a reader reads them - without case counting, because byte order puts every uppercase name before every lowercase one.
 // The project-choice screen answers the same directories in the same order.
 func TestDirectoryScreensAnswerOneAlphabeticalList(t *testing.T) {

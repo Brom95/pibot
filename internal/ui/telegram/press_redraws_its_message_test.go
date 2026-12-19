@@ -18,8 +18,8 @@ import (
 // (change every-menu-redrawn-in-its-message, the requirement `A menu is redrawn on the message its control was
 // pressed on`).
 //
-// The reason is his, in his words, on 2026-11-14: «меню должны редактировать то сообщение, с которого их
-// вызвали» - and the fact that makes it possible without any memory in the bridge is that a callback query
+// The reason is his, in his words, on 2026-11-14: «the menus must edit the message that
+// raised them» - and the fact that makes it possible without any memory in the bridge is that a callback query
 // names the message its control was drawn on. The readings below are taken from the calls the fake transport
 // recorded, which is the same shape of evidence the question redraw uses.
 
