@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change a-press-stops-reading-the-whole-session-store. Update Purpose after archive.
+The session store's listings answered without re-parsing what has not changed: a cache of parsed records keyed by each file's path, modification time and size, a record re-parsed only once its file has changed, so a listing never reports a state the record file does not hold.
 
 ## Requirements
 

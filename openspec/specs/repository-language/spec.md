@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change the-repositories-hold-no-russian-except-data-under-test. Update Purpose after archive.
+The repository's language guard: a tracked text file carries no Cyrillic outside the exceptions named by path - the files whose Russian is data a test weighs or a runtime message to the reader carries - a quote of the reader's words stands as an English rendering naming the source it renders, while the archive of changes and the scratch directory stand unwritten.
 
 ## Requirements
 

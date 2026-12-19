@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change layered-layout-engine. Update Purpose after archive.
+The layered layout of a mermaid diagram, painted in Go: the pipeline that turns a graph into a drawing - back edges reversed, nodes layered and ordered, edges routed through dummy channels clear of node bodies - the families each drawn in both the ascii art and the PNG, and the fixture gate that measures zero overlaps, crossings and label collisions.
 
 ## Requirements
 
