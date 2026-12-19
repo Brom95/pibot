@@ -191,12 +191,22 @@ func slashPath(p string) string {
 	return strings.ReplaceAll(p, "\\", "/")
 }
 
-// CodeLanguage names the language of the code a tool call carries: what the tool runs, or the language of the
-// file the call named when the call carries a file's text. "" is the answer the call does not say, and the
-// block then carries no language.
+// CodeLanguage names the language of the code a tool call carries: what the tool runs - for a codemode call the
+// runtime the call itself carries - or the language of the file the call named when the call carries a file's
+// text. "" is the answer the call does not say, and the block then carries no language.
 func CodeLanguage(toolName, callText string) string {
 	name := strings.ToLower(strings.TrimSpace(toolName))
 	if lang, ok := toolCodeLanguage[name]; ok {
+		// A codemode call carries its own runtime - js, python, bash - so the language of its code is the
+		// runtime's, refining the JavaScript the codemode tool alone would name. A call that carries no
+		// runtime, or one whose runtime names no language, keeps the answer the tool's table entry gives.
+		if name == "codemode" {
+			if rt := runtimeOfCall(callText); rt != "" {
+				if named := NormaliseLanguage(rt); named != "" {
+					return named
+				}
+			}
+		}
 		return lang
 	}
 	return LanguageOfFileName(FileNameOfCall(callText))
@@ -230,6 +240,29 @@ func FileNameOfCall(callText string) string {
 		return value
 	}
 	return ""
+}
+
+// runtimeOfCall reads the runtime a codemode call carried out of the text the call is shown with, on the same
+// reading FileNameOfCall uses: the argument lines the adapter speaks, each naming the argument it carries. ""
+// when the call carried no runtime.
+func runtimeOfCall(callText string) string {
+	for _, line := range strings.Split(callText, "\n") {
+		eq := strings.Index(line, " = ")
+		if eq <= 0 {
+			continue
+		}
+		if !isRuntimeArgumentName(line[:eq]) {
+			continue
+		}
+		return strings.TrimSpace(line[eq+3:])
+	}
+	return ""
+}
+
+// isRuntimeArgumentName asks whether the line names the argument "runtime" - the one a codemode call's runtime
+// travels in.
+func isRuntimeArgumentName(name string) bool {
+	return strings.ToLower(strings.TrimSpace(name)) == "runtime"
 }
 
 // isFileArgumentName reads the last part of an argument's name - "path", "edits[1].path" - and asks whether the

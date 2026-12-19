@@ -85,6 +85,9 @@ func TestACallCarriesTheLanguageOfItsCode(t *testing.T) {
 		{"bash", "bash\ncommand =\ngit log --oneline -3\nif [ -f go.mod ]; then go test ./...; fi", "bash"},
 		{"shell", "shell\ncommand = ls -la", "bash"},
 		{"codemode", "codemode\ncode =\nconst x = 1;\ntools.read({path: '/a/b'});", "javascript"},
+		// A codemode call whose runtime names no language falls back to the JavaScript the tool alone would
+		// name - the standard mechanism and the fallback must not break.
+		{"codemode", "codemode\nruntime = compute()\ncode =\nconst x = 1;", "javascript"},
 		{"navigate", "navigate", ""},
 		{"menu", "menu", ""},
 	} {
@@ -107,6 +110,28 @@ func TestACallCarriesTheLanguageOfItsCode(t *testing.T) {
 		got, _ := codes[0]["language"].(string)
 		if got != tc.want {
 			t.Fatalf("a %q call carries language %q, want %q", tc.tool, got, tc.want)
+		}
+	}
+}
+
+func TestACodemodeRuntimeNamesTheLanguageOfItsCode(t *testing.T) {
+	for _, tc := range []struct {
+		runtime string
+		want    string
+	}{
+		{"python", "python"},
+		{"bash", "bash"},
+		{"js", "javascript"},
+	} {
+		text := "codemode\nruntime = " + tc.runtime + "\ncode =\nprint('hello')"
+		blk := toolBlockOf(t, &contract.Block{Kind: contract.BlockToolCall, ToolName: "codemode", Text: text})
+		codes := codeBlocksOf(t, blk)
+		if len(codes) == 0 {
+			t.Fatalf("a codemode call with runtime %q carries no code block: %v", tc.runtime, text)
+		}
+		got, _ := codes[0]["language"].(string)
+		if got != tc.want {
+			t.Fatalf("a codemode call whose runtime is %q carries language %q, want %q", tc.runtime, got, tc.want)
 		}
 	}
 }
