@@ -1,0 +1,24 @@
+{
+  "goal": null,
+  "tasks": {},
+  "stages": {
+    "explore": {
+      "state": "approved",
+      "at": "2026-12-19",
+      "set_at": "2026-12-19T12:50:14Z",
+      "set_by": "the reader",
+      "reason": "«Делай» — подтвердив «Оба дела», в том числе переход codemode-runtime в код"
+    }
+  },
+  "cleared_goal": [
+    {
+      "state": "active",
+      "reason": "armed by his approval of explore: «Делай» — подтвердив «Оба дела», в том числе переход codemode-runtime в код",
+      "at": "2026-12-19",
+      "set_at": "2026-12-19T12:50:14Z",
+      "set_by": "the reader",
+      "left_row": "",
+      "holder": "01a28d58-e8bb-70c2-87c3-9b67ac7b7323"
+    }
+  ]
+}

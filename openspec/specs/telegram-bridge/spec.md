@@ -623,6 +623,13 @@ and the block SHALL NOT repeat inside its code what its summary has already name
 - **THEN** the block carrying that program names that language, and a language the call does not name
   leaves the block with no language rather than a guessed one
 
+#### Scenario: A codemode call's runtime names the language of its code
+
+- **WHEN** a codemode call carries a runtime argument naming the runtime its code is written for
+- **THEN** the block carrying that code names the language that runtime runs, refining the JavaScript the
+  codemode tool alone would name
+- **AND** a runtime the call carries that can name no language leaves the tool's own answer standing
+
 #### Scenario: The code of a call does not repeat its own name
 
 - **WHEN** the summary line of a tool call already names the tool
