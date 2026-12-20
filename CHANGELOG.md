@@ -1,9 +1,24 @@
 # Changelog
 
-Notable changes to pibot, newest first. This project adheres to semantic versioning
-(`vMAJOR.MINOR.PATCH`): MAJOR when a change breaks the reader's machine or settings, MINOR when a
-capability is added without breaking either, PATCH for a fix. A `v*` tag builds the release and
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A `v*` tag builds the release and
 attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`).
+
+## [Unreleased]
+
+## [1.7.0] - 2026-12-20
+
+### Added
+
+- **The repository-language guard rejects Cyrillic outside test data.** A guard in
+  `internal/repositorylanguage` fails on Cyrillic in a tracked text file outside the named data-under-test
+  exceptions. Comments and analyses now carry English renderings that name the source they render, so the
+  repository's own prose follows one language without rewriting the reader's quoted words in test data.
+- **Telegram tool-call blocks name the codemode cell's language.** The block reads the call's `runtime`
+  argument (`js`, `python` or `bash`) and names that language instead of defaulting every call to JavaScript.
+  A call with no runtime, or one whose runtime names no language, keeps the existing JavaScript fallback.
 
 ## [1.6.0] - 2026-12-18
 
@@ -190,3 +205,8 @@ attaches the Linux and Windows artifacts to it (`.github/workflows/release.yml`)
   install — unpack, settings file, run — instead of listing what is missing.
 
 [1.1.0]: https://github.com/Brom95/pibot/releases/tag/v1.1.0
+
+[1.7.0]: https://github.com/Brom95/pibot/releases/tag/v1.7.0
+[1.6.0]: https://github.com/Brom95/pibot/releases/tag/v1.6.0
+[1.0.0]: https://github.com/Brom95/pibot/releases/tag/v1.0.0
+[unreleased]: https://github.com/Brom95/pibot/compare/v1.7.0...HEAD

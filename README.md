@@ -40,11 +40,11 @@ machine.
   checks GitHub for the latest release and installs it when fresher.
 - **The harness choice.** The daemon runs over `pi` or `omp` - the settings menu offers only the
   harnesses the machine has.
-- **The diagrams the bridge draws itself.** A mermaid fence arrives in the chat as a photo the bridge
-  paints in pure Go - no browser and no node between the source and the picture: flowcharts stand on
-  stair rows with one smooth ribbon per arc and framed subgraphs, and the sequence, class, state, er,
-  gantt and pie families paint their bodies and links in their own kinds. A type the renderer does not
-  paint answers an error, and the fence arrives as its text.
+- **The diagrams the bridge draws itself.** A supported mermaid fence arrives in the chat as a photo the bridge
+  paints in pure Go - no browser and no Node.js between the source and the picture. Flowcharts use stepped rows,
+  smooth ribbons for arcs and framed subgraphs; the sequence, class, state, er, gantt and pie families paint their
+  bodies and links in their own kinds. The renderer needs an available monospace font. An unsupported diagram type,
+  a missing font or a rendering failure leaves the fence as text instead of pretending a photo was sent.
 
 ## A session under pibot
 
@@ -169,7 +169,7 @@ variable, which the defaults read at start:
 | `piModel` | `PI_MODEL` | - | Model pi runs with. |
 | `workingDir` | `PI_WORKDIR` | `$HOME` | Where sessions start. |
 | `maxSessions` | `PI_MAX_SESSIONS` | `8` | Most agent sessions kept at once. |
-| `handoffWindowMs` | `PIBOT_HANDOFF_WINDOW_MS` | centre default | How long an ending act stands against the next order for the same chat. |
+| `handoffWindowMs` | `PIBOT_HANDOFF_WINDOW_MS` | the session centre's default | How long an ending act stands against the next order for the same chat. |
 | `stateFile` | `PI_STATE_FILE` | `~/.pi/agent/pibot-state.json` | The run ledger. |
 | `tempDir` | `PI_TEMP_DIR` | `~/.pi/agent/tmp/pibot` | Attachments and scratch files. |
 | `logFile` | `PI_LOG_FILE` | `/tmp/pibot-bot.log` | The bot's own log file. |
@@ -228,9 +228,9 @@ window.
 
 ## Releases
 
-Releases follow semantic versioning: `vMAJOR.MINOR.PATCH` tags - MAJOR when a change breaks the
+Releases follow [Semantic Versioning](https://semver.org/): `vMAJOR.MINOR.PATCH` tags - MAJOR when a change breaks the
 reader's machine or settings, MINOR when a capability is added without breaking either, PATCH for a
-fix. The versions stand in `CHANGELOG.md`.
+fix. The versions and release notes stand in [CHANGELOG.md](CHANGELOG.md).
 
 Pushing a tag like `v1.0.0` triggers the release workflow
 (`.github/workflows/release.yml`): it builds the `pibot` binary for Linux and Windows on amd64 and
